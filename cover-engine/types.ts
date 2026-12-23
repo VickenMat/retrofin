@@ -1,0 +1,59 @@
+export type ArtworkKind = 'full_wrap' | 'front' | 'back' | 'spine' | 'disc' | 'interior';
+export type CaseType = 'dvd' | 'bluray' | 'series_box' | 'season' | 'collection_box';
+export type Authenticity = 'verified_retail' | 'unverified_retail' | 'community' | 'user_supplied' | 'generated';
+export type MediaKind = 'movie' | 'series' | 'season' | 'collection';
+export interface MediaIdentity {
+  itemId: string;
+  kind: MediaKind;
+  title: string;
+  originalTitle?: string;
+  year?: number;
+  seasonNumber?: number;
+  ids?: { tmdb?: string; imdb?: string; tvdb?: string };
+  videoHeight?: number;
+  language?: string;
+  region?: string;
+  edition?: string;
+  physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray';
+  caseOverride?: CaseType;
+}
+export interface Crop { backEnd: number; spineEnd: number }
+export interface Candidate {
+  id: string;
+  provider: string;
+  media: Omit<MediaIdentity, 'itemId'>;
+  kinds: ArtworkKind[];
+  authenticity: Authenticity;
+  format?: 'dvd' | 'bluray' | 'uhd_bluray';
+  width?: number;
+  height?: number;
+  sourceUrl?: string;
+  evidence?: string;
+  pinned?: boolean;
+}
+export interface ArtworkRecord {
+  id: string;
+  mediaItemId: string;
+  provider: string;
+  kind: ArtworkKind;
+  authenticity: Authenticity;
+  sourceUrl?: string;
+  acquiredAt: string;
+  hash: string;
+  width: number;
+  height: number;
+  format: string;
+  bytes: number;
+  crop?: Crop;
+  cropConfidence?: number;
+  pinned: boolean;
+  derivatives: Record<string, { path: string; bytes: number; width: number; height: number }>;
+  processingMs: number;
+}
+export function suggestedCase(media: MediaIdentity): CaseType {
+  if (media.caseOverride) return media.caseOverride;
+  if (media.kind === 'series') return 'series_box';
+  if (media.kind === 'season') return 'season';
+  if (media.kind === 'collection') return 'collection_box';
+  return (media.videoHeight ?? 0) >= 2160 ? 'bluray' : 'dvd';
+}

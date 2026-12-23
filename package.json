@@ -7,10 +7,16 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/data/media.test.ts"
+    "test": "node --experimental-strip-types --test src/data/media.test.ts cover-engine/*.test.ts",
+    "cover:check": "tsc -p cover-engine/tsconfig.json",
+    "cover:demo": "node --experimental-strip-types cover-engine/demo.ts"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
   }
 }

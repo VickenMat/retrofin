@@ -1,0 +1,66 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { ArtworkRecord, Crop } from './types.ts';
+
+export class ArtworkStore {
+  readonly db: DatabaseSync;
+  readonly root: string;
+  constructor(root: string) {
+    this.root = resolve(root);
+    this.db = new DatabaseSync(join(this.root, 'cover.sqlite'));
+    this.db.exec(`PRAGMA journal_mode=WAL;
+      CREATE TABLE IF NOT EXISTS artwork (id TEXT PRIMARY KEY, media_id TEXT NOT NULL, hash TEXT NOT NULL, kind TEXT NOT NULL, pinned INTEGER NOT NULL, record TEXT NOT NULL, UNIQUE(media_id, hash, kind));
+      CREATE INDEX IF NOT EXISTS artwork_media ON artwork(media_id);
+      CREATE TABLE IF NOT EXISTS reviews (media_id TEXT NOT NULL, candidate_id TEXT NOT NULL, score REAL NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(media_id,candidate_id));
+      CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, media_id TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL, error TEXT, UNIQUE(media_id,status));`);
+  }
+  static async open(root: string) { await mkdir(root, { recursive: true, mode: 0o700 }); return new ArtworkStore(root); }
+  close() { this.db.close(); }
+  list(mediaId: string): ArtworkRecord[] {
+    return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
+  }
+  findDuplicate(mediaId: string, hash: string, kind: string) {
+    const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);
+    return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
+  }
+  save(record: ArtworkRecord) {
+    this.db.prepare('INSERT INTO artwork(id,media_id,hash,kind,pinned,record) VALUES(?,?,?,?,?,?)').run(record.id, record.mediaItemId, record.hash, record.kind, Number(record.pinned), JSON.stringify(record));
+  }
+  updateCrop(id: string, crop: Crop) {
+    const row = this.db.prepare('SELECT record FROM artwork WHERE id=?').get(id);
+    if (!row) throw new Error('Artwork not found');
+    const record = JSON.parse(String(row.record)) as ArtworkRecord;
+    record.crop = crop;
+    record.cropConfidence = 1;
+    this.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(record), id);
+    return record;
+  }
+  pin(id: string, pinned: boolean) {
+    const row = this.db.prepare('SELECT record FROM artwork WHERE id=?').get(id);
+    if (!row) throw new Error('Artwork not found');
+    const record = JSON.parse(String(row.record)) as ArtworkRecord;
+    record.pinned = pinned;
+    this.db.prepare('UPDATE artwork SET pinned=?,record=? WHERE id=?').run(Number(pinned), JSON.stringify(record), id);
+  }
+  review(mediaId: string, candidateId: string, score: number, reason: string) {
+    this.db.prepare('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)').run(mediaId, candidateId, score, reason);
+  }
+  reviews(mediaId: string) { return this.db.prepare('SELECT * FROM reviews WHERE media_id=?').all(mediaId); }
+  async putFile(hash: string, name: string, data: Buffer) {
+    if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9_-]+\.(png|webp|jpg|jpeg|avif|tiff)$/.test(name)) throw new Error('Invalid storage key');
+    const dir = join(this.root, 'objects', hash.slice(0, 2), hash);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const destination = join(dir, name);
+    const temp = join(dir, `.${randomUUID()}.tmp`);
+    await writeFile(temp, data, { flag: 'wx', mode: 0o600 });
+    await rename(temp, destination);
+    return destination;
+  }
+  async readFile(path: string) {
+    const full = resolve(path);
+    if (!full.startsWith(join(this.root, 'objects') + '/')) throw new Error('Invalid storage path');
+    return readFile(full);
+  }
+}
