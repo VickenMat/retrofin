@@ -21,18 +21,21 @@
   </section>
   <div id="workspace" class="workspace" hidden>
     <aside class="sidebar">
-      <a class="brand" href="#overview"><span class="brand-symbol" aria-hidden="true">R</span><span>RetroFin<small>Cover Engine</small></span></a>
-      <nav aria-label="Cover Engine">
-        <a href="#overview">Overview</a><a href="#library">Library</a><a href="#wanted">Wanted</a><a href="#queue">Queue</a>
-        <a href="#review">Review</a><a href="#import-media">Import</a><a href="#providers">Providers</a><a href="#jellyfin">Jellyfin</a><a href="#settings">Settings</a>
+      <a class="brand" href="#overview" aria-label="RetroFin Cover Engine overview"><span class="brand-symbol" aria-hidden="true">R</span><span>RetroFin<small>Cover Engine</small></span></a>
+      <button id="sidebar-toggle" type="button" aria-controls="sidebar-navigation" aria-expanded="true" aria-label="Collapse sidebar">☰</button>
+      <nav id="sidebar-navigation" aria-label="Cover Engine">
+        <a href="#overview"><span class="nav-icon" aria-hidden="true">▦</span><span class="nav-label">Overview</span></a><a href="#library"><span class="nav-icon" aria-hidden="true">▤</span><span class="nav-label">Library</span></a><a href="#wanted"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-label">Wanted</span></a><a href="#queue"><span class="nav-icon" aria-hidden="true">≡</span><span class="nav-label">Queue</span></a>
+        <a href="#review"><span class="nav-icon" aria-hidden="true">◇</span><span class="nav-label">Review</span></a><a href="#import-media"><span class="nav-icon" aria-hidden="true">↥</span><span class="nav-label">Import</span></a><a href="#providers"><span class="nav-icon" aria-hidden="true">⊞</span><span class="nav-label">Providers</span></a><a href="#jellyfin"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-label">Jellyfin</span></a><a href="#settings"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-label">Settings</span></a>
       </nav>
       <p class="session-label" id="session-label"></p>
     </aside>
     <div class="content">
-      <header class="topbar"><h1 id="page-heading" tabindex="-1">Overview</h1><button id="refresh" type="button">Refresh</button></header>
-      <p id="status" class="feedback" role="status" aria-live="polite" hidden></p>
+      <header class="topbar">
+        <h1 id="page-heading" tabindex="-1">Overview</h1>
+        <div class="toolbar"><label class="visually-hidden" for="theme">Theme</label><select id="theme"><option value="system">System theme</option><option value="light">Light theme</option><option value="dark">Dark theme</option></select><button id="refresh" type="button">Refresh</button></div>
+      </header>
+      <p id="status" class="feedback" role="status" aria-live="polite" hidden></p><p id="loading" class="muted" role="status" hidden>Loading…</p>
       <section id="overview" data-view="overview" class="overview-panel" aria-label="Overview">
-        <p class="intro">Artwork and processing status for the current catalog.</p>
         <dl id="overview-metrics" class="metrics"></dl>
         <div class="panel"><h2>Import activity</h2><p id="overview-data">Loading…</p><a href="#import-media">Manage imports</a></div>
       </section>
@@ -98,6 +101,10 @@
     </div>
   </div>
 </main>
+<dialog id="confirmation">
+  <form method="dialog"><h2>Confirm action</h2><p id="confirmation-message"></p>
+  <button value="cancel" autofocus>Cancel</button><button class="primary" value="confirm">Confirm</button></form>
+</dialog>
 <script src="/admin/client.js" defer></script>
 </body>
 </html>

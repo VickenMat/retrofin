@@ -23,6 +23,48 @@ let jellyfinFormRevision;
 const localDevelopment = document.body.dataset.localDevelopment === 'true';
 let localSessionRequest;
 
+function preference(key, value) {
+  try {
+    if (value === undefined) return localStorage.getItem(`cover-engine:${key}`);
+    localStorage.setItem(`cover-engine:${key}`, value);
+  } catch {}
+}
+
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const selected = $('theme').value;
+  document.documentElement.dataset.theme = selected === 'system' ? (systemTheme.matches ? 'dark' : 'light') : selected;
+}
+const savedTheme = preference('theme');
+$('theme').value = ['light', 'dark'].includes(savedTheme) ? savedTheme : 'system';
+applyTheme();
+systemTheme.addEventListener('change', applyTheme);
+$('theme').addEventListener('change', () => { preference('theme', $('theme').value); applyTheme(); });
+
+function applySidebar(compact) {
+  document.documentElement.dataset.compact = String(compact);
+  $('sidebar-toggle').setAttribute('aria-expanded', String(!compact));
+  $('sidebar-toggle').setAttribute('aria-label', compact ? 'Expand sidebar' : 'Collapse sidebar');
+}
+const phone = matchMedia('(max-width: 760px)');
+const syncSidebar = () => applySidebar((preference('compact') ?? String(phone.matches)) === 'true');
+syncSidebar();
+phone.addEventListener('change', syncSidebar);
+$('sidebar-toggle').addEventListener('click', () => {
+  preference('compact', String(document.documentElement.dataset.compact !== 'true'));
+  syncSidebar();
+});
+
+function confirmAction(message) {
+  const dialog = $('confirmation');
+  if (dialog.open) return Promise.resolve(false);
+  $('confirmation-message').textContent = message;
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true }));
+}
+
+
 async function request(path, options = {}) {
   const headers = new Headers(options.headers);
   if (options.method && options.method !== 'GET') headers.set('x-cover-admin', '1');
@@ -124,6 +166,7 @@ function table(id, headers, rows, empty, actions) {
     }
   }
   host.replaceChildren(grid);
+  host.tabIndex = 0;
 }
 
 function preview(img, url) {
@@ -339,6 +382,7 @@ async function requestGeneration(mediaIds, kinds, explicit = false, batch = fals
 
 async function bulkGeneration(ids) {
   if (!ids.length) throw new Error('Select at least one title.');
+  if (!await confirmAction(`Request artwork generation for ${ids.length.toLocaleString()} titles?`)) return;
   for (let i = 0; i < ids.length; i += 100) await requestGeneration(ids.slice(i, i + 100), undefined, false, true);
   status(`Generation requested for ${ids.length} titles. Check Queue for progress.`);
   await refresh();
@@ -364,6 +408,7 @@ async function renderDirectories() {
     'No watched directories configured.', (row, td) => {
       if (!row.enabled) return;
       for (const [name, command] of [['Scan', 'scan'], ['Disable', 'disable']]) button(td, name, action(async () => {
+        if (command === 'disable' && !await confirmAction(`Stop watching ${row.label}?`)) return;
         await post(`/v1/admin/import-directories/${row.id}/${command}`);
         await renderDirectories();
       }));
@@ -459,8 +504,8 @@ async function renderJellyfin() {
     row, values: [date(row.started), date(row.finished), label(row.state), row.full ? 'Full' : 'Incremental',
       row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed` : '', row.error]
   })), 'No catalog synchronizations recorded.');
-  if (activeView === 'jellyfin' && data.configured && (data.operation || data.settings.automatic)) {
-    jellyfinTimer = setTimeout(action(renderJellyfin), data.operation ? 900 : 5000);
+  if (!document.hidden && activeView === 'jellyfin' && data.configured && (data.operation || data.settings.automatic)) {
+    jellyfinTimer = setTimeout(action(renderJellyfin), data.operation ? 1500 : 30000);
   }
 }
 
@@ -493,7 +538,11 @@ $('jellyfin-case-form').addEventListener('submit', event => {
   })();
 });
 
+let pendingRefresh = 0;
 const refresh = action(async () => {
+  pendingRefresh++;
+  $('loading').hidden = false;
+  try {
   switch (activeView) {
     case 'overview': await renderOverview(); break;
     case 'library': await renderLibrary(); break;
@@ -515,6 +564,15 @@ const refresh = action(async () => {
       break;
     }
   }
+  } finally {
+    pendingRefresh--;
+    $('loading').hidden = pendingRefresh > 0;
+  }
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clearTimeout(jellyfinTimer);
+  else if (!$('workspace').hidden && ['jellyfin', 'overview', 'queue'].includes(activeView)) void refresh();
 });
 
 function debounced(input, handler) {
