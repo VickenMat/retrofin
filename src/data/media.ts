@@ -1,0 +1,46 @@
+export type Kind = 'movie' | 'series';
+export type Format = 'DVD' | 'Blu-ray';
+export type View = 'cover' | 'spine' | 'showcase';
+
+export interface Episode { title: string; duration: string; description: string }
+export interface Season { number: number; episodes: Episode[] }
+export interface Title {
+  id: string; name: string; kicker: string; year: number; kind: Kind;
+  format: Format; genre: string; runtime: string; rating: string; synopsis: string;
+  palette: string; mark: string; art: string; shelf: string;
+  seasons?: Season[]; progress?: number;
+}
+
+export const titles: Title[] = [
+  { id:'night-drive', name:'Night Drive', kicker:'THE ROAD REMEMBERS', year:1987, kind:'movie', format:'Blu-ray', genre:'Thriller', runtime:'1h 48m', rating:'PG-13', synopsis:'A radio host takes the late shift through a city that seems to know every turn before she makes it. One wrong exit becomes a journey through secrets left behind.', palette:'violet', mark:'ND', art:'road', shelf:'Featured tonight', progress:43 },
+  { id:'moon-garden', name:'The Moon Garden', kicker:'SOMEWHERE, WE BLOOM', year:1994, kind:'movie', format:'DVD', genre:'Fantasy', runtime:'1h 56m', rating:'PG', synopsis:'Two siblings discover a garden that appears only after sunset, and a map of constellations hidden beneath its paths.', palette:'green', mark:'MG', art:'moon', shelf:'Featured tonight' },
+  { id:'glass-ocean', name:'Glass Ocean', kicker:'BENEATH THE STILLNESS', year:2002, kind:'movie', format:'Blu-ray', genre:'Drama', runtime:'2h 03m', rating:'PG-13', synopsis:'A marine photographer returns to her coastal hometown and finds a lost message sealed in a glass buoy.', palette:'teal', mark:'GO', art:'waves', shelf:'Featured tonight' },
+  { id:'last-broadcast', name:'The Last Broadcast', kicker:'STAY TUNED', year:1979, kind:'movie', format:'DVD', genre:'Mystery', runtime:'1h 37m', rating:'PG', synopsis:'During the final night of a small-town radio station, callers begin describing events that have not happened yet.', palette:'rust', mark:'LB', art:'sun', shelf:'Featured tonight' },
+  { id:'silverline', name:'Silverline', kicker:'NO FINAL STOP', year:2023, kind:'movie', format:'Blu-ray', genre:'Science fiction', runtime:'2h 11m', rating:'PG-13', synopsis:'A night train crosses a continent where the stations have vanished. Its passengers must decide where home really is.', palette:'blue', mark:'SL', art:'lines', shelf:'Featured tonight' },
+  { id:'paper-stars', name:'Paper Stars', kicker:'A STORY WORTH KEEPING', year:1991, kind:'movie', format:'DVD', genre:'Adventure', runtime:'1h 42m', rating:'PG', synopsis:'A young cartographer follows a trail of folded paper stars to find a place missing from every map.', palette:'gold', mark:'PS', art:'stars', shelf:'Featured tonight' },
+  { id:'atlas-house', name:'Atlas House', kicker:'EVERY ROOM HAS A STORY', year:2021, kind:'series', format:'Blu-ray', genre:'Mystery', runtime:'2 seasons', rating:'TV-14', synopsis:'An archivist inherits a house full of impossible rooms. Each doorway opens onto a different unfinished story.', palette:'burgundy', mark:'AH', art:'house', shelf:'The series collection', seasons:[
+    {number:1, episodes:[{title:'The Key in the Wall',duration:'48 min',description:'Mara arrives at Atlas House and finds a key with no matching lock.'},{title:'A Room for Rain',duration:'51 min',description:'A storm begins indoors while a guest vanishes from the guestbook.'},{title:'The Mapmaker',duration:'47 min',description:'An old floor plan leads to a room nobody remembers.'}]},
+    {number:2, episodes:[{title:'Rooms We Leave Behind',duration:'52 min',description:'The house reshapes itself after Mara opens the west wing.'},{title:'The Seventh Door',duration:'49 min',description:'A new door appears in the library at midnight.'}]}] },
+  { id:'signal-83', name:'Signal 83', kicker:'THE FUTURE IS LISTENING', year:2020, kind:'series', format:'Blu-ray', genre:'Science fiction', runtime:'3 seasons', rating:'TV-14', synopsis:'A remote listening post receives transmissions from thirteen minutes into the future.', palette:'orange', mark:'83', art:'signal', shelf:'The series collection', seasons:[{number:1,episodes:[{title:'Dead Air',duration:'44 min',description:'The team hears a warning in their own voices.'},{title:'Frequency',duration:'46 min',description:'A pattern emerges from the static.'}]}] },
+  { id:'evergreen', name:'Evergreen', kicker:'CHANGE COMES SLOWLY', year:2018, kind:'series', format:'DVD', genre:'Drama', runtime:'2 seasons', rating:'TV-PG', synopsis:'A family-run cinema tries to survive one last summer in a changing mountain town.', palette:'olive', mark:'EG', art:'trees', shelf:'The series collection', seasons:[{number:1,episodes:[{title:'Opening Night',duration:'42 min',description:'The projector fails during the town premiere.'},{title:'Matinee',duration:'43 min',description:'An old film reel reunites two friends.'}]}] },
+  { id:'after-hours', name:'After Hours', kicker:'THE CITY NEVER CLOSES', year:2022, kind:'series', format:'Blu-ray', genre:'Comedy', runtime:'1 season', rating:'TV-14', synopsis:'The staff of a 24-hour diner become unlikely confidants to a sleepless city.', palette:'pink', mark:'AH', art:'neon', shelf:'The series collection', seasons:[{number:1,episodes:[{title:'Coffee, Black',duration:'28 min',description:'A regular asks for the impossible.'},{title:'The Night Shift',duration:'29 min',description:'An unexpected inspection keeps everyone awake.'}]}] },
+  { id:'borrowed-time', name:'Borrowed Time', kicker:'EVERY SECOND COUNTS', year:1998, kind:'movie', format:'DVD', genre:'Romance', runtime:'1h 49m', rating:'PG-13', synopsis:'A watchmaker and a musician meet each year at the same train station, always one hour too late.', palette:'rose', mark:'BT', art:'clock', shelf:'From the vault' },
+  { id:'red-earth', name:'Red Earth', kicker:'FIND YOUR WAY HOME', year:2006, kind:'movie', format:'DVD', genre:'Adventure', runtime:'2h 07m', rating:'PG-13', synopsis:'A reluctant guide crosses a vast desert to deliver a letter that has traveled for decades.', palette:'terracotta', mark:'RE', art:'dunes', shelf:'From the vault' },
+  { id:'northbound', name:'Northbound', kicker:'A LONG WAY TO GO', year:2010, kind:'movie', format:'Blu-ray', genre:'Drama', runtime:'1h 55m', rating:'PG-13', synopsis:'A winter road trip brings three old friends back to the place where their paths first split.', palette:'ice', mark:'NB', art:'mountains', shelf:'From the vault' },
+  { id:'small-hours', name:'The Small Hours', kicker:'THE NIGHT IS YOURS', year:1983, kind:'movie', format:'DVD', genre:'Comedy', runtime:'1h 31m', rating:'PG', synopsis:'A sleepy neighborhood discovers a hidden jazz club beneath its corner grocery.', palette:'purple', mark:'SH', art:'city', shelf:'From the vault' },
+  { id:'sunward', name:'Sunward', kicker:'BEYOND THE HORIZON', year:2024, kind:'movie', format:'Blu-ray', genre:'Science fiction', runtime:'2h 18m', rating:'PG-13', synopsis:'A solar research crew follows a strange signal toward the edge of the known system.', palette:'amber', mark:'SW', art:'sun', shelf:'From the vault' },
+];
+
+export const shelves = ['Featured tonight', 'The series collection', 'From the vault'];
+
+export function selectTitles(query: string, library: 'all' | Kind, collection = titles): Title[] {
+  const needle = query.trim().toLocaleLowerCase();
+  return collection.filter(item => (library === 'all' || item.kind === library) &&
+    (!needle || [item.name, item.genre, item.kicker].some(value => value.toLocaleLowerCase().includes(needle))));
+}
+
+export function relatedTitles(selected: Title, collection = titles): Title[] {
+  return collection.filter(item => item.id !== selected.id)
+    .sort((a,b) => Number(b.genre === selected.genre) - Number(a.genre === selected.genre))
+    .slice(0, 5);
+}

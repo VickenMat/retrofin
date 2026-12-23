@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { titles, selectTitles, relatedTitles } from './media.ts';
+import { detailView, escapeHtml } from '../components/render.ts';
+
+test('demo has three shelves and at least twelve fictional titles', () => {
+  assert.ok(titles.length >= 12);
+  assert.equal(new Set(titles.map(item => item.shelf)).size, 3);
+});
+test('search and library filters compose', () => {
+  assert.deepEqual(selectTitles('atlas', 'series').map(item => item.id), ['atlas-house']);
+  assert.equal(selectTitles('atlas', 'movie').length, 0);
+});
+test('related titles exclude the selected title', () => {
+  assert.ok(relatedTitles(titles[0]).every(item => item.id !== titles[0].id));
+});
+test('series details include physical seasons and episode information', () => {
+  const series = titles.find(item => item.id === 'atlas-house')!;
+  const html = detailView(series, 2, 0, false, false, 'off');
+  assert.match(html, /data-season-card="2"/);
+  assert.match(html, /Rooms We Leave Behind/);
+  assert.doesNotMatch(html, /The Key in the Wall/);
+});
+test('metadata is escaped before rendering', () => {
+  assert.equal(escapeHtml('<script>"&'), '&lt;script&gt;&quot;&amp;');
+});
