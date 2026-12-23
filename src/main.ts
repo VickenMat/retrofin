@@ -28,7 +28,7 @@ import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
 import { caseArt } from './artwork/caseArt.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
-import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
+import { defaultLibraryPrefs, normalizePrefs, sortNames, type SortBy, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
 import { settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
 import { accessibleLibraries, canBrowseTitle, demoLibraries, homeSectionLabels, homeSectionOrder, homePreferences, type HomeSection, type LibraryDestination } from './data/home.ts';
 import type { ArtworkManifest } from './artwork/client.ts';
@@ -149,6 +149,10 @@ const settings = {
   theme: themePreference(saved.theme),
   brand: saved.brand === 'server' ? 'server' : 'retrofin',
   autoRotate: saved.autoRotate !== false,
+  autoOpen:saved.autoOpen!==false, hoverLift:saved.hoverLift!==false,
+  instantFocus:saved.instantFocus===true, posterBackground:saved.posterBackground!==false,
+  defaultView:validView(String(saved.defaultView))?saved.defaultView as View:'cover',
+  defaultSort:Object.hasOwn(sortNames,String(saved.defaultSort))?saved.defaultSort as SortBy:'name',
   revolution: clamp(saved.revolution,6,30,12),
   allGenres: saved.allGenres === true,
   genreOverrides: saved.genreOverrides && typeof saved.genreOverrides === 'object' && !Array.isArray(saved.genreOverrides)
@@ -158,7 +162,7 @@ const settings = {
   overrides: (saved.overrides && typeof saved.overrides === 'object' && !Array.isArray(saved.overrides)) ? saved.overrides as Record<string, Format> : {} as Record<string, Format>,
 };
 const state = {
-  view: validView(localStorage.getItem('retrofin:view')) ? localStorage.getItem('retrofin:view') as View : 'cover',
+  view: validView(localStorage.getItem('retrofin:view')) ? localStorage.getItem('retrofin:view') as View : settings.defaultView,
   section: 'home' as Section, query: '', selected: null as string | null, season: 1, pose: initialPose(),
   staticView: motionQuery.matches || settings.staticView, scrollY: 0, favorite: new Set<string>(), watched: new Set<string>(),
   wrapTitle: null as string | null, wrapUrl: null as string | null, overrideTitle: '',
@@ -185,7 +189,8 @@ function currentPrefs():LibraryPrefs {
   const id=state.collectionId?`collection:${state.collectionId}`:currentLibrary()?.id??state.section;
   let prefs=libraryPrefs.get(id);
   if(!prefs){
-    prefs=normalizePrefs(Object.hasOwn(storedLibraries,id)?storedLibraries[id]:id==='movies'?saved.moviesPrefs:id==='series'?saved.seriesPrefs:undefined);
+    const stored=storedLibraries[id];
+    prefs=stored?normalizePrefs(stored):{...defaultLibraryPrefs(),view:settings.defaultView,sortBy:settings.defaultSort};
     libraryPrefs.set(id,prefs);
   }
   return prefs;
@@ -243,6 +248,7 @@ function applySettings(): void {
   if(logo)logo.src=brandLogo();
   app.dataset.preset = settings.preset;
   app.dataset.mode = settings.mode;
+  app.dataset.hover=settings.hoverLift?'on':'off';
   if (settings.accent) app.style.setProperty('--accent', settings.accent);
   else app.style.removeProperty('--accent');
   app.style.setProperty('--light-strength', String(settings.light / 100));
@@ -282,7 +288,7 @@ function renderContent(): void {
     return;
   }
   if(!selected)features.clear();
-  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries))
+  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries),settings.posterBackground)
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
@@ -295,7 +301,7 @@ function renderContent(): void {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
-      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution
+      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution, autoOpen:settings.autoOpen
     }));
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
@@ -615,6 +621,20 @@ app.addEventListener('click', event => {
     app.querySelector<HTMLElement>(`[data-section="${section}"]`)?.focus({preventScroll:true});
     return;
   }
+  if(button.hasAttribute('data-reset-settings')){
+    const dialog=document.createElement('dialog');
+    dialog.className='library-panel reset-panel';
+    dialog.setAttribute('aria-label','Reset RetroFin preferences');
+    dialog.innerHTML='<header><h2>Reset RetroFin preferences?</h2></header><div class="library-panel-content"><p>This restores local display, browsing and Home preferences.</p><form method="dialog"><button autofocus>Cancel</button> <button value="reset">Reset preferences</button></form></div>';
+    app.append(dialog);dialog.showModal();
+    dialog.addEventListener('close',()=>{
+      if(dialog.returnValue==='reset'){
+        for(const key of ['retrofin:settings','retrofin:view',homeKey])localStorage.removeItem(key);
+        location.reload();
+      }else {dialog.remove();button.focus();}
+    },{once:true});
+    return;
+  }
   if (button.dataset.settingsCategory) { state.settingsCategory=button.dataset.settingsCategory as SettingsCategory; renderControlChange(); return; }
   const homeSection=button.dataset.homeMove??button.dataset.homeRemove??button.dataset.homeAdd;
   if(homeSection && Object.hasOwn(homeSectionLabels,homeSection)){
@@ -679,9 +699,9 @@ function focusTarget(target: HTMLElement): void {
     const start=track.firstElementChild instanceof HTMLElement ? track.firstElementChild.offsetLeft : 0;
     const left=target.offsetLeft-start;
     const right=left+target.offsetWidth;
-    if(left<track.scrollLeft || right>track.scrollLeft+track.clientWidth-shelfInsets(track)+1) track.scrollTo({left,behavior:motionQuery.matches?'instant':'smooth'});
+    if(left<track.scrollLeft || right>track.scrollLeft+track.clientWidth-shelfInsets(track)+1) track.scrollTo({left,behavior:motionQuery.matches||settings.instantFocus?'instant':'smooth'});
     track.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-  } else target.scrollIntoView({block:'nearest',inline:'nearest',behavior:motionQuery.matches?'instant':'smooth'});
+  } else target.scrollIntoView({block:'nearest',inline:'nearest',behavior:motionQuery.matches||settings.instantFocus?'instant':'smooth'});
   spinePreview.show(target);
 }
 function moveFocus(direction: Direction): void {
@@ -784,6 +804,16 @@ app.addEventListener('change', event => {
   }
   if (control.matches('[data-beta-brand]')) { settings.brand=control.value; saveSettings(); render(); app.querySelector<HTMLElement>('[data-beta-brand]')?.focus(); return; }
   if (control.matches('[data-beta-rotate]')) { settings.autoRotate=(control as unknown as HTMLInputElement).checked; saveSettings(); return; }
+  if (control.matches('[data-beta-open],[data-hover-lift],[data-instant-focus],[data-poster-background]')){
+    const checked=(control as unknown as HTMLInputElement).checked;
+    if(control.matches('[data-beta-open]'))settings.autoOpen=checked;
+    if(control.matches('[data-hover-lift]'))settings.hoverLift=checked;
+    if(control.matches('[data-instant-focus]'))settings.instantFocus=checked;
+    if(control.matches('[data-poster-background]'))settings.posterBackground=checked;
+    saveSettings();applySettings();return;
+  }
+  if(control.matches('[data-default-view]')&&validView(control.value)){settings.defaultView=control.value;state.view=control.value;localStorage.removeItem('retrofin:view');saveSettings();return;}
+  if(control.matches('[data-default-sort]')&&Object.hasOwn(sortNames,control.value)){settings.defaultSort=control.value as SortBy;saveSettings();return;}
   if (control.matches('[data-beta-revolution]')) { settings.revolution=clamp(Number(control.value),6,30,12); control.value=String(settings.revolution); saveSettings(); return; }
   if (control.matches('[data-beta-genres]')) { settings.allGenres=(control as unknown as HTMLInputElement).checked; saveSettings(); return; }
   if (control.dataset.betaGenre) {
@@ -826,7 +856,7 @@ app.addEventListener('keydown', event => {
   const target=event.target as HTMLElement;
   const back=event.key==='Escape'||event.key==='BrowserBack'||event.key==='GoBack';
   if(back && activeLaunch){event.preventDefault();activeLaunch();return;}
-  if(back && (dismissHeader()||spinePreview.close())){event.preventDefault();return;}
+  if(back && (closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())){event.preventDefault();return;}
   if(target.matches('input, textarea, select,[contenteditable=true]')) return;
   if(target.closest('#profile-menu') && ['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
     event.preventDefault();

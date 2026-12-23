@@ -4,6 +4,7 @@ import { titles, visualFormat, type Format, type Title, type View } from './medi
 
 export type GroupBy = 'genre'|'decade'|'year'|'studio'|'director'|'franchise'|'none';
 export type SortBy = 'name'|'random'|'communityRating'|'criticRating'|'dateAdded'|'dateShowAdded'|'dateEpisodeAdded'|'datePlayed'|'parentalRating'|'releaseDate'|'runtime';
+export const sortNames:Record<SortBy,string>={name:'Name',random:'Random',communityRating:'Community rating',criticRating:'Critic rating',dateAdded:'Date added',dateShowAdded:'Date show added',dateEpisodeAdded:'Date episode added',datePlayed:'Date played',parentalRating:'Parental rating',releaseDate:'Release date',runtime:'Runtime'};
 export type FilterKey = 'watched'|'unwatched'|'inProgress'|'favorites'|'status'|'feature'|'videoType'|'genre'|'rating'|'tag'|'year'|'decade'|'studio'|'communityRating'|'resolution'|'hdr'|'audio'|'subtitle'|'caseType'|'artwork'|'authenticity';
 export type Filters = Partial<Record<FilterKey,string[]>>;
 export interface LibraryPrefs { groupBy:GroupBy; sortBy:SortBy; descending:boolean; view:View; casesPerShelf:number; filters:Filters; genre:string; groupValue:string; alpha:string; }

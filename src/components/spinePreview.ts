@@ -123,11 +123,13 @@ export class SpinePreview {
     if(!anchor.isConnected){this.close();return;}
     const source=anchor.getBoundingClientRect();
     const track=anchor.closest('.shelf-track,.wall-track')?.getBoundingClientRect();
-    const width=document.documentElement.clientWidth, height=window.innerHeight;
-    if(source.bottom<=0 || source.top>=height || (track && (source.right<=track.left||source.left>=track.right))){this.close();return;}
+    const viewport=window.visualViewport;
+    const width=viewport?.width??document.documentElement.clientWidth, height=(viewport?.height??window.innerHeight)+(viewport?.offsetTop??0);
+    const ceiling=Math.max(viewport?.offsetTop??0,this.app.querySelector('.site-header')?.getBoundingClientRect().bottom??0);
+    if(source.bottom<=ceiling || source.top>=height || (track && (source.right<=track.left||source.left>=track.right))){this.close();return;}
     const gap=8, right=source.right+gap;
     const left=right+box.offsetWidth<=width-gap ? right : source.left-gap-box.offsetWidth;
     box.style.left=`${Math.max(gap,Math.min(width-box.offsetWidth-gap,left))}px`;
-    box.style.top=`${Math.max(gap,Math.min(height-box.offsetHeight-gap,source.top))}px`;
+    box.style.top=`${Math.max(ceiling+gap,Math.min(height-box.offsetHeight-gap,source.top))}px`;
   }
 }

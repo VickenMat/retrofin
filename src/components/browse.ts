@@ -7,7 +7,7 @@ import type { FeatureShelf } from './featureShelf.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import { resumeEntry } from '../data/playback.ts';
 import { rovingTabIndices } from '../navigation/directional.ts';
-import { filterCatalog, filterOptions, groupCatalog, hasActiveFilters, sortCatalog, metadata, genreMembership, filterKeys, filterLabels, type FilterKey, type GroupBy, type LibraryPrefs, type QueryContext, type SortBy } from '../data/catalog.ts';
+import { filterCatalog, filterOptions, groupCatalog, hasActiveFilters, sortCatalog, metadata, genreMembership, filterKeys, filterLabels, sortNames as sortLabels, type FilterKey, type GroupBy, type LibraryPrefs, type QueryContext } from '../data/catalog.ts';
 
 export type BrowseSection = 'home' | 'movies' | 'series' | 'collections' | 'live' | 'favorites' | 'continue';
 export interface BrowseOptions {
@@ -69,7 +69,6 @@ function destinationToolbar(prefs:LibraryPrefs,kind:'collections'|'live',entries
   return `<div class="library-toolbar"><div class="toolbar-actions"><button data-sort-order aria-label="${prefs.descending?'Descending':'Ascending'} sort order">${prefs.descending?'Z to A':'A to Z'}</button>${kind==='live'?'<button data-live-guide>Program guide</button>':''}${viewSwitch(prefs.view)}</div></div>${kind==='live'?`<details class="live-guide"><summary>Live TV guide (demo)</summary><ul>${entries.filter((entry):entry is Channel=>'program' in entry).map(channel=>`<li><strong>${escapeHtml(channel.name)}</strong> · ${escapeHtml(channel.time)} · ${escapeHtml(channel.program)} · ${escapeHtml(channel.next)}</li>`).join('')}</ul></details>`:''}`;
 }
 function viewSwitch(view:View):string { return `<div class="view-switch" role="group" aria-label="Browsing view">${(['cover','spine','showcase'] as View[]).map(mode=>`<button data-view="${mode}" aria-label="${mode[0].toUpperCase()+mode.slice(1)} view" class="${view===mode?'active':''}" aria-pressed="${view===mode}" title="${mode} view">${mode==='cover'?'▦':mode==='spine'?'▥':'◫'}<span>${mode[0].toUpperCase()+mode.slice(1)}</span></button>`).join('')}</div>`; }
-const sortLabels:Record<SortBy,string>={name:'Name',random:'Random',communityRating:'Community rating',criticRating:'Critic rating',dateAdded:'Date added',dateShowAdded:'Date show added',dateEpisodeAdded:'Date episode added',datePlayed:'Date played',parentalRating:'Parental rating',releaseDate:'Release date',runtime:'Runtime'};
 const groupLabels:Record<GroupBy,string>={genre:'Genre',decade:'Decade',year:'Year',studio:'Studio',director:'Director',franchise:'Collection',none:'None'};
 export type LibraryPanel = 'sort'|'filters'|'view'|'more';
 

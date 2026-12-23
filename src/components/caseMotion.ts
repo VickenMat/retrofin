@@ -19,7 +19,7 @@ export class CaseMotion {
     private stage: HTMLElement,
     private rotator: HTMLElement,
     readonly pose: CasePose,
-    private options: () => {enabled: boolean; staticView: boolean; seconds: number}
+    private options: () => {enabled: boolean; staticView: boolean; seconds: number; autoOpen:boolean}
   ) {
     this.mount = stage.querySelector<HTMLElement>('.viewer-mount')!;
     this.mount.addEventListener('lostpointercapture', this.end);
@@ -43,7 +43,7 @@ export class CaseMotion {
   }
 
   readonly refresh=():void=>{
-    const {enabled,staticView,seconds}=this.options();
+    const {enabled,staticView,seconds,autoOpen}=this.options();
     const spin=enabled&&!staticView&&!this.pose.revealed&&!this.pose.open&&!this.pose.manual&&!this.pointer&&this.visible&&!document.hidden;
     if(!spin){
       this.stop();
@@ -58,7 +58,7 @@ export class CaseMotion {
     if(align&&Math.abs(delta)<.01){
       this.pose.angle=0;
       this.pose.revealed=true;
-      this.pose.open=true;
+      this.pose.open=autoOpen;
       this.paint();
       return;
     }

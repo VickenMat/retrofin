@@ -147,12 +147,12 @@ function externalLink(value?:string):string|null {
   catch{return null;}
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true): string {
   const format=displayFormat(item,override);
   const fictional=mediaArtIds.includes(item.id);
   const info=fictional||item.id==='local-reference'?demoDetails(item):null;
   const people=item.people??info?.cast??[];
-  const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront);
+  const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront,preferPoster);
   const genres=[...new Set([item.genre,...(item.genres??[])].filter(Boolean))].join(' / ');
   const logo=mediaImage(item.logo);
   const trailer=externalLink(item.trailer);

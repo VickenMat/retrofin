@@ -7,6 +7,9 @@ const icons = {
   dashboard:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M10 9v11"/>',
   metadata:'<path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4"/>',
   connect:'<path d="M12 3 5 13h6l-1 8 9-11h-6l1-7Z"/>',
+  favorite:'<path d="M20.8 8.5c0 4.1-8.8 9.5-8.8 9.5S3.2 12.6 3.2 8.5a4.4 4.4 0 0 1 8.8-1 4.4 4.4 0 0 1 8.8 1Z"/>',
+  resume:'<path d="M7 4v16l13-8Z"/>',
+  surprise:'<path d="M4 7h3l10 10h3m-4-4 4 4-4 4M4 17h3l3-3m4-4 3-3h3m-4-4 4 4-4 4"/>',
   signout:'<path d="M12 4H5v16h7m2-13 5 5-5 5m5-5H9"/>'
 };
 
@@ -16,7 +19,7 @@ function icon(type:keyof typeof icons):string {
 
 export function headerControls(query:string, searchOpen:boolean, menuOpen:boolean):string {
   const menuButton = (label:string,symbol:keyof typeof icons,attributes:string,placeholder=false) =>
-    `<button role="menuitem" ${attributes}>${icon(symbol)}<span>${label}</span>${placeholder?'<small>Jellyfin</small>':''}</button>`;
+    `<button role="menuitem" ${attributes}>${icon(symbol)}<span>${label}</span>${placeholder?'<small>Connect</small>':''}</button>`;
   return `<div class="header-end">
     <button type="button" class="header-icon" data-search aria-label="Search" aria-controls="header-search" aria-expanded="${searchOpen}">${icon('search')}</button>
     <button type="button" class="header-icon" data-section="settings" aria-label="Settings">${icon('settings')}</button>
@@ -24,9 +27,9 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
       <div id="profile-menu" class="more-menu" ${menuOpen?'':'hidden'} role="menu" aria-label="Profile menu">
         ${menuButton('Profile','profile','data-section="settings" data-profile')}
         ${menuButton('Settings','settings','data-section="settings"')}
-        <button role="menuitem" data-section="favorites">Favorites</button>
-        <button role="menuitem" data-section="continue">Continue Watching</button>
-        <button role="menuitem" data-surprise>Surprise Me</button>
+        ${menuButton('Favorites','favorite','data-section="favorites"')}
+        ${menuButton('Continue Watching','resume','data-section="continue"')}
+        ${menuButton('Surprise Me','surprise','data-surprise')}
         <div role="separator"></div>
         ${menuButton('Dashboard','dashboard','data-account="Dashboard"',true)}
         ${menuButton('Metadata Manager','metadata','data-account="Metadata Manager"',true)}
@@ -39,6 +42,5 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
   <form id="header-search" class="header-search" role="search" aria-label="Library search" ${searchOpen?'':'hidden'}>
     <label class="sr-only" for="library-search">Search your collection</label>
     <input id="library-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search your collection" value="${escapeHtml(query)}">
-    <button type="submit">View results</button>
   </form>`;
 }

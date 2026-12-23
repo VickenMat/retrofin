@@ -311,3 +311,9 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 .expanded-insert ol { padding:8px 12px; }
 .expanded-insert li { padding:4px 0; }
 .launch-no-still .launch-tv-picture::before { background-image:none; }
+#app[data-hover="off"] :is(.shelf-track,.wall-track) .media-card:hover:not(:focus-visible) .case-shell {
+  transform:perspective(650px) rotateY(-6deg);
+  box-shadow:inset 1px 1px #ffffff23,2px 2px var(--plastic-side),3px 4px 4px #0005;
+}
+#app .spine-preview { max-height:calc(100dvh - var(--header-clearance,0px) - 16px); overflow:auto; }
+.reset-panel form { display:flex; justify-content:flex-end; gap:8px; }

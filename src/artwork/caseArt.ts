@@ -22,12 +22,12 @@ export function caseArt(item:Title, season?:Season, manifest?:ArtworkManifest) {
   };
 }
 
-export function mediaBackdrops(item:Title, previewFront?:string | null):string[] {
+export function mediaBackdrops(item:Title, previewFront?:string | null, preferPoster=false):string[] {
+  const poster=[mediaImage(previewFront??undefined),caseArt(item).front];
+  const still=fixtureIds.includes(item.id)?`/art/backdrops/${item.id}.webp`:null;
   return [...new Set([
     mediaImage(item.backdrop),
     mediaImage(item.alternateBackdrop),
-    fixtureIds.includes(item.id) ? `/art/backdrops/${item.id}.webp` : null,
-    mediaImage(previewFront ?? undefined),
-    caseArt(item).front
+    ...(preferPoster?[...poster,still]:[still,...poster])
   ].filter((url):url is string=>Boolean(url)))];
 }
