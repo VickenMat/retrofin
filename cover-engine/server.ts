@@ -77,7 +77,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
         res.writeHead(200, {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
-          'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+          'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin',
           'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         });
         return res.end(adminHtml);
@@ -97,12 +97,14 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, { authenticated: true });
       }
       if (method === 'POST' && url.pathname === '/v1/session/local') {
-        if (!options.localDevelopment) throw new HttpError(404, 'Not found');
-        checkMutation(req, host, true);
+        if (!options.localDevelopment) throw new HttpError(404, 'Local development sign-in is disabled');
         const listener = server.address();
-        if (!listener || typeof listener === 'string' || listener.address !== '127.0.0.1'
-          || !isDirectLoopback(req) || req.headers['sec-fetch-site'] !== 'same-origin') {
-          throw new HttpError(403, 'A direct same-origin browser request is required');
+        if (!listener || typeof listener === 'string' || listener.address !== '127.0.0.1' || !isDirectLoopback(req)) {
+          throw new HttpError(403, 'Open the admin page directly on 127.0.0.1 or localhost at the Cover Engine port');
+        }
+        checkMutation(req, host, true, 'Local sign-in needs a matching browser Origin. Refresh the admin page at the same address');
+        if (req.headers['sec-fetch-site'] !== 'same-origin') {
+          throw new HttpError(403, 'Local sign-in needs same-origin browser request metadata. Open the admin page directly in a current browser');
         }
         sessions.issue(res, 'local-development', req.socket.localPort);
         return json(res, 200, { authenticated: true, mode: 'local-development' });
@@ -230,8 +232,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     }
   };
 }
-function checkMutation(req: IncomingMessage, host: string, header: boolean) {
+function checkMutation(req: IncomingMessage, host: string, header: boolean, originError = 'Invalid origin') {
   const origin = req.headers.origin;
-  if (origin !== `http://${host}`) throw new HttpError(403, 'Invalid origin');
+  if (origin !== `http://${host}`) throw new HttpError(403, originError);
   if (header && req.headers['x-cover-admin'] !== '1') throw new HttpError(403, 'Admin header required');
 }

@@ -29,6 +29,8 @@ test('loopback development bootstrap issues an opaque cookie and protects admin 
     const valid = { Origin: service.url, 'Sec-Fetch-Site': 'same-origin', 'X-Cover-Admin': '1' };
     const html = await exchange(service.url, '/admin', 'GET');
     assert.equal(html.status, 200);
+    // A no-referrer document makes Firefox and WebKit send Origin: null on same-origin POSTs.
+    assert.equal(html.headers['referrer-policy'], 'same-origin');
     assert.match(html.body, /data-local-development="true"/);
     assert.equal(html.headers['set-cookie'], undefined);
     assert.equal(html.body.includes(options.token), false);
@@ -41,7 +43,7 @@ test('loopback development bootstrap issues an opaque cookie and protects admin 
 
     const rejectedHeaders: Record<string, string>[] = [
       { Origin: 'https://invalid.example' },
-      { Origin: 'null' },
+      { Origin: 'null', Referer: `${service.url}/admin` },
       { Origin: '' },
       { Host: 'invalid.example', Origin: 'http://invalid.example' },
       { Host: '127.0.0.1:1', Origin: 'http://127.0.0.1:1' },
@@ -57,6 +59,10 @@ test('loopback development bootstrap issues an opaque cookie and protects admin 
       assert.equal(response.status, 403, JSON.stringify(invalid));
       assert.equal(response.headers['set-cookie'], undefined);
     }
+    const localhost = service.url.replace('127.0.0.1', 'localhost');
+    const localhostSession = await exchange(localhost, '/v1/session/local', 'POST', { ...valid, Origin: localhost });
+    assert.equal(localhostSession.status, 200);
+    assert.equal((await start({ ...valid, Origin: localhost })).status, 403);
     const issued = await start(valid);
     assert.equal(issued.status, 200);
     assert.deepEqual(JSON.parse(issued.body), { authenticated: true, mode: 'local-development' });
@@ -108,6 +114,33 @@ test('network binding and production mode reject development access and require 
   } finally {
     if (previous === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('expired development sessions require a new authorized bootstrap', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'retrofin-session-expiry-'));
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const service = await startCoverServer({ dataDirectory: directory, localDevelopment: true });
+  try {
+    const headers = { Origin: service.url, 'Sec-Fetch-Site': 'same-origin', 'X-Cover-Admin': '1' };
+    const issue = async () => {
+      const response = await exchange(service.url, '/v1/session/local', 'POST', headers);
+      assert.equal(response.status, 200);
+      return response.headers['set-cookie']![0]!.split(';')[0]!;
+    };
+    const first = await issue();
+    now += 30 * 60_000 - 1;
+    assert.equal((await exchange(service.url, '/v1/session', 'GET', { Cookie: first })).status, 200);
+    now += 1;
+    assert.equal((await exchange(service.url, '/v1/session', 'GET', { Cookie: first })).status, 401);
+    const renewed = await issue();
+    assert.notEqual(renewed, first);
+    assert.equal((await exchange(service.url, '/v1/session', 'GET', { Cookie: renewed })).status, 200);
+    assert.equal((await exchange(service.url, '/v1/session', 'GET', { Cookie: first })).status, 401);
+  } finally {
+    await service.close();
     await rm(directory, { recursive: true, force: true });
   }
 });

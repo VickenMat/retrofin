@@ -17,20 +17,62 @@ let libraryVersion = 0;
 let caseVersion = 0;
 let compareVersion = 0;
 
-async function call(path, options = {}) {
+const localDevelopment = document.body.dataset.localDevelopment === 'true';
+let localSessionRequest;
+
+async function request(path, options = {}) {
   const headers = new Headers(options.headers);
   if (options.method && options.method !== 'GET') headers.set('x-cover-admin', '1');
-  const response = await fetch(path, { ...options, headers, mode: 'same-origin', credentials: 'same-origin' });
-  if (!response.ok) {
-    let message = response.statusText;
-    try { message = (await response.json()).error || message; } catch {}
-    if (response.status === 401 && !$('workspace').hidden) {
-      $('workspace').hidden = true;
-      $('login-section').hidden = false;
-      $('login-status').textContent = 'Session expired. Unlock to continue.';
+  return fetch(path, { ...options, headers, mode: 'same-origin', credentials: 'same-origin' });
+}
+
+async function responseError(response) {
+  let message = response.statusText;
+  try { message = (await response.json()).error || message; } catch {}
+  return new Error(message || `Request failed (${response.status})`);
+}
+
+function showLogin(message = '') {
+  $('workspace').hidden = true;
+  $('login-section').hidden = false;
+  $('login-status').textContent = message;
+}
+
+async function readSession() {
+  const response = await request('/v1/session');
+  if (response.status === 401) return null;
+  if (!response.ok) throw await responseError(response);
+  return response.json();
+}
+
+function ensureLocalSession() {
+  if (localSessionRequest) return localSessionRequest;
+  localSessionRequest = (async () => {
+    const existing = await readSession();
+    if (existing) return existing;
+    const response = await request('/v1/session/local', { method: 'POST' });
+    if (!response.ok) throw await responseError(response);
+    return response.json();
+  })().finally(() => { localSessionRequest = undefined; });
+  return localSessionRequest;
+}
+
+async function call(path, options = {}) {
+  let response = await request(path, options);
+  if (response.status === 401 && localDevelopment && path !== '/v1/session') {
+    try {
+      // Unauthorized requests are rejected before dispatch, so one retry cannot repeat a mutation.
+      await ensureLocalSession();
+    } catch (error) {
+      showLogin(`Local sign-in failed. ${error.message}`);
+      throw error;
     }
-    throw new Error(message);
+    response = await request(path, options);
   }
+  if (response.status === 401 && !$('workspace').hidden) {
+    showLogin(localDevelopment ? 'Local sign-in expired. Retry the local session.' : 'Session expired. Enter the administrator token.');
+  }
+  if (!response.ok) throw await responseError(response);
   return response;
 }
 
@@ -491,17 +533,14 @@ async function unlock(mode) {
 }
 
 async function startSession() {
-  const local = document.body.dataset.localDevelopment === 'true';
-  $('retry-session').hidden = !local;
-  $('login-form').hidden = local;
+  $('retry-session').hidden = !localDevelopment;
+  $('login-form').hidden = localDevelopment;
   try {
-    const existing = await get('/v1/session').catch(() => null);
-    if (existing) await unlock(existing.mode);
-    else if (local) await unlock((await (await post('/v1/session/local')).json()).mode);
-    else $('login-section').hidden = false;
+    const session = await (localDevelopment ? ensureLocalSession() : readSession());
+    if (session) await unlock(session.mode);
+    else showLogin();
   } catch (error) {
-    $('login-section').hidden = false;
-    $('login-status').textContent = error.message;
+    showLogin(`${localDevelopment ? 'Local sign-in failed.' : 'Sign-in check failed.'} ${error.message}`);
   }
 }
 
