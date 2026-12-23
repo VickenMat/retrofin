@@ -1,6 +1,33 @@
+import { open } from 'node:fs/promises';
+import { createCoverCatalog } from './catalog.ts';
 import { startCoverServer } from './server.ts';
 
-const service = await startCoverServer({ dataDirectory: process.env.COVER_ENGINE_DATA ?? '.cover-engine-data', port: Number(process.env.COVER_ENGINE_PORT ?? 3210) });
+const catalogPath = process.env.COVER_ENGINE_CATALOG;
+let catalog;
+if (catalogPath) {
+  const input = await open(catalogPath, 'r');
+  try {
+    const info = await input.stat();
+    if (!info.isFile() || info.size > 32 * 1024 * 1024) throw new Error('Catalog snapshot exceeds the file limit');
+    catalog = createCoverCatalog(JSON.parse(await input.readFile('utf8')));
+  } finally {
+    await input.close();
+  }
+}
+const service = await startCoverServer({
+  dataDirectory: process.env.COVER_ENGINE_DATA ?? '.cover-engine-data',
+  port: Number(process.env.COVER_ENGINE_PORT ?? 3210),
+  catalog,
+  generationWorkers: Number(process.env.COVER_ENGINE_GENERATION_WORKERS ?? 1),
+  container: process.env.COVER_ENGINE_CONTAINER === '1'
+});
 console.log(`Admin URL: ${service.url}/admin`);
 console.log(`Admin token: ${service.token}`);
-console.log('Listening on localhost only. Stop with Ctrl+C.');
+let stopping = false;
+async function stop() {
+  if (stopping) return;
+  stopping = true;
+  await service.close();
+}
+process.once('SIGTERM', () => void stop().catch(error => { console.error(error); process.exitCode = 1; }));
+process.once('SIGINT', () => void stop().catch(error => { console.error(error); process.exitCode = 1; }));

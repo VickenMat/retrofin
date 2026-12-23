@@ -32,7 +32,7 @@ export interface MetadataCatalogAdapter {
 }
 export function validateMetadata(value: NormalizedMediaMetadata): NormalizedMediaMetadata {
   const text = (s: unknown, max = 4000) => s === undefined || typeof s === 'string' && s.length <= max;
-  if (!value.identity?.itemId || !['movie','series','season','collection'].includes(value.identity.kind) || !text(value.identity.title, 300) || !value.identity.title || !text(value.identity.originalTitle, 300) || !text(value.synopsis) || !text(value.seasonSynopsis) || value.posterHasTitle !== undefined && typeof value.posterHasTitle !== 'boolean') throw new Error('Invalid generation metadata');
+  if (!value?.identity?.itemId || !['movie','series','season','collection'].includes(value.identity.kind) || !text(value.identity.title, 300) || !value.identity.title || !text(value.identity.originalTitle, 300) || !text(value.synopsis) || !text(value.seasonSynopsis) || value.posterHasTitle !== undefined && typeof value.posterHasTitle !== 'boolean') throw new Error('Invalid generation metadata');
   for (const s of [value.director, value.contentRating]) if (!text(s, 300)) throw new Error('Invalid generation metadata');
   for (const list of [value.genres, value.studios, value.videoCodecs, value.hdr, value.subtitleLanguages]) if (list && (!Array.isArray(list) || list.length > 30 || list.some(x => !text(x, 200)))) throw new Error('Invalid generation metadata list');
   for (const list of [value.cast, value.crew]) if (list && (!Array.isArray(list) || list.length > 100 || list.some(x => !text(x.name, 200) || !text(x.role, 200)))) throw new Error('Invalid credits');

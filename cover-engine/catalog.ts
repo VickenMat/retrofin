@@ -1,0 +1,62 @@
+import { fictionalMetadata, validateMetadata, type NormalizedMediaMetadata } from './generation-metadata.ts';
+import { type MediaIdentity } from './types.ts';
+
+export interface CatalogEntryV1 {
+  metadata: NormalizedMediaMetadata;
+  seriesId?: string;
+  primaryGenre?: string;
+  artwork?: { poster?: boolean; seasonPoster?: boolean };
+}
+
+// Produced by an upstream adapter after authorizing an administrative catalog export.
+export interface CatalogSnapshotV1 {
+  version: 1;
+  items: CatalogEntryV1[];
+}
+
+export interface CoverCatalog {
+  identities: Readonly<Record<string, MediaIdentity>>;
+  entries: ReadonlyMap<string, CatalogEntryV1>;
+}
+
+export function createCoverCatalog(snapshot: unknown): CoverCatalog {
+  if (!snapshot || typeof snapshot !== 'object') throw new Error('Invalid catalog snapshot');
+  const { version, items } = snapshot as CatalogSnapshotV1;
+  if (version !== 1 || !Array.isArray(items) || items.length > 50_000) throw new Error('Unsupported catalog snapshot');
+  const entries = new Map<string, CatalogEntryV1>();
+  const identities: Record<string, MediaIdentity> = Object.create(null);
+  for (const entry of items) {
+    const metadata = validateMetadata(entry?.metadata);
+    const { identity } = metadata;
+    const id = identity.itemId;
+    if (typeof id !== 'string' || !/^[a-z0-9_-]{1,200}$/.test(id) || entries.has(id)) throw new Error('Invalid or duplicate catalog ID');
+    if (identity.kind === 'season' && (!Number.isSafeInteger(identity.seasonNumber) || identity.seasonNumber! < 0)) throw new Error('Invalid season number');
+    for (const value of [identity.edition, entry.primaryGenre]) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > 200)) throw new Error('Invalid catalog label');
+    }
+    if (entry.seriesId !== undefined && (identity.kind !== 'season' || typeof entry.seriesId !== 'string' || !/^[a-z0-9_-]{1,200}$/.test(entry.seriesId))) throw new Error('Invalid series ID');
+    if (entry.artwork !== undefined && (!entry.artwork || typeof entry.artwork !== 'object' || Array.isArray(entry.artwork)
+      || Object.entries(entry.artwork).some(([key, value]) => !['poster', 'seasonPoster'].includes(key) || typeof value !== 'boolean'))) throw new Error('Invalid catalog artwork availability');
+    entries.set(id, { metadata, seriesId: entry.seriesId, primaryGenre: entry.primaryGenre, artwork: entry.artwork });
+    identities[id] = identity;
+  }
+  return { entries, identities };
+}
+
+export function hasBasicArtwork(catalog: CoverCatalog, mediaId: string) {
+  const artwork = catalog.entries.get(mediaId)?.artwork;
+  return Boolean(artwork?.poster || artwork?.seasonPoster);
+}
+
+export const fixtureCatalog = createCoverCatalog({
+  version: 1,
+  items: Object.values(fictionalMetadata).map(metadata => ({
+    metadata: {
+      ...metadata,
+      identity: { ...metadata.identity, videoHeight: metadata.resolution?.height ?? (metadata.identity.itemId === 'local-reference' ? 1080 : undefined) }
+    },
+    primaryGenre: metadata.genres?.[0],
+    seriesId: metadata.identity.kind === 'season' ? 'fictional-signal-stories' : undefined,
+    artwork: metadata.identity.itemId === 'fictional-space-collection' ? { poster: true } : undefined
+  }))
+});

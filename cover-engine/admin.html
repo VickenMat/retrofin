@@ -26,13 +26,22 @@
     <section id="overview"><h2>Overview</h2><p id="overview-data">Loading…</p><button id="refresh" type="button">Refresh</button></section>
     <section id="directories"><h2>Import directories</h2><p>Directories are scanned read-only. Automatic approval requires a strong match and an empty selection.</p><form id="directory-form"><label for="directory-path">Absolute directory path on this machine</label><input id="directory-path" type="text" required size="60"><label for="interval">Reconcile every (minutes)</label><input id="interval" type="number" min="1" value="5"><label><input id="auto-apply" type="checkbox"> Automatically approve strong matches</label><button>Add directory</button></form><div id="directory-list" class="scroll"></div></section>
     <section id="queue"><h2>Processing queue</h2><div id="job-list" class="scroll"></div></section>
-    <section id="wanted"><h2>Wanted artwork</h2><label for="wanted-type">Media type</label><select id="wanted-type"><option value="">All</option><option>movie</option><option>series</option><option>season</option><option>collection</option></select><label for="wanted-kind">Missing type</label><select id="wanted-kind"><option value="">All</option><option>full_wrap</option><option>front</option><option>back</option><option>spine</option><option>disc</option><option>interior</option></select><label for="wanted-case">Case</label><select id="wanted-case"><option value="">All</option><option>dvd</option><option>bluray</option><option>series_box</option><option>season</option><option>collection_box</option></select><label for="wanted-status">Processing status</label><select id="wanted-status"><option value="">All</option><option>missing</option><option>pending_review</option><option>ready</option></select><label for="wanted-review">Review status</label><select id="wanted-review"><option value="">All</option><option>needs_review</option><option>none</option></select><label><input id="wanted-authentic" type="checkbox"> Missing authentic artwork</label><div id="wanted-list" class="scroll"></div></section>
+    <section id="wanted"><h2>Wanted artwork</h2>
+      <label for="wanted-search">Search by title, year, ID, edition or genre</label><input id="wanted-search" type="search">
+      <label for="wanted-sort">Sort by</label><select id="wanted-sort"><option value="title">Title A–Z</option><option value="title_desc">Title Z–A</option><option value="year">Newest release</option><option value="missing">Most missing surfaces</option></select><label for="wanted-type">Media type</label><select id="wanted-type"><option value="">All</option><option>movie</option><option>series</option><option>season</option><option>collection</option></select><label for="wanted-kind">Missing type</label><select id="wanted-kind"><option value="">All</option><option>full_wrap</option><option>front</option><option>back</option><option>spine</option><option>disc</option><option>interior</option><option>season_packaging</option></select><label for="wanted-case">Case</label><select id="wanted-case"><option value="">All</option><option>dvd</option><option>bluray</option><option>series_box</option><option>season</option><option>collection_box</option></select><label for="wanted-status">Artwork status</label><select id="wanted-status"><option value="">All</option><option>missing</option><option>pending_review</option><option>ready</option></select><label for="wanted-job-status">Generation job</label><select id="wanted-job-status"><option value="">All</option><option>queued</option><option>running</option><option>retry</option><option>failed</option><option>complete</option><option>cancelled</option></select><label for="wanted-review">Review status</label><select id="wanted-review"><option value="">All</option><option>needs_review</option><option>none</option></select><label><input id="wanted-authentic" type="checkbox"> Missing authentic artwork</label>
+      <label><input id="wanted-ignored" type="checkbox"> Show ignored warnings</label>
+      <p id="wanted-counts"></p><p id="wanted-message" role="status"></p>
+      <div id="wanted-list" class="scroll"></div>
+      <button id="wanted-prev" type="button">Previous page</button><button id="wanted-next" type="button">Next page</button>
+      <button id="wanted-generate" type="button">Generate missing surfaces for selection</button>
+      <button id="wanted-bulk" type="button">Generate missing surfaces for all matches</button>
+      <button id="wanted-ignore" type="button">Ignore selected warnings</button></section>
     <section id="review"><h2>Review queue</h2><p>Inspect candidate artwork in Artwork library before approval.</p><div id="review-list" class="scroll"></div></section>
     <section id="providers"><h2>Providers</h2><div id="provider-list"></div></section>
-    <section id="generation"><h2>Generate missing packaging</h2><p>Uses local metadata and artwork only. Existing selected surfaces stay selected; requested replacements enter the artwork library for review.</p><label for="generation-media">Fictional media item</label><select id="generation-media"><option value="fictional-copper-planet">The Copper Planet</option><option value="fictional-blue-orbit">Blue Orbit</option><option value="fictional-signal-stories">Signal Stories</option><option value="fictional-signal-stories-s1">Signal Stories — Season 1</option><option value="fictional-space-collection">Space Collection</option></select><label for="template">Template</label><select id="template"><option value="">Automatic suggestion</option></select><button id="generate-missing" type="button">Generate missing surfaces</button><button id="generate-bulk" type="button">Generate missing for all fictional items</button><div><button class="regen" data-kind="front" type="button">Regenerate front</button><button class="regen" data-kind="back" type="button">Regenerate back</button><button class="regen" data-kind="spine" type="button">Regenerate spine</button><button class="regen" data-kind="disc" type="button">Regenerate disc</button></div><h3>Generation jobs</h3><div id="generation-jobs" class="scroll"></div><h3>Compare selected and generated</h3><label for="compare-kind">Surface</label><select id="compare-kind"><option>front</option><option>back</option><option>spine</option><option>disc</option></select><button id="compare" type="button">Compare</button><div class="grid"><figure><img id="compare-selected" alt="Selected artwork" hidden><figcaption>Selected</figcaption></figure><figure><img id="compare-generated" alt="Generated candidate" hidden><figcaption>Generated</figcaption></figure></div></section>
+    <section id="generation"><h2>Generate missing packaging</h2><p>Uses local metadata and artwork only. Existing selected surfaces stay selected; requested replacements enter the artwork library for review.</p><label for="generation-media">Media item</label><select id="generation-media"><option value="fictional-copper-planet">The Copper Planet</option><option value="fictional-blue-orbit">Blue Orbit</option><option value="fictional-signal-stories">Signal Stories</option><option value="fictional-signal-stories-s1">Signal Stories — Season 1</option><option value="fictional-space-collection">Space Collection</option></select><label for="template">Template</label><select id="template"><option value="">Automatic suggestion</option></select><button id="generate-missing" type="button">Generate missing surfaces</button><button id="generate-bulk" type="button">Generate missing for all catalog items</button><div><button class="regen" data-kind="front" type="button">Regenerate front</button><button class="regen" data-kind="back" type="button">Regenerate back</button><button class="regen" data-kind="spine" type="button">Regenerate spine</button><button class="regen" data-kind="disc" type="button">Regenerate disc</button></div><h3>Generation jobs</h3><div id="generation-jobs" class="scroll"></div><h3>Compare selected and generated</h3><label for="compare-kind">Surface</label><select id="compare-kind"><option>front</option><option>back</option><option>spine</option><option>disc</option></select><button id="compare" type="button">Compare</button><div class="grid"><figure><img id="compare-selected" alt="Selected artwork" hidden><figcaption>Selected</figcaption></figure><figure><img id="compare-generated" alt="Generated candidate" hidden><figcaption>Generated</figcaption></figure></div></section>
     <section id="settings"><h2>Settings</h2><p>Local service only. External providers remain disabled until access and image-use rights are agreed.</p></section>
-    <section id="library"><h2>Artwork library and manual import</h2><div id="library-list" class="scroll"></div><label for="media">Fictional media item</label><select id="media"><option value="fictional-copper-planet">The Copper Planet</option><option value="fictional-blue-orbit">Blue Orbit</option><option value="fictional-signal-stories">Signal Stories</option><option value="fictional-signal-stories-s1">Signal Stories — Season 1</option><option value="fictional-space-collection">Space Collection</option><option value="local-reference">Local Reference</option></select><label for="file">Image file</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/tiff"><button id="import" type="button">Import full wrap and inspect</button><button id="load" type="button">Load saved artwork</button><small>JPEG, PNG, WebP, AVIF or TIFF, up to 40 MiB. No upload leaves localhost.</small></section>
-    <section><h2>Original and crop</h2><div id="wrap-box"><img id="wrap-image" alt="Original full wrap" hidden><span class="cut" id="back-cut" hidden></span><span class="cut" id="spine-cut" hidden></span></div><div class="grid"><div><label for="back-end">Back ends at x (pixels)</label><input id="back-end" type="number" min="1"></div><div><label for="spine-end">Spine ends at x (pixels)</label><input id="spine-end" type="number" min="2"></div></div><button id="reprocess" type="button" disabled>Reprocess crop</button><button id="confirm" type="button" disabled>Confirm artwork</button><label><input id="pin" type="checkbox"> Pin this artwork</label></section>
+    <section id="library"><h2>Artwork library and manual import</h2><div id="library-list" class="scroll"></div><label for="media">Media item</label><select id="media"><option value="fictional-copper-planet">The Copper Planet</option><option value="fictional-blue-orbit">Blue Orbit</option><option value="fictional-signal-stories">Signal Stories</option><option value="fictional-signal-stories-s1">Signal Stories — Season 1</option><option value="fictional-space-collection">Space Collection</option><option value="local-reference">Local Reference</option></select><label for="import-kind">Artwork type</label><select id="import-kind"><option value="full_wrap">Full wrap</option><option>front</option><option>back</option><option>spine</option><option>disc</option><option>interior</option></select><label for="file">Image file</label><input id="file" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/tiff"><button id="import" type="button">Import and inspect</button><button id="load" type="button">Load saved artwork</button><small>JPEG, PNG, WebP, AVIF or TIFF, up to 40 MiB. No upload leaves localhost.</small></section>
+    <section id="inspection"><h2>Original and crop</h2><div id="wrap-box"><img id="wrap-image" alt="Original full wrap" hidden><span class="cut" id="back-cut" hidden></span><span class="cut" id="spine-cut" hidden></span></div><div class="grid"><div><label for="back-end">Back ends at x (pixels)</label><input id="back-end" type="number" min="1"></div><div><label for="spine-end">Spine ends at x (pixels)</label><input id="spine-end" type="number" min="2"></div></div><button id="reprocess" type="button" disabled>Reprocess crop</button><button id="confirm" type="button" disabled>Confirm artwork</button><label><input id="pin" type="checkbox"> Pin this artwork</label></section>
     <section><h2>Extracted textures</h2><div class="grid"><figure><img id="front" alt="Front cover" hidden><figcaption>Front</figcaption></figure><figure><img id="spine" alt="Spine" hidden><figcaption>Spine</figcaption></figure><figure><img id="back" alt="Back cover" hidden><figcaption>Back</figcaption></figure><figure><img id="disc" alt="Disc artwork" hidden><figcaption>Disc</figcaption></figure></div></section>
     <section><h2>Details</h2><p id="status" role="status" aria-live="polite">Ready.</p><pre id="details"></pre></section>
   </div>
@@ -77,19 +86,114 @@
     host.append(tab);
   }
   const button = (host, label, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', onClick); host.append(b); };
-  let wantedRows = [];
-  function renderWanted() {
-    const type = $('wanted-type').value, kind = $('wanted-kind').value, authentic = $('wanted-authentic').checked, chosenCase = $('wanted-case').value, progress = $('wanted-status').value, review = $('wanted-review').value;
-    table('wanted-list', ['Title', 'Type', 'Case', 'Status', 'Missing', 'Authentic missing'], wantedRows.filter(x => (!type || x.mediaType === type) && (!kind || x.missing.includes(kind)) && (!chosenCase || x.caseFormat === chosenCase) && (!progress || x.availability === progress) && (!review || x.reviewStatus === review) && (!authentic || x.missingAuthentic)).map(x => ({ values: [x.title, x.mediaType, x.caseFormat, x.availability, x.missing.join(', '), x.missingAuthentic ? 'Yes' : 'No'] })));
+  const wantedSelection = new Set();
+  const wantedMessage = message => { $('wanted-message').textContent = message; };
+  const wantedLabel = value => value.replaceAll('_', ' ');
+  let wantedPage = 1, wantedVersion = 0, catalogItems = [];
+  function wantedParams(page = wantedPage, pageSize = 25) {
+    const params = new URLSearchParams({ page, pageSize, scope: $('wanted-authentic').checked ? 'authentic' : 'usable' });
+    for (const [key, id] of Object.entries({ q: 'wanted-search', sort: 'wanted-sort', mediaType: 'wanted-type', kind: 'wanted-kind', caseFormat: 'wanted-case', availability: 'wanted-status', reviewStatus: 'wanted-review', generationStatus: 'wanted-job-status' })) {
+      if ($(id).value) params.set(key, $(id).value);
+    }
+    if ($('wanted-ignored').checked) params.set('ignored', '1');
+    return params;
   }
+  async function renderWanted() {
+    const version = ++wantedVersion;
+    const params = wantedParams();
+    try {
+      const result = await fetchJson(`/v1/admin/wanted?${params}`);
+      if (version !== wantedVersion) return;
+      wantedPage = result.page;
+      const scope = params.get('scope');
+      const ignored = params.get('ignored') === '1';
+      $('wanted-counts').textContent = `${result.total} matches across ${result.catalogTotal} catalog items · Page ${result.page} of ${result.pages} · ${wantedSelection.size} selected. Open warnings by type: ${Object.entries(result.counts[scope]).map(([kind, count]) => `${wantedLabel(kind)} ${count}`).join(' · ')}`;
+      $('wanted-prev').disabled = result.page <= 1;
+      $('wanted-next').disabled = result.page >= result.pages;
+      $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
+      $('wanted-ignore').disabled = !params.get('kind');
+      table('wanted-list', ['Item', 'Type', 'Case', 'Warnings', 'Actions'], result.items.map(row => ({
+        raw: row, values: [[row.title, row.seasonNumber === undefined ? '' : `Season ${row.seasonNumber}`, row.edition].filter(Boolean).join(' · '),
+          row.mediaType, row.caseFormat, (ignored ? row[scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable'] : row[scope]).map(wantedLabel).join(', ')]
+      })), (row, td) => {
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox'; checkbox.checked = wantedSelection.has(row.mediaId);
+        checkbox.setAttribute('aria-label', `Select ${row.title} ${row.seasonNumber ?? ''}`);
+        checkbox.addEventListener('change', () => {
+          if (checkbox.checked) wantedSelection.add(row.mediaId); else wantedSelection.delete(row.mediaId);
+          $('wanted-counts').textContent = $('wanted-counts').textContent.replace(/\d+ selected/, `${wantedSelection.size} selected`);
+        });
+        td.append(checkbox);
+        button(td, 'Import', () => {
+          $('media').value = row.mediaId;
+          const kind = $('wanted-kind').value;
+          $('import-kind').value = !kind || kind === 'season_packaging' ? 'full_wrap' : kind;
+          $('library').scrollIntoView();
+          $('file').focus();
+        });
+        button(td, 'Generate missing', () => requestGeneration(row.mediaId, undefined, false));
+        if (row.candidateId) button(td, 'Review', async () => {
+          try { await show(await fetchJson(`/v1/artwork/${row.candidateId}`)); $('inspection').scrollIntoView(); }
+          catch (error) { wantedMessage(error.message); }
+        });
+        if (row.generationStatus === 'failed') button(td, 'Retry generation', async () => {
+          try { await call(`/v1/admin/generation/jobs/${row.generationJobId}/retry`, { method: 'POST' }); await refresh(); }
+          catch (error) { wantedMessage(error.message); }
+        });
+      });
+    } catch (error) { if (version === wantedVersion) wantedMessage(error.message); }
+  }
+  async function bulkGeneration(ids) {
+    if (!ids.length) return wantedMessage('Select at least one item.');
+    for (let i = 0; i < ids.length; i += 100) await requestGeneration(ids.slice(i, i + 100), undefined, false, true);
+    wantedMessage(`Generation requested for ${ids.length} items.`);
+    await refresh();
+  }
+  async function generateMatches() {
+    const ids = [];
+    const params = wantedParams(1, 100);
+    let page = 1;
+    while (true) {
+      params.set('page', page);
+      const result = await fetchJson(`/v1/admin/wanted?${params}`);
+      ids.push(...result.items.map(item => item.mediaId));
+      if (page >= result.pages) break;
+      page++;
+    }
+    await bulkGeneration([...new Set(ids)]);
+  }
+  const runWanted = task => async () => { try { await task(); } catch (error) { wantedMessage(error.message); } };
+  $('wanted-prev').addEventListener('click', () => { wantedPage--; renderWanted(); });
+  $('wanted-next').addEventListener('click', () => { wantedPage++; renderWanted(); });
+  $('wanted-generate').addEventListener('click', runWanted(() => bulkGeneration([...wantedSelection])));
+  $('wanted-bulk').addEventListener('click', runWanted(generateMatches));
+  $('wanted-ignore').addEventListener('click', runWanted(async () => {
+    const params = wantedParams();
+    const ids = [...wantedSelection];
+    if (!ids.length || !params.get('kind')) return wantedMessage('Choose a warning type and select items.');
+    for (let i = 0; i < ids.length; i += 100) await call('/v1/admin/wanted/ignore', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mediaIds: ids.slice(i, i + 100), kind: params.get('kind'), scope: params.get('scope'), ignored: !params.has('ignored') })
+    });
+    wantedSelection.clear(); await renderWanted();
+  }));
   async function refresh() {
     try {
-      const [overview, roots, jobs, wanted, providers, library, generationJobs, templateList] = await Promise.all(['/v1/admin/overview','/v1/admin/import-directories','/v1/admin/jobs','/v1/admin/wanted','/v1/admin/providers','/v1/admin/library','/v1/admin/generation/jobs','/v1/admin/generation/templates'].map(fetchJson));
+      const [overview, roots, jobs, providers, library, generationJobs, templateList, catalog] = await Promise.all(['/v1/admin/overview','/v1/admin/import-directories','/v1/admin/jobs','/v1/admin/providers','/v1/admin/library','/v1/admin/generation/jobs','/v1/admin/generation/templates','/v1/admin/catalog'].map(fetchJson));
       $('overview-data').textContent = `${overview.importedArtwork} imports · ${overview.pendingJobs} pending · ${overview.failedJobs} failed · ${overview.needsReview} review · ${overview.missingArtwork} catalog items missing · ${overview.trackedCacheBytes} tracked cache bytes · Last scan: ${overview.lastScan ? new Date(overview.lastScan).toLocaleString() : 'never'} · Next scan: ${overview.nextScan ? new Date(overview.nextScan).toLocaleString() : 'none'}`;
       table('directory-list', ['Directory', 'Interval', 'Last scan', 'Error', 'Actions'], roots.map(x => ({ raw: x, values: [x.label, `${x.intervalMs / 60000} min`, x.lastScan ? new Date(x.lastScan).toLocaleString() : 'never', x.lastError || ''] })), (x, td) => { button(td, 'Scan', async () => { await call(`/v1/admin/import-directories/${x.id}/scan`, { method: 'POST' }); refresh(); }); button(td, 'Disable', async () => { await call(`/v1/admin/import-directories/${x.id}/disable`, { method: 'POST' }); refresh(); }); });
       table('job-list', ['File', 'Status', 'Attempts', 'Error', 'Actions'], jobs.map(x => ({ raw: x, values: [x.filename, x.status, x.attempts, x.error || ''] })), (x, td) => { if (['failed','cancelled','needs_review'].includes(x.status)) button(td, 'Retry', async () => { await call(`/v1/admin/jobs/${x.id}/retry`, { method: 'POST' }); refresh(); }); if (x.status === 'pending') button(td, 'Cancel', async () => { await call(`/v1/admin/jobs/${x.id}/cancel`, { method: 'POST' }); refresh(); }); });
       table('review-list', ['File', 'Media', 'Score', 'Actions'], jobs.filter(x => x.status === 'needs_review').map(x => ({ raw: x, values: [x.filename, x.media_id, x.score] })), (x, td) => { button(td, 'Inspect', async () => { try { await show(await fetchJson(`/v1/artwork/${x.artwork_id}`)); $('library').scrollIntoView(); } catch (error) { status(error.message); } }); button(td, 'Approve', async () => { try { await call(`/v1/admin/jobs/${x.id}/approve`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mediaId: x.media_id, pin: false }) }); refresh(); } catch (error) { status(error.message); } }); });
-      wantedRows = wanted; renderWanted();
+      if (!catalogItems.length) for (const id of ['media', 'generation-media']) {
+        $(id).replaceChildren(...catalog.map(item => {
+          const option = document.createElement('option');
+          option.value = item.id;
+          option.textContent = [item.title, item.seasonNumber === undefined ? '' : `Season ${item.seasonNumber}`, item.edition].filter(Boolean).join(' · ');
+          return option;
+        }));
+      }
+      catalogItems = catalog;
+      await renderWanted();
       table('provider-list', ['Provider', 'Enabled', 'Availability', 'Usage'], providers.map(x => ({ values: [x.id, x.enabled ? 'Yes' : 'No', x.availability, x.usageNotes] })));
       table('library-list', ['Title', 'Type', 'Authenticity', 'Size', 'Selection', 'Action'], library.map(x => ({ raw: x, values: [x.title, x.kind, x.authenticity, `${x.width} × ${x.height}`, x.pinned ? 'Pinned' : x.selected ? 'Selected' : 'Candidate'] })), (x, td) => button(td, 'Inspect', async () => { try { await show(await fetchJson(`/v1/artwork/${x.id}`)); } catch (error) { status(error.message); } }));
       table('generation-jobs', ['Media', 'Template', 'Status', 'Attempts', 'Error', 'Actions'], generationJobs.map(x => ({ raw: x, values: [x.mediaId, x.template, x.status, x.attempts, x.error || ''] })), (x, td) => { if (x.status === 'failed') button(td, 'Retry', async () => { await call(`/v1/admin/generation/jobs/${x.id}/retry`, { method: 'POST' }); refresh(); }); if (['queued','retry'].includes(x.status)) button(td, 'Cancel', async () => { await call(`/v1/admin/generation/jobs/${x.id}/cancel`, { method: 'POST' }); refresh(); }); });
@@ -97,18 +201,21 @@
     } catch (error) { status(error.message); }
   }
   $('refresh').addEventListener('click', refresh);
-  async function requestGeneration(mediaIds, kinds, explicit) { try { status('Generation queued.'); const bulk = Array.isArray(mediaIds); await call(`/v1/admin/generation${bulk ? '/bulk' : ''}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(bulk ? { mediaIds } : { mediaId: mediaIds }), template: $('template').value || undefined, kinds, explicit }) }); await refresh(); } catch (error) { status(error.message); } }
+  async function requestGeneration(mediaIds, kinds, explicit, batch = false) { try { status('Generation queued.'); const bulk = Array.isArray(mediaIds); await call(`/v1/admin/generation${bulk ? '/bulk' : ''}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(bulk ? { mediaIds } : { mediaId: mediaIds }), template: $('template').value || undefined, kinds, explicit }) }); if (!batch) await refresh(); } catch (error) { if (batch) throw error; status(error.message); } }
   $('generate-missing').addEventListener('click', () => requestGeneration($('generation-media').value, undefined, false));
-  $('generate-bulk').addEventListener('click', () => requestGeneration(['fictional-copper-planet','fictional-blue-orbit','fictional-signal-stories','fictional-signal-stories-s1','fictional-space-collection'], undefined, false));
+  $('generate-bulk').addEventListener('click', runWanted(() => bulkGeneration(catalogItems.map(item => item.id))));
   document.querySelectorAll('.regen').forEach(el => el.addEventListener('click', () => requestGeneration($('generation-media').value, [el.dataset.kind], true)));
   $('compare').addEventListener('click', async () => { try { const mediaId = $('generation-media').value, kind = $('compare-kind').value; const rows = await fetchJson('/v1/admin/library'); const selected = rows.find(x => x.mediaId === mediaId && x.kind === kind && x.selected); const generated = [...rows].reverse().find(x => x.mediaId === mediaId && x.kind === kind && x.authenticity === 'generated'); for (const [id, item] of [['compare-selected',selected],['compare-generated',generated]]) { $(id).hidden = !item; if (item) { const response = await call(`/v1/artwork/${item.id}/file/original`); const url = URL.createObjectURL(await response.blob()); urls.push(url); $(id).src = url; } } status(selected || generated ? 'Comparison loaded.' : 'No artwork for this surface yet.'); } catch (error) { status(error.message); } });
   $('directory-form').addEventListener('submit', async event => { event.preventDefault(); try { await call('/v1/admin/import-directories', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: $('directory-path').value, intervalMs: Number($('interval').value) * 60000, autoApply: $('auto-apply').checked }) }); $('directory-path').value = ''; refresh(); } catch (error) { status(error.message); } });
-  ['wanted-type','wanted-kind','wanted-case','wanted-status','wanted-review','wanted-authentic'].forEach(id => $(id).addEventListener('change', renderWanted));
+  function resetWanted() { wantedPage = 1; wantedSelection.clear(); renderWanted(); }
+  ['wanted-type','wanted-kind','wanted-case','wanted-status','wanted-job-status','wanted-review','wanted-authentic','wanted-sort','wanted-ignored'].forEach(id => $(id).addEventListener('change', resetWanted));
+  let searchTimer;
+  $('wanted-search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(resetWanted, 180); });
   $('login-form').addEventListener('submit', async event => { event.preventDefault(); try { await call('/v1/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: $('token').value }) }); $('token').value = ''; $('login-section').hidden = true; $('workspace').hidden = false; status('Unlocked.'); refresh(); } catch (error) { alert(error.message); } });
-  $('import').addEventListener('click', async () => { const file = $('file').files[0]; if (!file) return status('Choose an image first.'); try { status('Processing image…'); const response = await call(`/v1/media/${$('media').value}/artwork`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }); await show(await response.json()); } catch (error) { status(error.message); } });
+  $('import').addEventListener('click', async () => { const file = $('file').files[0]; if (!file) return status('Choose an image first.'); try { status('Processing image…'); const response = await call(`/v1/media/${$('media').value}/artwork?kind=${$('import-kind').value}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }); await show(await response.json()); } catch (error) { status(error.message); } });
   $('load').addEventListener('click', async () => { try { const manifest = await (await call(`/v1/media/${$('media').value}/manifest`)).json(); const item = manifest.alternates.at(-1); if (!item) return status('No saved artwork for this item.'); await show(await (await call(`/v1/artwork/${item.id}`)).json()); } catch (error) { status(error.message); } });
   $('reprocess').addEventListener('click', async () => { if (!current) return; try { status('Reprocessing crop…'); const response = await call(`/v1/artwork/${current.id}/crop`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ backEnd: Number($('back-end').value), spineEnd: Number($('spine-end').value) }) }); await show(await response.json()); } catch (error) { status(error.message); } });
-  $('confirm').addEventListener('click', async () => { if (!current) return; try { await call(`/v1/artwork/${current.id}/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: $('pin').checked }) }); status('Artwork confirmed' + ($('pin').checked ? ' and pinned.' : '.')); } catch (error) { status(error.message); } });
+  $('confirm').addEventListener('click', async () => { if (!current) return; try { await call(`/v1/artwork/${current.id}/confirm`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: $('pin').checked }) }); status('Artwork confirmed' + ($('pin').checked ? ' and pinned.' : '.')); await refresh(); } catch (error) { status(error.message); } });
   $('back-end').addEventListener('input', cuts); $('spine-end').addEventListener('input', cuts);
 </script>
 </body>

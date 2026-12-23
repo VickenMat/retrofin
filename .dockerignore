@@ -1,0 +1,8 @@
+**
+!package.json
+!package-lock.json
+!cover-engine/
+!cover-engine/*.ts
+!cover-engine/admin.html
+!cover-engine/Dockerfile
+cover-engine/*.test.ts

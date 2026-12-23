@@ -34,10 +34,29 @@ export class ArtworkStore {
     const row = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=? AND s.kind=?').get(mediaId, kind);
     return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
   }
-  select(mediaId: string, artworkId: string) {
-    const row = this.db.prepare('SELECT kind FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
+  surface(mediaId: string, kind: string, basicPoster = false): ArtworkRecord | undefined {
+    const direct = this.selected(mediaId, kind);
+    const wrap = ['front', 'back', 'spine'].includes(kind) ? this.selected(mediaId, 'full_wrap') : undefined;
+    const rank = (record?: ArtworkRecord) => {
+      if (!record) return 5;
+      if (record.pinned) return 0;
+      if (record.authenticity === 'verified_retail') return 1;
+      return record.authenticity === 'generated' ? 4 : 2;
+    };
+    const chosen = rank(direct) <= rank(wrap) ? direct : wrap;
+    if (kind === 'front' && basicPoster && rank(chosen) === 4) return undefined;
+    return chosen;
+  }
+  select(mediaId: string, artworkId: string, pin = false) {
+    const row = this.db.prepare('SELECT record FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
     if (!row) throw new Error('Artwork does not belong to media item');
-    this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, String(row.kind), artworkId);
+    const { kind } = JSON.parse(String(row.record)) as ArtworkRecord;
+    const current = this.surface(mediaId, kind);
+    if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail')) {
+      throw new Error('Selected artwork is protected');
+    }
+    this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, kind, artworkId);
+    if (pin) this.pin(artworkId, true);
   }
   findDuplicate(mediaId: string, hash: string, kind: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);

@@ -26,3 +26,16 @@ Future measurements: sample peak RSS throughout batch runs, derivative sizes, im
 ## CE-4 watched-import measurement
 
 Run `node --experimental-strip-types cover-engine/watch-bench.ts` to reproduce a local synthetic check. On 2026-12-23, Darwin/Node 24.8.0, 1,000 non-image directories plus one flat-color 1600×1000 PNG (24,099 bytes), one-worker and 10 ms stabilization: initial scan plus processing **195 ms**; the image pipeline reported **139 ms**; unchanged incremental scan **25 ms** with zero new jobs; SQLite reopen **1 ms** with one job retained. Baseline RSS was **115,195,904 bytes**, sampled peak **141,852,672 bytes**, post **141,885,440 bytes**. Cache tree growth was **183,797 bytes**. The first job entered review. These are one-run development-machine observations, not NAS targets or photographic-art throughput. A concurrent processing benchmark was not recorded; keep the default at one worker until NAS measurements justify more.
+
+## CE-6 sustained generation
+
+Darwin with Node 24.8.0, Sharp cache disabled, two libvips threads per image and 60 synthetic catalog items per run. A single case was generated before the batch. Each batch ran in three waves of 20 with mixed movie, series, season and collection metadata and a flat-color poster. A repeat with the same inputs tested cache reuse. Reproduce with `node --experimental-strip-types cover-engine/generation-bench.ts 60 1` (or `60 2`).
+
+| Generation workers | 60-item batch | Cache repeat | Baseline RSS | Sampled peak RSS | RSS after each wave | RSS after repeat | Cache tree |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| 1 | 54.77 s (65.7 items/min) | 67 ms | 108.6 MB | 262.1 MB | 194.1 → 254.6 → 239.7 MB | 243.8 MB | 28.2 MB |
+| 2 | 26.92 s (133.7 items/min) | 52 ms | 108.4 MB | 358.2 MB | 306.6 → 282.0 → 288.7 MB | 292.2 MB | 28.5 MB |
+
+One-worker timings were 116 ms for a front, 65 ms for a disc and 817 ms for a full case including storage. Both runs produced 252 records. The third wave finished below the earlier maximum in each run. RSS stayed above baseline after the cache repeat. These runs are too short to establish long-term stabilization. Test larger photographic inputs, import overlap and sustained Linux container workloads on the target NAS before increasing concurrency.
+
+The watched-import benchmark on the same development machine scanned 1,000 directories and processed one fixture in 231 ms. The unchanged scan took 59 ms and created zero jobs. Reopening SQLite took 1 ms and retained the job. Tests also cover interrupted import and generation state, overlapping scans, changes during stabilization, symlinks and a staged rename.

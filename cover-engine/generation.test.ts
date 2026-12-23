@@ -110,3 +110,16 @@ test('interrupted generation job resumes from persistent queue state', async () 
     assert.equal(store.selected('fictional-blue-orbit', 'front')?.authenticity, 'generated');
   } finally { service.close(); store.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('approved wrap shields its surfaces from a previously selected generated panel and replacement confirmation', async () => withStore(async store => {
+  const mediaId = 'fictional-copper-planet';
+  const generated = await importArtwork(store, { mediaItemId: mediaId, kind: 'front', data: await poster(), authenticity: 'generated' });
+  store.select(mediaId, generated.id);
+  const wrap = await importArtwork(store, { mediaItemId: mediaId, kind: 'full_wrap', data: await poster(900, 600), authenticity: 'verified_retail' });
+  store.select(mediaId, wrap.id);
+  assert.equal(artworkManifest(store, mockCatalog[mediaId]!).textures.front?.artworkId, wrap.id);
+  assert.throws(() => store.select(mediaId, generated.id, true), /protected/);
+  assert.equal(store.surface(mediaId, 'front')?.id, wrap.id);
+  const otherWrap = await importArtwork(store, { mediaItemId: mediaId, kind: 'full_wrap', data: await poster(910, 600) });
+  assert.throws(() => store.select(mediaId, otherWrap.id), /protected/);
+}));

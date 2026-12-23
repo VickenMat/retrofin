@@ -27,8 +27,9 @@ export class JobQueue {
   }
   get(id: string) { return this.store.db.prepare('SELECT * FROM jobs WHERE id=?').get(id) as Job | undefined; }
   cancel(id: string) { this.store.db.prepare("UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('queued','retry')").run(id); }
-  claim(now = Date.now()) {
-    const row = this.store.db.prepare("SELECT * FROM jobs WHERE status IN ('queued','retry') AND next_at<=? ORDER BY next_at LIMIT 1").get(now) as Job | undefined;
+  claim(now = Date.now(), scope?: 'generation') {
+    const filter = scope === 'generation' ? ' AND id IN (SELECT job_id FROM generation_requests)' : '';
+    const row = this.store.db.prepare("SELECT * FROM jobs WHERE status IN ('queued','retry') AND next_at<=?" + filter + " ORDER BY next_at LIMIT 1").get(now) as Job | undefined;
     if (!row) return undefined;
     this.store.db.prepare("UPDATE jobs SET status='running',attempts=attempts+1 WHERE id=?").run(row.id);
     return this.get(row.id);
@@ -43,11 +44,11 @@ export class JobQueue {
     const next = Date.now() + Math.min(3_600_000, this.backoffMs * 2 ** (job.attempts - 1));
     this.store.db.prepare('UPDATE jobs SET status=?,next_at=?,error=? WHERE id=?').run(status, next, String(error).slice(0, 500), id);
   }
-  async run(worker: (job: Job) => Promise<boolean>, concurrency = 1, signal?: AbortSignal) {
+  async run(worker: (job: Job) => Promise<boolean>, concurrency = 1, signal?: AbortSignal, scope?: 'generation') {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new Error('Invalid concurrency');
     const loop = async () => {
       while (!signal?.aborted) {
-        const job = this.claim();
+        const job = this.claim(Date.now(), scope);
         if (!job) break;
         try { this.finish(job.id, await worker(job)); } catch (error) { this.fail(job.id, error); }
       }

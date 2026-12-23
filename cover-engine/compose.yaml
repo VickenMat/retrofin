@@ -1,0 +1,29 @@
+services:
+  cover-engine:
+    build:
+      context: ..
+      dockerfile: cover-engine/Dockerfile
+    init: true
+    ports:
+      - "127.0.0.1:3210:3210"
+    environment:
+      COVER_ENGINE_GENERATION_WORKERS: "1"
+    cpus: 2
+    mem_limit: 768m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - cover-engine-data:/var/lib/retrofin
+      - type: bind
+        source: ${COVER_ENGINE_IMPORTS:?Set COVER_ENGINE_IMPORTS to an existing artwork directory}
+        target: /imports
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  cover-engine-data:

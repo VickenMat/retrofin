@@ -11,3 +11,5 @@ To evaluate a personally held local reference without committing it, run `npm ru
 Use `ArtworkStore.open(dataDirectory)` and `importArtwork(store, { mediaItemId, kind, data, crop })` in an embedding service. The caller supplies bytes and an authorized media identity. The HTTP server currently accepts only a fixed development catalog; a real Jellyfin authorization adapter is future work. See [watched import](WATCHED_IMPORT.md) for the CE-4 directory layout and [generation](GENERATION.md) for CE-5 templates, provenance and queue behavior.
 
 See [architecture](ARCHITECTURE.md), [providers](PROVIDERS.md), [matching](ARTWORK_MATCHING.md), [processing](IMAGE_PROCESSING.md), [API](API.md), [security](SECURITY.md), [performance](PERFORMANCE.md), and [roadmap](ROADMAP.md).
+
+See [CE-6 administration](CE-6.md) for the Wanted workflow, basic artwork policy, versioned catalog handoff and Docker prototype.

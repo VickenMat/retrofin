@@ -56,3 +56,15 @@ Generation is an authenticated administrative operation. The existing session co
 | `POST /v1/admin/generation/jobs/{id}/cancel` | Cancel a queued/retry job. |
 
 The existing manifest remains `version: 1`. Its existing fields and texture URLs retain their meanings. Optional `surfaceProvenance` maps `front`, `back`, `spine` and `disc` to artwork ID, provider, authenticity, template and disc number. Optional `generation` reports the latest job status and template. `alternates` may contain template and disc number. The authenticated artwork detail route also exposes generation provenance. Consumers that ignore these fields remain compatible.
+
+## CE-6 Wanted and catalog
+
+The existing authenticated routes and v1 manifest remain in use. The manifest may add `presentation: "basic"` when the client should present its existing catalog poster. The front texture is nullable as before. Existing selected local and pinned textures remain available through the same routes. No manifest read starts a generation job.
+
+- `GET /v1/admin/catalog` lists item IDs and labels for the admin picker.
+- `GET /v1/admin/wanted` without parameters returns the legacy array shape with additive fields. With query parameters it returns `items`, `total`, `catalogTotal`, `page`, `pageSize`, `pages` and per-scope, per-kind open `counts`.
+- Query parameters include `scope=usable|authentic`, `kind`, `q`, `mediaType`, `caseFormat`, `availability`, `reviewStatus`, `generationStatus`, `primaryGenre`, `sort=title|title_desc|year|missing`, `page`, `pageSize` (maximum 100), and `ignored=1`.
+- `POST /v1/admin/wanted/ignore` takes `{ "mediaIds": ["fictional-copper-planet"], "kind": "full_wrap", "scope": "authentic", "ignored": true }`. Set `ignored` to `false` to restore the warning. Up to 100 IDs can be submitted per request. Session, origin and admin header checks apply.
+- Confirming artwork that would replace a protected selected record returns an error and keeps the existing selection.
+
+See [CE-6 administration and snapshot format](CE-6.md).

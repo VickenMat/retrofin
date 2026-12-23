@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile, readFile, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile, readFile, symlink, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -15,7 +15,7 @@ const setup = async () => {
   const store = await ArtworkStore.open(cache);
   const watched = new WatchedArtwork(store, mockCatalog, { stableMs: 5 });
   const image = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#52708a' } }).png().toBuffer();
-  return { temp, imports, cache, store, watched, image, close: async () => { watched.close(); store.close(); await rm(temp, { recursive: true, force: true }); } };
+  return { temp, imports, cache, store, watched, image, close: async () => { await watched.close(); store.close(); await rm(temp, { recursive: true, force: true }); } };
 };
 
 test('watched scan imports a wrap, deduplicates, retains selection and recovers after restart', async () => {
@@ -39,10 +39,10 @@ test('watched scan imports a wrap, deduplicates, retains selection and recovers 
     assert.equal(fixture.store.selected('fictional-copper-planet', 'full_wrap')?.id, id);
     await rm(source); await fixture.watched.scan(root.id);
     assert.equal(fixture.store.list('fictional-copper-planet').length, 2);
-    fixture.watched.close(); fixture.store.close();
+    await fixture.watched.close(); fixture.store.close();
     const reopened = await ArtworkStore.open(fixture.cache); const again = new WatchedArtwork(reopened, mockCatalog, { stableMs: 5 });
     assert.equal(again.listJobs().length, 2); assert.equal(reopened.selected('fictional-copper-planet', 'full_wrap')?.id, id);
-    again.close(); reopened.close();
+    await again.close(); reopened.close();
     await rm(fixture.temp, { recursive: true, force: true });
   } catch (error) { await fixture.close().catch(() => {}); throw error; }
 });
@@ -83,7 +83,7 @@ test('changed file during stabilization is superseded and recovered by reconcili
       await watched.scan(root.id);
       assert.equal(watched.listJobs()[0]?.status, 'needs_review');
       assert.equal(f.store.list('fictional-copper-planet')[0]?.width, 920);
-    } finally { clearTimeout(changed); watched.close(); }
+    } finally { clearTimeout(changed); await watched.close(); }
   } finally { await f.close(); }
 });
 
@@ -99,6 +99,43 @@ test('an explicit ID can auto-apply, but conflicting release metadata requires r
       await watched.addDirectory(f.imports, 60000, true);
       assert.equal(watched.listJobs()[0]?.status, 'needs_review');
       assert.equal(f.store.selected('fictional-copper-planet', 'full_wrap'), undefined);
-    } finally { watched.close(); }
+    } finally { await watched.close(); }
+  } finally { await f.close(); }
+});
+
+test('watch reconciliation serializes overlapping scans and recovers interrupted imports', async () => {
+  const f = await setup();
+  let recovered: WatchedArtwork | undefined;
+  try {
+    const root = await f.watched.addDirectory(f.imports, 60_000);
+    const dir = join(f.imports, 'movies', 'The Copper Planet (2024)');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'front.png'), f.image);
+    const scans = await Promise.all([f.watched.scan(root.id), f.watched.scan(root.id), f.watched.scan(root.id)]);
+    assert.equal(scans.reduce((total, scan) => total + scan.discovered, 0), 1);
+    const job = f.watched.listJobs()[0]!;
+    await f.watched.close();
+    f.store.db.prepare("UPDATE import_jobs SET status='processing' WHERE id=?").run(job.id);
+    recovered = new WatchedArtwork(f.store, mockCatalog, { stableMs: 5 });
+    await recovered.scan(root.id);
+    assert.equal(recovered.getJob(job.id)?.status, 'duplicate');
+    assert.equal(f.store.list('fictional-copper-planet').length, 1);
+  } finally { await recovered?.close(); await f.close(); }
+});
+
+test('reconciliation defers an incomplete copy and imports the final atomic rename', async () => {
+  const f = await setup();
+  try {
+    const root = await f.watched.addDirectory(f.imports, 60_000);
+    const dir = join(f.imports, 'movies', 'The Copper Planet (2024)');
+    await mkdir(dir, { recursive: true });
+    const partial = join(dir, 'front.png.partial');
+    await writeFile(partial, f.image.subarray(0, 50));
+    await f.watched.scan(root.id);
+    assert.equal(f.watched.listJobs().length, 0);
+    await writeFile(partial, f.image);
+    await rename(partial, join(dir, 'front.png'));
+    await f.watched.scan(root.id);
+    assert.equal(f.watched.listJobs()[0]?.status, 'needs_review');
   } finally { await f.close(); }
 });

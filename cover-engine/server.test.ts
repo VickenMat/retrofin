@@ -117,3 +117,53 @@ test('authenticated generation API adds v1 surface provenance without changing l
     assert.equal(jobs[0].status, 'complete');
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('Wanted distinguishes poster availability from authentic packaging and persists ignored warnings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-wanted-'));
+  let service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+  const login = async () => {
+    const response = await fetch(`${service.url}/v1/session`, {
+      method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'test-only-secret' })
+    });
+    return { Origin: service.url, Cookie: response.headers.get('set-cookie')!.split(';')[0]!,
+      'x-cover-admin': '1', 'content-type': 'application/json' };
+  };
+  try {
+    let headers = await login();
+    const get = (path: string) => fetch(service.url + path, { headers });
+    const post = (path: string, body: object) => fetch(service.url + path, { method: 'POST', headers, body: JSON.stringify(body) });
+    const mediaId = 'fictional-space-collection';
+    const manifestPath = `/v1/media/${mediaId}/manifest`;
+    const basic = await responseJson(await get(manifestPath));
+    assert.equal(basic.version, 1);
+    assert.equal(basic.presentation, 'basic');
+    assert.equal(basic.textures.front, null);
+    assert.deepEqual(service.generation.listJobs(), []);
+    const usable = await responseJson(await get('/v1/admin/wanted?page=1&pageSize=1&q=Space&scope=usable'));
+    assert.equal(usable.total, 1);
+    assert.equal(usable.items[0].usable.includes('front'), false);
+    assert.equal(usable.items[0].authentic.includes('full_wrap'), true);
+    const paged = await responseJson(await get('/v1/admin/wanted?page=2&pageSize=1&sort=title_desc'));
+    assert.equal(paged.page, 2);
+    assert.equal(paged.items.length, 1);
+    const season = await responseJson(await get('/v1/admin/wanted?page=1&kind=season_packaging'));
+    assert.deepEqual(season.items.map((item: { mediaId: string }) => item.mediaId), ['fictional-signal-stories-s1']);
+    const route = '/v1/admin/wanted/ignore';
+    const warning = { mediaIds: [mediaId], scope: 'authentic', kind: 'full_wrap', ignored: true };
+    const denied = await fetch(service.url + route, { method: 'POST', headers: { Cookie: headers.Cookie, 'content-type': 'application/json' }, body: JSON.stringify(warning) });
+    assert.equal(denied.status, 403);
+    assert.equal((await post(route, warning)).status, 200);
+    assert.equal((await post('/v1/admin/generation', { mediaId, kinds: ['front', 'spine'] })).status, 202);
+    await service.generation.drain();
+    assert.equal(service.generation.generatedRecords(mediaId).some(x => x.kind === 'front'), false);
+    assert.equal((await responseJson(await get(manifestPath))).textures.spine.authenticity, 'generated');
+    await service.close();
+    service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+    headers = await login();
+    const ignored = '/v1/admin/wanted?page=1&q=Space&scope=authentic&kind=full_wrap&ignored=1';
+    assert.equal((await responseJson(await get(ignored))).total, 1);
+    assert.equal((await post(route, { ...warning, ignored: false })).status, 200);
+    assert.equal((await responseJson(await get(ignored))).total, 0);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
