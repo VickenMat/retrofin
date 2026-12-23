@@ -22,7 +22,9 @@ export interface ArtworkManifest {
   authenticity: ArtworkRecord['authenticity'] | null;
   provenance: { provider: string; sourceUrl?: string; provenanceNote?: string; rightsNotes?: string; release?: ArtworkRecord['release']; acquiredAt: string; hash: string } | null;
   crop: { backEnd: number; spineEnd: number; confidence: number; method: string } | null;
-  alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean }>;
+  alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean; template?: string; discNumber?: number }>;
+  surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number }>>;
+  generation?: { status: string; template: string } | null;
 }
 export function artworkManifest(store: ArtworkStore, media: MediaIdentity): ArtworkManifest {
   const all = store.list(media.itemId);
@@ -37,6 +39,16 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity): Artw
     return { url: `/v1/artwork/${encodeURIComponent(artwork!.id)}/file/${variant}`, width: output.width, height: output.height, bytes: output.bytes, format: variant.endsWith(String(edge)) ? 'webp' : 'png', artworkId: artwork!.id, authenticity: artwork!.authenticity, provider: artwork!.provider };
   };
   const original = wrap?.derivatives.original;
+  const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
+  for (const part of ['front','back','spine','disc'] as const) {
+    const record = store.selected(media.itemId, part) ?? (part === 'disc' ? undefined : wrap);
+    if (record) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
+  }
+  let generation: ArtworkManifest['generation'] = null;
+  if (store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_requests'").get()) {
+    const row = store.db.prepare('SELECT j.status,r.request FROM jobs j JOIN generation_requests r ON r.job_id=j.id WHERE j.media_id=? ORDER BY j.rowid DESC LIMIT 1').get(media.itemId);
+    if (row) generation = { status: String(row.status), template: (JSON.parse(String(row.request)) as { template: string }).template };
+  }
   return {
     version: 1, mediaId: media.itemId, suggestedCase: suggestedCase(media),
     availability: store.db.prepare('SELECT 1 FROM selections WHERE media_id=? LIMIT 1').get(media.itemId) ? 'ready' : all.length ? 'pending_review' : 'missing',
@@ -45,6 +57,6 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity): Artw
     selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
     provenance: selected ? { provider: selected.provider, sourceUrl: selected.sourceUrl, provenanceNote: selected.provenanceNote, rightsNotes: selected.rightsNotes, release: selected.release, acquiredAt: selected.acquiredAt, hash: selected.hash } : null,
     crop: wrap?.crop ? { ...wrap.crop, confidence: wrap.cropConfidence ?? 0, method: wrap.cropMethod ?? 'unknown' } : null,
-    alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned }))
+    alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned, template: x.generation?.template, discNumber: x.generation?.discNumber })), surfaceProvenance, generation
   };
 }

@@ -9,6 +9,9 @@ import { importArtwork, correctCrop } from './processor.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
 import { WatchedArtwork } from './watched.ts';
+import { GenerationService } from './generation-service.ts';
+import { templates, type TemplateId } from './generator.ts';
+import type { GeneratedKind } from './generation-service.ts';
 
 const json = (res: ServerResponse, status: number, value: unknown) => {
   const body = JSON.stringify(value);
@@ -32,7 +35,7 @@ async function jsonBody(req: IncomingMessage) {
   catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
 }
 class HttpError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
-const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
+const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
 export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string }) {
@@ -42,6 +45,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const watched = new WatchedArtwork(store, mockCatalog);
   await watched.scan();
   watched.start();
+  const generation = new GenerationService(store);
+  void generation.drain();
   const token = options.token ?? randomBytes(32).toString('hex');
   const adminHtml = await readFile(fileURLToPath(new URL('./admin.html', import.meta.url)));
   let processing: Promise<unknown> = Promise.resolve();
@@ -77,7 +82,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const files = new Map<string, number>();
         for (const media of Object.values(mockCatalog)) for (const record of store.list(media.itemId)) for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
         const missingArtwork = Object.values(mockCatalog).filter(media => artworkManifest(store, media).availability === 'missing').length;
-        return json(res, 200, { ...watched.overview(), missingArtwork, trackedCacheBytes: [...files.values()].reduce((a, b) => a + b, 0) });
+        const imports = watched.overview();
+        const generationPending = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
+        const generationFailed = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='failed' AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
+        return json(res, 200, { ...imports, pendingJobs: imports.pendingJobs + generationPending, failedJobs: imports.failedJobs + generationFailed, missingArtwork, trackedCacheBytes: [...files.values()].reduce((a, b) => a + b, 0) });
       }
       if (method === 'GET' && url.pathname === '/v1/admin/import-directories') return json(res, 200, watched.directories().map(({ path, ...root }) => ({ ...root, label: path.split('/').at(-1) })));
       if (method === 'POST' && url.pathname === '/v1/admin/import-directories') {
@@ -94,6 +102,23 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, Object.values(mockCatalog).flatMap(media => store.list(media.itemId).map(record => ({ id: record.id, mediaId: media.itemId, title: media.title, kind: record.kind, authenticity: record.authenticity, provider: record.provider, width: record.width, height: record.height, pinned: record.pinned, selected: store.selected(media.itemId, record.kind)?.id === record.id }))));
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs());
+      if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
+        const input = await jsonBody(req);
+        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true };
+        if (url.pathname.endsWith('/bulk')) {
+          if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !mockCatalog[x])) throw new HttpError(400, 'Invalid media IDs');
+          return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
+        }
+        if (typeof input.mediaId !== 'string' || !mockCatalog[input.mediaId]) throw new HttpError(404, 'Media item not found');
+        return json(res, 202, { job: await generation.enqueue(input.mediaId, options) });
+      }
+      const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
+      if (method === 'POST' && generationRoute) {
+        if (generationRoute[2] === 'retry') generation.retry(generationRoute[1]!); else generation.cancel(generationRoute[1]!);
+        return json(res, 200, { ok: true });
+      }
       const jobRoute = url.pathname.match(/^\/v1\/admin\/jobs\/([a-f0-9-]{36})\/(retry|cancel|approve)$/);
       if (method === 'POST' && jobRoute) {
         if (jobRoute[2] === 'retry') { watched.retry(jobRoute[1]!); return json(res, 200, { retried: true }); }
@@ -159,7 +184,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(options.port ?? 0, '127.0.0.1', resolve); });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
-  return { server, store, watched, token, url: `http://127.0.0.1:${address.port}`, close: async () => { watched.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); store.close(); } };
+  return { server, store, watched, generation, token, url: `http://127.0.0.1:${address.port}`, close: async () => { watched.close(); generation.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); await generation.drain(); store.close(); } };
 }
 function checkMutation(req: IncomingMessage, host: string, header: boolean) {
   const origin = req.headers.origin;

@@ -41,3 +41,18 @@ All routes below require the existing session cookie; mutations also require sam
 | `GET /v1/admin/providers` | Local provider state and disabled external-provider placeholders. |
 
 The optional `provenanceNote`, `rightsNotes` and `release` fields extend record and manifest provenance. Consumers that only read CE-3 fields continue to work. The `wanted` endpoint uses only the mock catalog until a permission-aware Jellyfin catalog adapter exists.
+
+## CE-5 generation routes and manifest additions
+
+Generation is an authenticated administrative operation. The existing session cookie, exact same-origin `Origin` and `X-Cover-Admin: 1` rules apply to mutations. The server returns `202` when a request is queued; browsing requests never start generation.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /v1/admin/generation/templates` | Available fixed templates and dimensions. |
+| `GET /v1/admin/generation/jobs` | Persistent generation job status and errors. |
+| `POST /v1/admin/generation` | Queue `{ "mediaId": "fictional-copper-planet", "template": "classic_dvd", "kinds": ["front","back","spine","disc"], "explicit": false }`. Template and kinds can be omitted. |
+| `POST /v1/admin/generation/bulk` | Queue up to 100 fixture IDs in `mediaIds` with the same optional template/kinds/explicit fields. |
+| `POST /v1/admin/generation/jobs/{id}/retry` | Retry a failed generation job. |
+| `POST /v1/admin/generation/jobs/{id}/cancel` | Cancel a queued/retry job. |
+
+The existing manifest remains `version: 1`. Its existing fields and texture URLs retain their meanings. Optional `surfaceProvenance` maps `front`, `back`, `spine` and `disc` to artwork ID, provider, authenticity, template and disc number. Optional `generation` reports the latest job status and template. `alternates` may contain template and disc number. The authenticated artwork detail route also exposes generation provenance. Consumers that ignore these fields remain compatible.
