@@ -12,6 +12,10 @@ export interface ImportRequest {
   provider?: string;
   authenticity?: Authenticity;
   sourceUrl?: string;
+  provenanceNote?: string;
+  rightsNotes?: string;
+  release?: ArtworkRecord['release'];
+  generation?: ArtworkRecord['generation'];
   pinned?: boolean;
   crop?: Crop;
   caseFormat?: 'dvd' | 'bluray';
@@ -58,7 +62,7 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   }
   const record: ArtworkRecord = {
     id: crypto.randomUUID(), mediaItemId: request.mediaItemId, provider: request.provider ?? 'local', kind: request.kind,
-    authenticity: request.authenticity ?? 'user_supplied', sourceUrl: request.sourceUrl, acquiredAt: new Date().toISOString(),
+    authenticity: request.authenticity ?? 'user_supplied', sourceUrl: request.sourceUrl, provenanceNote: request.provenanceNote, rightsNotes: request.rightsNotes, release: request.release, generation: request.generation, acquiredAt: new Date().toISOString(),
     hash: meta.hash, width: meta.width, height: meta.height, format: meta.format, bytes: meta.bytes,
     crop, cropConfidence, cropMethod: detection?.method, pinned: request.pinned ?? false,
     derivatives: { original: { path: originalPath, bytes: meta.bytes, width: meta.width, height: meta.height }, ...outputs },

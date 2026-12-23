@@ -9,6 +9,8 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   const fail = (reason: string): ScoreResult => ({ score: 0, eligible: false, reason, action: 'reject' });
   if (media.kind !== candidate.media.kind) return fail('Media kind mismatch');
   if (media.kind === 'season' && media.seasonNumber !== candidate.media.seasonNumber) return fail('Season mismatch');
+  if (media.upcEan && candidate.media.upcEan && media.upcEan !== candidate.media.upcEan) return fail('UPC/EAN mismatch');
+  if (media.physicalFormat && candidate.format && media.physicalFormat !== candidate.format) return fail('Physical format mismatch');
   if (media.year && candidate.media.year && Math.abs(media.year - candidate.media.year) > 1) return fail('Release year mismatch');
   const mediaTitle = [media.title, media.originalTitle].map(normalize);
   const candidateTitle = [candidate.media.title, candidate.media.originalTitle].map(normalize);
@@ -19,7 +21,8 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
     if (own && other && own !== other) return fail(`${key} identifier mismatch`);
   }
   const exactId = (['tmdb', 'imdb', 'tvdb'] as const).some(key => media.ids?.[key] && media.ids?.[key] === candidate.media.ids?.[key]);
-  const identity = exactId ? 1 : media.year && candidate.media.year && media.year === candidate.media.year ? 0.8 : 0.5;
+  const exactRelease = Boolean(media.upcEan && candidate.media.upcEan && media.upcEan === candidate.media.upcEan);
+  const identity = exactId || exactRelease ? 1 : media.year && candidate.media.year && media.year === candidate.media.year ? 0.8 : 0.5;
   const physical = media.physicalFormat && candidate.format ? Number(media.physicalFormat === candidate.format) : 0.5;
   const authenticity = candidate.authenticity === 'verified_retail' ? 1 : candidate.authenticity === 'unverified_retail' ? 0.7 : candidate.authenticity === 'user_supplied' ? 0.6 : candidate.authenticity === 'community' ? 0.4 : 0.1;
   const pixels = candidate.width && candidate.height ? Math.min(1, candidate.width * candidate.height / (3000 * 2000)) : 0;
@@ -27,13 +30,14 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   const completeness = candidate.kinds.includes('full_wrap') ? 1 : candidate.kinds.filter(k => ['front', 'back', 'spine', 'disc'].includes(k)).length / 4;
   const regionEdition = ((media.region && candidate.media.region ? Number(media.region === candidate.media.region) : 0.5) + (media.edition && candidate.media.edition ? Number(normalize(media.edition) === normalize(candidate.media.edition)) : 0.5)) / 2;
   const score = 0.35 * identity + 0.2 * physical + 0.15 * authenticity + 0.1 * pixels + 0.1 * language + 0.05 * completeness + 0.05 * regionEdition;
-  const action = score >= config.applyThreshold && exactId ? 'apply' : score >= config.reviewThreshold ? 'review' : 'reject';
-  return { score: Math.round(score * 1000) / 1000, eligible: true, reason: exactId ? 'Exact identifier and title' : 'Title match without exact identifier', action };
+  const action = score >= config.applyThreshold && (exactId || exactRelease) ? 'apply' : score >= config.reviewThreshold ? 'review' : 'reject';
+  return { score: Math.round(score * 1000) / 1000, eligible: true, reason: exactRelease ? 'Exact release code and title' : exactId ? 'Exact identifier and title' : 'Title match without exact identifier', action };
 }
 
 export function artworkPriority(record: ArtworkRecord) {
   if (record.pinned) return 0;
-  if (record.kind === 'full_wrap') return record.authenticity === 'verified_retail' ? 1 : record.authenticity === 'unverified_retail' ? 2 : record.authenticity === 'community' ? 3 : 5;
-  return record.authenticity === 'generated' ? 6 : 4;
+  if (record.authenticity === 'generated') return 5;
+  if (record.kind === 'full_wrap') return record.provider === 'local' || record.provider === 'watched_local' ? 1 : 2;
+  return 3;
 }
 export function selectArtwork(records: ArtworkRecord[]) { return [...records].sort((a, b) => artworkPriority(a) - artworkPriority(b))[0]; }

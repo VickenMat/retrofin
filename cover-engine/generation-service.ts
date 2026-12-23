@@ -1,0 +1,116 @@
+import { ArtworkStore } from './store.ts';
+import { JobQueue, type Job } from './queue.ts';
+import { importArtwork } from './processor.ts';
+import { fictionalMetadata, type MetadataCatalogAdapter, type NormalizedMediaMetadata } from './generation-metadata.ts';
+import { generationKey, renderSurface, suggestTemplate, templateVersion, templates, type GenerationArtwork, type TemplateId } from './generator.ts';
+import type { ArtworkKind, ArtworkRecord } from './types.ts';
+
+export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc';
+const generatedKinds: GeneratedKind[] = ['front', 'back', 'spine', 'disc'];
+interface GenerationRequest { metadata: NormalizedMediaMetadata; template: TemplateId; kinds: GeneratedKind[]; explicit: boolean; createdAt: string }
+export class GenerationService {
+  readonly store: ArtworkStore;
+  readonly queue: JobQueue;
+  readonly adapter?: MetadataCatalogAdapter;
+  private work?: Promise<void>;
+  private retryTimer?: NodeJS.Timeout;
+  private closed = false;
+  constructor(store: ArtworkStore, adapter?: MetadataCatalogAdapter) {
+    this.store = store; this.queue = new JobQueue(store); this.adapter = adapter;
+    store.db.exec(`CREATE TABLE IF NOT EXISTS generation_requests (job_id TEXT PRIMARY KEY, request TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS generation_cache (cache_key TEXT PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL, template TEXT NOT NULL, created_at TEXT NOT NULL);`);
+  }
+  async metadata(mediaId: string) { return this.adapter ? this.adapter.getMetadata(mediaId) : fictionalMetadata[mediaId]; }
+  async enqueue(mediaId: string, options: { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean } = {}) {
+    if (this.closed) throw new Error('Generation service closed');
+    const meta = await this.metadata(mediaId); if (!meta) throw new Error('Media item not found');
+    const template = options.template ?? suggestTemplate(meta);
+    if (!templates[template]) throw new Error('Unknown template');
+    const kinds = options.kinds ?? generatedKinds;
+    if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => !generatedKinds.includes(kind))) throw new Error('Invalid generation kinds');
+    const existing = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
+    if (existing) return existing;
+    const job = this.queue.enqueue(mediaId, true);
+    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, createdAt: new Date().toISOString() };
+    this.store.db.prepare('INSERT OR REPLACE INTO generation_requests VALUES(?,?)').run(job.id, JSON.stringify(request));
+    void this.drain();
+    return job;
+  }
+  async enqueueBulk(mediaIds: string[], options: { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean } = {}) {
+    if (!Array.isArray(mediaIds) || mediaIds.length > 100 || mediaIds.some(x => typeof x !== 'string')) throw new Error('Invalid bulk request');
+    const jobs = [];
+    for (const id of [...new Set(mediaIds)]) jobs.push(await this.enqueue(id, options));
+    return jobs;
+  }
+  listJobs(limit = 100) {
+    return this.store.db.prepare('SELECT j.*,r.request FROM jobs j JOIN generation_requests r ON r.job_id=j.id ORDER BY j.rowid DESC LIMIT ?').all(Math.min(Math.max(limit, 1), 500)).map(row => ({ id: row.id, mediaId: row.media_id, status: row.status, attempts: row.attempts, nextAt: row.next_at, error: row.error, template: (JSON.parse(String(row.request)) as GenerationRequest).template }));
+  }
+  retry(id: string) {
+    const job = this.queue.get(id); if (!job || job.status !== 'failed') throw new Error('Failed job not found');
+    this.store.db.prepare("UPDATE jobs SET status='retry',attempts=0,next_at=?,error=NULL WHERE id=?").run(Date.now(), id); void this.drain();
+  }
+  cancel(id: string) { this.queue.cancel(id); }
+  async drain() {
+    if (this.work) return this.work;
+    if (this.closed) return;
+    this.work = (async () => {
+      try { await this.queue.run(async job => { await this.process(job); return true; }, 1); }
+      finally {
+        this.work = undefined;
+        if (this.retryTimer) clearTimeout(this.retryTimer);
+        if (!this.closed) {
+          const next = this.store.db.prepare("SELECT MIN(next_at) n FROM jobs WHERE status='retry' AND id IN (SELECT job_id FROM generation_requests)").get()?.n;
+          if (typeof next === 'number') this.retryTimer = setTimeout(() => { this.retryTimer = undefined; void this.drain(); }, Math.max(10, next - Date.now()));
+        }
+      }
+    })();
+    return this.work;
+  }
+  close() { this.closed = true; if (this.retryTimer) clearTimeout(this.retryTimer); }
+  private async artwork(meta: NormalizedMediaMetadata): Promise<GenerationArtwork> {
+    const mediaId = meta.identity.itemId;
+    const output: GenerationArtwork = {};
+    if (this.adapter) {
+      for (const role of ['poster','logo','backdrop','season','disc'] as const) output[role] = await this.adapter.getArtwork(mediaId, role);
+      if (this.adapter.getBackdrops) output.backdrops = await this.adapter.getBackdrops(mediaId);
+    }
+    const selected = this.store.selected(mediaId, 'front');
+    if (!output.poster && selected && selected.authenticity !== 'generated') output.poster = await this.store.readFile(selected.derivatives.original.path);
+    const disc = this.store.selected(mediaId, 'disc');
+    if (!output.disc && disc && disc.authenticity !== 'generated') output.disc = await this.store.readFile(disc.derivatives.original.path);
+    return output;
+  }
+  private cached(key: string) {
+    const row = this.store.db.prepare('SELECT artwork_id,media_id FROM generation_cache WHERE cache_key=?').get(key);
+    if (!row) return undefined;
+    return this.store.list(String(row.media_id)).find(x => x.id === row.artwork_id);
+  }
+  private async process(job: Job) {
+    const row = this.store.db.prepare('SELECT request FROM generation_requests WHERE job_id=?').get(job.id);
+    if (!row) throw new Error('Generation request not found');
+    const request = JSON.parse(String(row.request)) as GenerationRequest;
+    const meta = request.metadata;
+    const art = await this.artwork(meta);
+    for (const kind of request.kinds) {
+      const selected = this.store.selected(meta.identity.itemId, kind) ?? (kind === 'disc' ? undefined : this.store.selected(meta.identity.itemId, 'full_wrap'));
+      if (selected && !request.explicit) continue;
+      const count = kind === 'disc' ? Math.max(1, Math.min(12, meta.discCount ?? 1)) : 1;
+      for (let discNumber = 1; discNumber <= count; discNumber++) {
+        const key = generationKey(meta, art, request.template, kind, discNumber);
+        let record = this.cached(key);
+        if (!record) {
+          const output = await renderSurface(meta, art, request.template, kind, discNumber);
+          record = await importArtwork(this.store, { mediaItemId: meta.identity.itemId, kind, data: output.png, provider: 'generated', authenticity: 'generated', provenanceNote: `Deterministic ${templates[request.template].label} template v${templateVersion}`, generation: { template: request.template, templateVersion, cacheKey: key, discNumber: kind === 'disc' ? discNumber : undefined, sourceHashes: output.sourceHashes } });
+          this.store.db.prepare('INSERT OR REPLACE INTO generation_cache VALUES(?,?,?,?,?,?)').run(key, meta.identity.itemId, kind, record.id, request.template, new Date().toISOString());
+        }
+        if (discNumber === 1 && !selected && !this.store.selected(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
+      }
+    }
+  }
+  async generateNow(mediaId: string, options: { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean } = {}) {
+    const job = await this.enqueue(mediaId, options);
+    await this.drain();
+    return this.queue.get(job.id)!;
+  }
+  generatedRecords(mediaId: string): ArtworkRecord[] { return this.store.list(mediaId).filter(x => x.authenticity === 'generated'); }
+}

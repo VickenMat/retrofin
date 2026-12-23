@@ -14,6 +14,7 @@ export interface MediaIdentity {
   language?: string;
   region?: string;
   edition?: string;
+  upcEan?: string;
   physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray';
   caseOverride?: CaseType;
 }
@@ -38,6 +39,10 @@ export interface ArtworkRecord {
   kind: ArtworkKind;
   authenticity: Authenticity;
   sourceUrl?: string;
+  provenanceNote?: string;
+  rightsNotes?: string;
+  release?: { upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string };
+  generation?: { template: string; templateVersion: number; cacheKey: string; discNumber?: number; sourceHashes: string[] };
   acquiredAt: string;
   hash: string;
   width: number;

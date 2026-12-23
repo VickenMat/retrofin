@@ -70,3 +70,54 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     assert.equal((await fetch(`${base}/v1/media/unknown/manifest`, { headers: { Cookie: cookie } })).status, 404);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('watched directory admin endpoints preserve v1 manifest and hide source paths', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-watch-'));
+  const imports = join(root, 'imports'); const cache = join(root, 'cache');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const dir = join(imports, 'movies', 'The Copper Planet (2024)'); await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'wrap.png'), await sharp({ create: { width: 900, height: 600, channels: 3, background: '#5c6f82' } }).png().toBuffer());
+  const service = await startCoverServer({ dataDirectory: cache, token: 'test-only-secret' });
+  try {
+    const login = await fetch(`${service.url}/v1/session`, { method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-only-secret' }) });
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const auth = { Origin: service.url, Cookie: cookie, 'x-cover-admin': '1', 'content-type': 'application/json' };
+    assert.equal((await fetch(`${service.url}/v1/admin/overview`)).status, 401);
+    assert.equal((await fetch(`${service.url}/v1/admin/import-directories`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/json' }, body: JSON.stringify({ path: imports }) })).status, 403);
+    const created = await fetch(`${service.url}/v1/admin/import-directories`, { method: 'POST', headers: auth, body: JSON.stringify({ path: imports, intervalMs: 60000 }) });
+    assert.equal(created.status, 201);
+    assert.equal(JSON.stringify(await responseJson(created)).includes(imports), false);
+    const jobs = await responseJson(await fetch(`${service.url}/v1/admin/jobs`, { headers: { Cookie: cookie } }));
+    assert.equal(jobs[0].status, 'needs_review');
+    assert.equal(JSON.stringify(jobs).includes(imports), false);
+    const approved = await fetch(`${service.url}/v1/admin/jobs/${jobs[0].id}/approve`, { method: 'POST', headers: auth, body: JSON.stringify({ mediaId: 'fictional-copper-planet', pin: true }) });
+    assert.equal(approved.status, 200);
+    const manifest = await responseJson(await fetch(`${service.url}/v1/media/fictional-copper-planet/manifest`, { headers: { Cookie: cookie } }));
+    assert.equal(manifest.version, 1); assert.equal(manifest.availability, 'ready'); assert.ok(manifest.textures.front); assert.ok(manifest.textures.spine);
+    const wanted = await responseJson(await fetch(`${service.url}/v1/admin/wanted`, { headers: { Cookie: cookie } }));
+    assert.equal(wanted.find((x: any) => x.mediaId === 'fictional-copper-planet').missing.includes('full_wrap'), false);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('authenticated generation API adds v1 surface provenance without changing legacy fields', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-gen-'));
+  const service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+  try {
+    const login = await fetch(`${service.url}/v1/session`, { method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-only-secret' }) });
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const auth = { Origin: service.url, Cookie: cookie, 'x-cover-admin': '1', 'content-type': 'application/json' };
+    assert.equal((await fetch(`${service.url}/v1/admin/generation/templates`)).status, 401);
+    assert.equal((await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/json' }, body: JSON.stringify({ mediaId: 'fictional-blue-orbit' }) })).status, 403);
+    const queued = await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: auth, body: JSON.stringify({ mediaId: 'fictional-blue-orbit', template: 'modern_bluray' }) });
+    assert.equal(queued.status, 202);
+    await service.generation.drain();
+    const manifest = await responseJson(await fetch(`${service.url}/v1/media/fictional-blue-orbit/manifest`, { headers: { Cookie: cookie } }));
+    assert.equal(manifest.version, 1); assert.equal(manifest.availability, 'ready');
+    assert.ok(manifest.textures.front.url.startsWith('/v1/artwork/'));
+    assert.equal(manifest.surfaceProvenance.front.authenticity, 'generated');
+    assert.equal(manifest.surfaceProvenance.back.template, 'modern_bluray');
+    assert.equal(manifest.generation.status, 'complete');
+    const jobs = await responseJson(await fetch(`${service.url}/v1/admin/generation/jobs`, { headers: { Cookie: cookie } }));
+    assert.equal(jobs[0].status, 'complete');
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
