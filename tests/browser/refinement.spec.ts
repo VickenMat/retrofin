@@ -60,7 +60,7 @@ test('selected case interaction timing, reduced motion and request activity',asy
   const sample=async(frames=36)=>{const values:number[]=[];let before=performance.now();for(let i=0;i<frames;i++)await new Promise<void>(resolve=>requestAnimationFrame(now=>{values.push(now-before);before=now;resolve();}));values.sort((a,b)=>a-b);return {p95:values[Math.floor(values.length*.95)],dropped:values.filter(value=>value>20).length};};
   const requests=()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('/cover-api/')).length;
   const start=performance.now();(document.querySelector('.browse-target[data-open]') as HTMLElement).click();const selectionMs=performance.now()-start;
-  const rotator=document.querySelector('.viewer-rotator') as HTMLElement;
+  const rotator=document.querySelector('.case-interaction') as HTMLElement;
   rotator.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));const rotation=await sample();
   (document.querySelector('[data-open-case]') as HTMLElement).click();const opening=await sample();
   const beforeIdle=requests();await new Promise(resolve=>setTimeout(resolve,250));const afterIdle=requests();

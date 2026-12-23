@@ -52,15 +52,15 @@ test('details, geometry and remote viewer controls', async ({page}) => {
   await expect(page.locator('.disc-hub')).toHaveCount(1);
   await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','317px');
   await shot(page,'movie-details');
-  await page.getByRole('button',{name:'Inspect case'}).click();
-  await expect(page.locator('.viewer-rotator')).toBeFocused();
+  await page.locator('.case-interaction').focus();
+  await expect(page.locator('.case-interaction')).toBeFocused();
   const angle=await page.locator('.viewer-rotator').evaluate(el=>el.style.getPropertyValue('--angle'));
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.viewer-rotator')).not.toHaveCSS('--angle',angle);
   await page.keyboard.press('Enter');
   await expect(page.locator('.viewer-rotator')).toHaveClass(/is-open/);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button',{name:'Inspect case'})).toBeFocused();
+  await expect(page.locator('[data-open-case]')).toBeFocused();
   await expect(page.locator('.related .case-shell')).toHaveCount(5);
   await shot(page,'more-like-this');
 });
@@ -90,9 +90,9 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.locator('[data-settings-category="Artwork"]').click();
   await page.locator('[data-override-title]').selectOption('night-drive');
   await page.locator('[data-override-format]').selectOption('DVD');
-  await page.locator('[data-settings-category="Artwork"]').click();
   await page.locator('[data-wrap-title]').selectOption('night-drive');
   await page.locator('[data-wrap-file]').setInputFiles(reference);
   await page.locator('[data-crop="backEnd"]').fill('47.36');
@@ -102,7 +102,7 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.locator('[data-focus-key="movies:night-drive"]').click();
   await expect(page.locator('.viewer-case')).toHaveClass(/has-wrap/);
-  await page.getByRole('button',{name:'Inspect case'}).click();
+  await page.locator('.case-interaction').focus();
   await shot(page,'spectre-three-quarter');
   await expect(page.locator('.wrap-front-img')).toHaveAttribute('src',/^blob:/);
   await expect(page.locator('.wrap-back-img')).toHaveAttribute('src',/^blob:/);
@@ -118,7 +118,7 @@ test('Disc Launch remains skippable and reports simulated playback', async ({pag
   await page.locator('[data-launch-mode]').selectOption('full');
   await page.goto('/#night-drive');
   await page.getByRole('button',{name:/Resume demo/}).click();
-  await expect(page.locator('.launch-player')).toBeVisible();
+  await expect(page.locator('.launch-deck')).toBeVisible();
   await shot(page,'disc-launch');
   await page.getByRole('button',{name:'Skip animation'}).click();
   await expect(page.getByText('Jellyfin playback is not connected yet.')).toBeVisible();

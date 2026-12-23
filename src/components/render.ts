@@ -1,6 +1,6 @@
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseGeometry, wrapCrop } from './caseGeometry.ts';
-import { demoDetails } from '../data/details.ts';
+import { castPortrait, demoDetails } from '../data/details.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
 
 export function escapeHtml(value: string | number): string {
@@ -28,7 +28,9 @@ function displayFormat(item: Title, override?: Format): Format {
 }
 export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id): string {
   const format = displayFormat(item, override);
-  return `<button class="media-card browse-target ${size}" data-open="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="View ${escapeHtml(item.name)}, ${item.year}"><span class="case-shell ${format === 'Blu-ray' ? 'bluray' : 'dvd'}"><span class="case-top">${format === 'Blu-ray' ? 'BLU-RAY' : 'DVD VIDEO'}</span>${cover(item)}<span class="case-spine"><b>${escapeHtml(item.name)}</b><em>${format === 'Blu-ray' ? 'B' : 'D'}</em></span></span><span class="card-meta"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span></button>`;
+  const {widthMm,heightMm} = caseGeometry(format);
+  const ratio = item.kind === 'series' ? 1.34 : heightMm / widthMm;
+  return `<button style="--media-case-ratio:${ratio}" class="media-card browse-target ${size}" data-open="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="View ${escapeHtml(item.name)}, ${item.year}"><span class="case-shell ${format === 'Blu-ray' ? 'bluray' : 'dvd'}"><span class="case-top">${format === 'Blu-ray' ? 'BLU-RAY' : 'DVD VIDEO'}</span>${cover(item)}<span class="case-spine"><b>${escapeHtml(item.name)}</b><em>${format === 'Blu-ray' ? 'B' : 'D'}</em></span></span><span class="card-meta"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span></button>`;
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {
@@ -38,30 +40,172 @@ export function homeView(items: Title[], view: View, query: string, section = 'H
   </main>`;
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}): string {
-  const seasons = item.seasons || [];
-  const season = seasons.find(value => value.number === seasonNumber) || seasons[0];
-  const format = displayFormat(item, override);
-  const geometry = caseGeometry(format);
-  const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
-  const info = demoDetails(item);
-  const wrapped = Boolean(wrapUrl);
-  const manifest = getArtwork(item.id);
-  const authenticBack = artworkUrl(item.id,'back');
-  const authenticSpine = artworkUrl(item.id,'spine');
-  const authenticDisc = artworkUrl(item.id,'disc');
-  const authenticInterior = artworkUrl(item.id,'interior');
-  const original = artworkUrl(item.id,'original');
-  return `<main id="main" class="detail ${manifest ? 'has-authentic-detail' : ''}" style="${artPosition(item)};${artworkUrl(item.id,'front') ? `--auth-detail-url:url('${escapeHtml(artworkUrl(item.id,'front')!)}')` : ''}"><button class="back-link" data-back>← <span>Back to library</span></button>
-  <div class="detail-grid"><section class="viewer-panel" aria-label="Physical case viewer"><div class="viewer-stage beta-tabletop ${staticView ? 'case-static' : ''}" style="${authenticBack ? `--auth-back-url:url('${escapeHtml(authenticBack)}');` : ''}${authenticSpine ? `--auth-spine-url:url('${escapeHtml(authenticSpine)}');` : ''}--case-height:${geometry.heightPx}px;--case-depth:${geometry.depthPx}px;--wrap-back-scale:${crop.backScale}%;--wrap-spine-position:${crop.spinePosition}%;${wrapped ? `--wrap-url:url('${escapeHtml(wrapUrl!)}')` : ''}"><div class="viewer-floor"></div><div class="viewer-mount"><div class="viewer-rotator ${isOpen ? 'is-open' : ''}" style="--angle:${angle}deg;--case-height:${geometry.heightPx}px;--case-depth:${geometry.depthPx}px;--wrap-back-scale:${crop.backScale}%;--wrap-front-scale:${crop.frontScale}%;--wrap-spine-position:${crop.spinePosition}%;${wrapped ? `--wrap-url:url('${escapeHtml(wrapUrl!)}')` : ''}" tabindex="-1" role="group" aria-label="${escapeHtml(item.name)} case" aria-describedby="case-instructions"><div class="viewer-case ${format === 'Blu-ray' ? 'bluray' : 'dvd'} ${wrapped ? 'has-wrap' : ''} ${manifest ? 'has-authentic' : ''} ${authenticBack ? 'has-auth-back' : ''}"><div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>${wrapped ? `<img class="wrap-back-img" src="${escapeHtml(wrapUrl!)}" alt=""/>` : ''}${authenticBack ? `<img class="authentic-back" src="${escapeHtml(authenticBack)}" alt="" loading="lazy" decoding="async"/>` : ''}<div class="back-copy"><small>RETROFIN ORIGINAL</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div></div></div><div class="viewer-interior" ${authenticInterior ? `style="--auth-interior-url:url('${escapeHtml(authenticInterior)}')"` : ''}><div class="tray-ring"></div><div class="disc-hub"></div><div class="disc" style="${artPosition(item)}">${authenticDisc ? `<img class="authentic-disc" src="${escapeHtml(authenticDisc)}" alt="Authentic disc artwork"/>` : `<span>${escapeHtml(item.name)}</span><small>Unprinted disc</small>`}</div></div><div class="case-lid"><div class="lid-liner" aria-hidden="true"></div><div class="viewer-cover"><div class="case-top">${format === 'Blu-ray' ? 'BLU-RAY' : 'DVD VIDEO'}</div>${cover(item)}${wrapped ? `<img class="wrap-front-img" src="${escapeHtml(wrapUrl!)}" alt=""/>` : ''}</div></div><div class="viewer-spine">${escapeHtml(item.name)}</div><div class="viewer-top"></div><div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div></div></div></div><div class="viewer-controls"><button data-inspect-case>Inspect case</button><button data-open-case aria-pressed="${isOpen}">${isOpen ? 'Close case' : 'Open case'}</button><button data-resume-case hidden>Resume rotation</button></div><p class="viewer-hint" id="case-instructions">Drag to rotate. Tap the case to open or close it.</p></section>
-  <article class="detail-info"><div class="detail-overline">${item.kind === 'series' ? 'SERIES BOX SET' : 'FROM YOUR COLLECTION'} <span>·</span> ${format} DISPLAY CASE</div><h1>${escapeHtml(item.name)}</h1><div class="detail-metadata"><span>${item.year}</span><span>${escapeHtml(item.rating)}</span><span>${escapeHtml(item.runtime)}</span><span>${escapeHtml(item.genre)}</span></div>${manifest ? `<div class="artwork-provenance">${escapeHtml((manifest.authenticity || 'Unverified').replaceAll('_',' '))} artwork · ${escapeHtml(manifest.provenance?.provider || 'local')} · ${escapeHtml(manifest.acquisitionStatus.replaceAll('_',' '))} · ${manifest.textures.front?.width || 0}×${manifest.textures.front?.height || 0} px · ${manifest.alternates.length} edition${manifest.alternates.length===1?'':'s'}${original ? ` · <a href="${escapeHtml(original)}" target="_blank" rel="noopener">View original wrap</a>` : ''}</div>` : ''}${manifest ? `<details class="artwork-source"><summary>Artwork source and editions</summary><p>Acquired ${escapeHtml(manifest.provenance?.acquiredAt || 'unknown')} · SHA-256 ${escapeHtml(manifest.provenance?.hash || 'unknown')}</p><ul>${Object.entries(manifest.surfaceProvenance ?? {}).map(([surface, source])=>`<li>${escapeHtml(surface)} · ${escapeHtml(source.authenticity)} · ${escapeHtml(source.provider)}</li>`).join('')}</ul><ul>${manifest.alternates.map(edition=>`<li>${escapeHtml(edition.kind)} · ${escapeHtml(edition.authenticity)} · ${escapeHtml(edition.width)}×${escapeHtml(edition.height)}px${edition.pinned?' · pinned':''}</li>`).join('')}</ul></details>` : ''}<div class="detail-actions"><button class="play-button" data-launch>▶ <span>${item.progress ? 'Resume' : 'Play'} <small>demo</small></span></button><button class="secondary-button" data-trailer>Trailer <small>demo</small></button><button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button><button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button></div><p class="demo-note">Playback is simulated in this prototype.</p><p class="synopsis">${escapeHtml(item.synopsis)}</p>
-  ${seasons.length ? `<div class="info-section seasons"><div class="section-title-row"><h2>Seasons & episodes</h2><select data-season aria-label="Choose season">${seasons.map(s => `<option value="${s.number}" ${s.number === (season?.number || 1) ? 'selected' : ''}>Season ${s.number}</option>`).join('')}</select></div><div class="season-cases">${seasons.map(s => `<button class="season-case ${s.number === season?.number ? 'active' : ''}" data-season-card="${s.number}" aria-pressed="${s.number === season?.number}"><span class="season-case-art" style="${artPosition(item)}"><small>${escapeHtml(item.name)}</small><strong>S${String(s.number).padStart(2,'0')}</strong></span><span>Season ${s.number}</span></button>`).join('')}</div><div class="episode-list">${season?.episodes.map((episode,index) => `<button class="episode" data-episode="${index}"><span class="episode-number">${String(index+1).padStart(2,'0')}</span><span class="episode-copy"><strong>${escapeHtml(episode.title)}</strong><span>${escapeHtml(episode.description)}</span></span><span class="episode-time">${escapeHtml(episode.duration)}</span></button>`).join('') || ''}</div></div>` : ''}
-  <div class="detail-extras"><section class="info-section specifications"><h2>Media details</h2><div class="spec-row"><span>FORMAT</span><strong>${format}</strong></div><div class="spec-row"><span>VIDEO</span><strong>${item.resolution ? `${item.resolution}p` : item.id==='local-reference' ? 'Not linked' : 'Series'}</strong></div><div class="spec-row"><span>GENRE</span><strong>${escapeHtml(item.genre)}</strong></div><div class="spec-row"><span>RELEASE</span><strong>${item.year}</strong></div><div class="spec-row"><span>AUDIO</span><strong>${escapeHtml(info.audio)}</strong></div><div class="spec-row"><span>SUBTITLES</span><strong>${escapeHtml(info.subtitles)}</strong></div></section><section class="info-section"><h2>Cast & crew</h2><div class="cast-list">${info.cast.map((name,index)=>`<div class="cast-person"><span class="cast-avatar" aria-hidden="true">${escapeHtml(name.split(' ').map(part=>part[0]).join(''))}</span><span><strong>${escapeHtml(name)}</strong><small>${index===0?'Lead':'Cast'}</small></span></div>`).join('')}</div><div class="spec-row"><span>DIRECTOR</span><strong>${escapeHtml(info.director)}</strong></div><div class="spec-row"><span>STUDIO</span><strong>${escapeHtml(info.studio)}</strong></div></section></div>
-  <div class="detail-extras"><section class="info-section"><h2>Photos & backdrops</h2><div class="backdrop-preview" style="${artPosition(item)}"></div></section><section class="info-section"><h2>Extras & special features</h2><ul class="extras-list">${info.extras.length ? info.extras.map(extra=>`<li>${escapeHtml(extra)} <small>demo</small></li>`).join('') : '<li>No linked extras</li>'}</ul><h2>Collection</h2><p class="collection-reference">${info.collection ? escapeHtml(info.collection.name) : 'Standalone title'}</p></section></div></article></div>
-  <section class="related"><div class="shelf-heading"><div><h2>More like this</h2></div></div><div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item).map(value => mediaCard(value,'related-card')).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section></main>`;
+export function episodeRows(item: Title, seasonNumber: number): string {
+  const season = item.seasons?.find(entry => entry.number === seasonNumber);
+  if (!season) return '';
+  return season.episodes.map((episode,index) => {
+    const progress = episode.watched ? 100 : episode.progress ?? 0;
+    const verb = progress > 0 && progress < 100 ? 'Resume' : 'Play';
+    return `<article class="episode">
+      <div class="episode-still" style="${artPosition(item)}" aria-hidden="true">
+        <span class="episode-number">${String(index + 1).padStart(2,'0')}</span>
+      </div>
+      <div class="episode-copy">
+        <h3>${escapeHtml(episode.title)}</h3>
+        <p>${escapeHtml(episode.description)}</p>
+        <span class="episode-status">${escapeHtml(episode.duration)} <span aria-hidden="true">·</span> ${episode.watched ? 'Watched' : progress ? `${progress}% viewed` : 'Unwatched'}</span>
+        ${progress ? `<progress value="${progress}" max="100" aria-label="Episode playback progress"></progress>` : ''}
+      </div>
+      <button data-episode="${index}" aria-label="${verb} ${escapeHtml(episode.title)} demo"><span aria-hidden="true">▶</span> ${verb}</button>
+    </article>`;
+  }).join('');
 }
 
-export function settingsView(material: string, light: number, accent: string, caseSize: number, density: number, animation: number, launchMode: string, staticView: boolean, overrides: Record<string, Format>, wrapTitle: string | null, mode = 'desktop', crop = {backEnd:47.36,spineEnd:52.64}): string {
-  return `<section class="settings-page"><div class="collection-head"><div><div class="eyebrow muted">PERSONALIZE RETROFIN</div><h1>Settings</h1></div></div><div class="settings-grid"><section class="settings-card"><h2>Library atmosphere</h2><p>Change the shelf material and light that frame your cases.</p><label>Shelf material<select data-setting="material">${['theme','walnut','oak','black','metal'].map(value => `<option value="${value}" ${material === value ? 'selected' : ''}>${value==='theme'?'Theme default':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><label>Ambient lighting <output>${light}%</output><input type="range" min="0" max="100" value="${light}" data-setting="light"/></label><label>Accent color<input type="color" value="${escapeHtml(accent || '#c9a36c')}" data-setting="accent"/></label></section><section class="settings-card"><h2>Case presentation</h2><p>Control the size and spacing of your physical collection.</p><label>Case size <output>${caseSize}%</output><input type="range" min="80" max="120" value="${caseSize}" data-setting="caseSize"/></label><label>Library density <output>${density}%</output><input type="range" min="80" max="120" value="${density}" data-setting="density"/></label><label>Animation intensity <output>${animation}%</output><input type="range" min="0" max="100" value="${animation}" data-setting="animation"/></label><label class="checkbox-setting"><input type="checkbox" data-static ${staticView ? 'checked' : ''}/> Static case view</label></section><section class="settings-card"><h2>Disc Launch</h2><p>Choose the optional transition before simulated playback.</p><label>Animation<select data-launch-mode><option value="off" ${launchMode === 'off' ? 'selected' : ''}>Off</option><option value="quick" ${launchMode === 'quick' ? 'selected' : ''}>Quick</option><option value="full" ${launchMode === 'full' ? 'selected' : ''}>Full</option></select></label></section><section class="settings-card"><h2>Case overrides</h2><p>Resolution suggests a visual case. Your choice takes priority.</p><label>Title<select data-override-title><option value="">Choose a title</option>${titlesForSettings.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('')}</select></label><label>Case type<select data-override-format><option value="auto">Automatic</option><option value="DVD">Black DVD</option><option value="Blu-ray">Blue Blu-ray</option></select></label><p class="setting-status">${Object.keys(overrides).length} manual override${Object.keys(overrides).length === 1 ? '' : 's'}</p></section><section class="settings-card wrap-settings"><h2>Local full-wrap test</h2><p>Choose a full-wrap image from your computer and a title. The file stays in this browser session and is never committed or uploaded.</p><label>Title<select data-wrap-title><option value="">Choose a title</option>${titlesForSettings.map(item => `<option value="${escapeHtml(item.id)}" ${wrapTitle === item.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label><label>Full-wrap image<input type="file" accept="image/png,image/jpeg,image/webp" data-wrap-file/></label><span class="setting-status">Back · spine · front layout</span><label>Back edge (%)<input type="number" min="30" max="60" step="0.01" value="${crop.backEnd}" data-crop="backEnd"/></label><label>Spine edge (%)<input type="number" min="32" max="70" step="0.01" value="${crop.spineEnd}" data-crop="spineEnd"/></label></section><section class="settings-card"><h2>Presentation mode</h2><p>Select desktop or television viewing independently of screen resolution.</p><label>Interface scale<select data-presentation-mode><option value="desktop" ${mode==='desktop'?'selected':''}>Desktop</option><option value="tenfoot" ${mode==='tenfoot'?'selected':''}>10-Foot Mode</option></select></label><p>Directional controls work in both modes. A connected gamepad can suggest 10-Foot Mode until you choose a mode manually.</p></section></div></section>`;
+function seasonsView(item: Title, seasonNumber: number): string {
+  if (!item.seasons?.length) return '';
+  return `<section class="seasons" aria-labelledby="season-heading">
+    <div class="section-title-row"><h2 id="season-heading">Seasons & episodes</h2>
+      <select data-season aria-label="Choose season">${item.seasons.map(s=>`<option value="${s.number}" ${s.number===seasonNumber?'selected':''}>Season ${s.number}</option>`).join('')}</select>
+    </div>
+    <div class="season-cases">${item.seasons.map(s=>`<button class="season-case ${s.number===seasonNumber?'active':''}" data-season-card="${s.number}" aria-pressed="${s.number===seasonNumber}">
+      <span class="season-case-art ${item.format==='DVD'?'season-dvd':''}" style="${artPosition(item)}">${s.artwork ? `<img src="${escapeHtml(s.artwork)}" alt="" loading="lazy"/>` : ''}</span>
+      <span>Season ${s.number}</span></button>`).join('')}
+    </div>
+    <div class="episode-list" aria-label="Season ${seasonNumber} episodes">${episodeRows(item,seasonNumber)}</div>
+  </section>`;
+}
+
+function artworkDetails(item: Title): string {
+  const manifest = getArtwork(item.id);
+  if (!manifest) return '';
+  const original = artworkUrl(item.id,'original');
+  const surfaces = (['front','back','spine','disc','interior'] as const).map(surface=>{
+    const texture=manifest.textures[surface];
+    if (!texture) return '';
+    const source=surface==='interior' ? undefined : manifest.surfaceProvenance?.[surface];
+    return `<li><strong>${surface}</strong> · ${escapeHtml(source?.authenticity ?? texture.authenticity)} · ${escapeHtml(source?.provider ?? texture.provider)} · ${texture.width}×${texture.height}px</li>`;
+  }).join('');
+  return `<details class="artwork-source"><summary>Artwork source and editions</summary>
+    <p>${escapeHtml(manifest.acquisitionStatus.replaceAll('_',' '))} · ${manifest.alternates.length} editions${original ? ` · <a href="${escapeHtml(original)}" target="_blank" rel="noopener">View original wrap</a>` : ''}</p>
+    <ul>${surfaces}</ul>
+    ${manifest.provenance ? `<p>Acquired ${escapeHtml(manifest.provenance.acquiredAt)} · SHA-256 <code>${escapeHtml(manifest.provenance.hash)}</code></p>` : ''}
+    <ul>${manifest.alternates.map(edition=>`<li>${escapeHtml(edition.kind)} · ${escapeHtml(edition.authenticity)} · ${edition.width}×${edition.height}px${edition.pinned?' · pinned':''}</li>`).join('')}</ul>
+  </details>`;
+}
+
+function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number}): string {
+  const geometry = caseGeometry(format);
+  const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
+  const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
+  const front = artworkUrl(item.id,'front');
+  const back = artworkUrl(item.id,'back');
+  const spine = artworkUrl(item.id,'spine');
+  const disc = artworkUrl(item.id,'disc');
+  const interior = artworkUrl(item.id,'interior');
+  const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
+  const styles = [
+    `--case-height:${geometry.heightPx}px;--case-depth:${depth}px;--angle:${angle}deg;`,
+    `--wrap-back-scale:${crop.backScale}%;--wrap-front-scale:${crop.frontScale}%;--wrap-spine-position:${crop.spinePosition}%;`,
+    texture('wrap-url',wrapUrl),texture('auth-back-url',back),texture('auth-spine-url',spine),texture('auth-interior-url',interior)
+  ].join('');
+  return `<section class="viewer-panel" aria-label="Physical case viewer">
+    <div class="viewer-stage beta-tabletop floating-case ${staticView?'case-static':''}" style="${styles}">
+      <div class="viewer-floor" aria-hidden="true"></div>
+      <div class="case-interaction" tabindex="0" role="button" aria-label="Inspect ${escapeHtml(item.name)} case" aria-describedby="case-instructions" aria-pressed="${isOpen}">
+        <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
+          <div class="viewer-case ${format==='DVD'?'dvd':'bluray'} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${front?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
+            <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
+              ${wrapUrl ? `<img class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+              ${back ? `<img class="authentic-back" src="${escapeHtml(back)}" alt="" decoding="async"/>` : ''}
+              <div class="back-copy"><small>RETROFIN ORIGINAL</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div>
+            </div></div>
+            <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
+              <div class="disc" style="${artPosition(item)}">${disc ? `<img class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
+            </div>
+            <div class="case-lid"><div class="lid-liner"></div><div class="viewer-cover">
+              <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO'}</div>
+              ${cover(item)}${wrapUrl ? `<img class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+            </div></div>
+            <div class="viewer-spine">${escapeHtml(item.name)}</div><div class="viewer-top"></div>
+            <div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+    <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button></div>
+    <p class="viewer-hint" id="case-instructions">Drag to turn · Tap to open</p>
+  </section>`;
+}
+
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}): string {
+  const format = displayFormat(item,override);
+  const info = demoDetails(item);
+  const actual = item.id === 'local-reference';
+  const genres = [...new Set([item.genre,...(item.genres ?? [])])].join(' / ');
+  const spec = (label: string,value: string) => `<div class="spec-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+  return `<main id="main" class="detail polish-detail" style="${artPosition(item)}">
+    <button class="back-link" data-back>← <span>Back to library</span></button>
+    <div class="detail-grid">
+      ${caseViewer(item,format,angle,isOpen,staticView,wrapUrl,cropBounds)}
+      <article class="detail-info">
+        <p class="detail-overline">${escapeHtml(genres)}</p>
+        <h1>${item.logo ? `<img class="detail-logo" src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}"/>` : escapeHtml(item.name)}</h1>
+        <div class="detail-metadata"><span>${item.year}</span><span class="content-rating">${escapeHtml(item.rating)}</span><span>${escapeHtml(item.runtime)}</span>
+          ${!actual && item.communityRating !== undefined ? `<span aria-label="Demo community rating ${item.communityRating.toFixed(1)} out of 10">★ ${item.communityRating.toFixed(1)}</span>` : ''}
+        </div>
+        <div class="detail-actions">
+          <button class="play-button" data-launch>▶ <span>${item.progress?'Resume':'Play'} <small>demo</small></span></button>
+          <button class="secondary-button" data-trailer>Trailer <small>demo</small></button>
+          <button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
+          <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>
+        </div>
+        <p class="synopsis">${escapeHtml(item.synopsis)}</p>
+        ${seasonsView(item,seasonNumber)}
+        <section class="detail-cast"><h2>Cast & crew${actual?'':'<small>Fictional cast</small>'}</h2>
+          <div class="cast-list">${info.cast.map(name=>`<div class="cast-person">
+            ${actual ? `<span class="cast-avatar" aria-hidden="true">${escapeHtml(name.split(' ').map(part=>part[0]).join(''))}</span>` : `<img src="${castPortrait(name)}" alt="" loading="lazy" decoding="async" width="54" height="68"/>`}
+            <strong>${escapeHtml(name)}</strong></div>`).join('')}
+          </div>
+          <p class="credits"><span>Directed by <strong>${escapeHtml(info.director)}</strong></span><span>${escapeHtml(info.studio)}</span></p>
+        </section>
+        <div class="detail-extras">
+          <section class="info-section specifications"><h2>Media details</h2>
+            ${spec('Case',format+' display case')}
+            ${spec('Video',item.resolution?`${item.resolution}p`:'Not linked')}
+            ${spec('Audio',info.audio)}
+            ${spec('Subtitles',info.subtitles)}
+          </section>
+          <section class="info-section"><h2>Extras</h2>
+            ${info.extras.length?`<ul class="extras-list">${info.extras.map(extra=>`<li>${escapeHtml(extra)} <small>demo</small></li>`).join('')}</ul>`:'<p>No linked extras</p>'}
+            ${info.collection?`<p class="collection-reference">Collection · ${escapeHtml(info.collection.name)}</p>`:''}
+          </section>
+        </div>
+        ${!actual ? '<section class="detail-stills"><h2>Photos & backdrops</h2><div class="backdrop-preview" role="img" aria-label="Fictional backdrop"></div></section>' : ''}
+        ${artworkDetails(item)}
+      </article>
+    </div>
+    <section class="related browse-row" data-row="0" aria-label="More like this"><div class="shelf-heading"><h2>More like this</h2></div><div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+  </main>`;
+}
+
+export function settingsView(material: string, light: number, accent: string, caseSize: number, density: number, animation: number, launchMode: string, staticView: boolean, overrides: Record<string, Format>, wrapTitle: string | null, mode = 'desktop', crop = {backEnd:47.36,spineEnd:52.64}, category?: string): string {
+
+  const cards: Record<string, string> = {};
+  if (!category || category === 'RetroFin appearance') cards.material = `<section class="settings-card"><h3>Library atmosphere</h3><p>Change the shelf material and light that frame your cases.</p><label>Shelf material<select data-setting="material">${['theme','walnut','oak','black','metal'].map(value => `<option value="${value}" ${material === value ? 'selected' : ''}>${value==='theme'?'Theme default':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><label>Ambient lighting <output>${light}%</output><input type="range" min="0" max="100" value="${light}" data-setting="light"/></label><label>Accent color<input type="color" value="${escapeHtml(accent || '#c9a36c')}" data-setting="accent"/></label></section>`;
+  if (!category || category === 'Display') cards.presentation = `<section class="settings-card"><h3>Case presentation</h3><p>Control the size and spacing of your physical collection.</p><label>Case size <output>${caseSize}%</output><input type="range" min="80" max="120" value="${caseSize}" data-setting="caseSize"/></label><label>Library density <output>${density}%</output><input type="range" min="80" max="120" value="${density}" data-setting="density"/></label></section>`;
+  if (!category || category === 'RetroFin animations') {
+    cards.motion = `<section class="settings-card"><h3>Motion</h3>
+      <label>Animation intensity <output>${animation}%</output><input type="range" min="0" max="100" value="${animation}" data-setting="animation"/></label>
+      <label class="checkbox-setting"><input type="checkbox" data-static ${staticView?'checked':''}/> Static case view</label>
+    </section>`;
+    cards.launch = `<section class="settings-card"><h3>Disc Launch</h3><label>Animation<select data-launch-mode><option value="off" ${launchMode === 'off' ? 'selected' : ''}>Disabled</option><option value="quick" ${launchMode === 'quick' ? 'selected' : ''}>Quick · 2.4 seconds</option><option value="full" ${launchMode === 'full' ? 'selected' : ''}>Cinematic · 4.6 seconds</option></select></label></section>`;
+  }
+  if (!category || category === 'Artwork') {
+    const titleChoices = titlesForSettings.slice(0,200).map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+    cards.overrides = `<section class="settings-card"><h3>Case overrides</h3><p>Resolution suggests a visual case. Your choice takes priority.</p><label>Title<select data-override-title><option value="">Choose a title</option>${titleChoices}</select></label><label>Case type<select data-override-format><option value="auto">Automatic</option><option value="DVD">Black DVD</option><option value="Blu-ray">Blue Blu-ray</option></select></label><p class="setting-status">${Object.keys(overrides).length} manual override${Object.keys(overrides).length === 1 ? '' : 's'}</p></section>`;
+    cards.wrap = `<section class="settings-card wrap-settings"><h3>Local full-wrap test</h3><p>Choose a title and a local image to preview in this browser session.</p><label>Title<select data-wrap-title><option value="">Choose a title</option>${titlesForSettings.slice(0,200).map(item => `<option value="${escapeHtml(item.id)}" ${wrapTitle === item.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label><label>Full-wrap image<input type="file" accept="image/png,image/jpeg,image/webp" data-wrap-file/></label><span class="setting-status">Back · spine · front layout</span><label>Back edge (%)<input type="number" min="30" max="60" step="0.01" value="${crop.backEnd}" data-crop="backEnd"/></label><label>Spine edge (%)<input type="number" min="32" max="70" step="0.01" value="${crop.spineEnd}" data-crop="spineEnd"/></label></section>`;
+  }
+  if (!category || category === 'TV Mode') cards.television = `<section class="settings-card"><h3>Presentation mode</h3><p>Select desktop or television viewing independently of screen resolution.</p><label>Interface scale<select data-presentation-mode><option value="desktop" ${mode==='desktop'?'selected':''}>Desktop</option><option value="tenfoot" ${mode==='tenfoot'?'selected':''}>10-Foot Mode</option></select></label><p>Directional controls work in both modes. A connected gamepad can suggest 10-Foot Mode until you choose a mode manually.</p></section>`;
+  return Object.values(cards).join('');
 }
 import { titles as titlesForSettings } from '../data/media.ts';

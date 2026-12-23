@@ -4,6 +4,10 @@ import { titles, type Title } from './media.ts';
 const performers = ['Mara Vale','Elias Rowan','Nina Mercer','Julian Cross','Iris Bennett','Theo Park','Lena Hart','Arun Shah','Cora Winters','Amelia Stone'];
 const directors = ['Elena Brooks','Nolan Reeves','Sofia Marin','Daniel Kessler','Mina Cho'];
 
+export function castPortrait(name: string): string {
+  return `/art/fictional-cast-${performers.indexOf(name)+1}.webp`;
+}
+
 export function demoDetails(item: Title) {
   if(item.id==='local-reference') return {
     cast:['Daniel Craig','Léa Seydoux','Christoph Waltz','Ralph Fiennes'],

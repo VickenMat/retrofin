@@ -148,9 +148,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (![192,400,640,1280].includes(edge)) throw new HttpError(400, 'Invalid image size');
         const results = Object.values(catalog).flatMap(media => {
           if (media.itemId === 'local-reference') return [];
-          if (!store.selected(media.itemId,'front') && !store.selected(media.itemId,'full_wrap')) return [];
           const manifest = artworkManifest(store,media,edge as 192|400|640|1280);
-          if (!manifest.textures.front) return [];
+          if (manifest.availability !== 'ready' || !Object.values(manifest.textures).some(Boolean)) return [];
           return [{
             ...manifest,
             textures:{front:manifest.textures.front,back:null,spine:null,disc:null,interior:null,original:null},

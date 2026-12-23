@@ -59,10 +59,21 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     assert.equal(manifest.textures.spine.width > 0, true);
     assert.equal(manifest.alternates[0].pinned, true);
     const small = await responseJson(await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=400`, { headers: { Cookie: cookie } }));
+    const back = await fetch(`${base}/v1/media/fictional-blue-orbit/artwork?kind=back`, {
+      method:'POST',headers:{...auth,'content-type':'application/octet-stream'},body:image
+    }).then(responseJson);
+    const confirmedBack = await fetch(`${base}/v1/artwork/${back.id}/confirm`, {
+      method:'POST',headers:{...auth,'content-type':'application/json'},body:JSON.stringify({pin:true})
+    }).then(responseJson);
+    assert.equal(confirmedBack.textures.front,null);
+    assert.equal(confirmedBack.surfaceProvenance.back.artworkId,back.id);
+    const mixedShelf = await fetch(shelfUrl,{headers:{Cookie:cookie}}).then(responseJson);
+    assert.equal(mixedShelf.find((entry: any)=>entry.mediaId==='fictional-blue-orbit').textures.front,null);
+
     assert.equal(small.textures.front.height <= 400, true);
     assert.equal(small.textures.interior, null);
     const shelves = await responseJson(await fetch(shelfUrl,{headers:{Cookie:cookie}}));
-    assert.equal(shelves.length,1);
+    assert.equal(shelves.length,2);
     assert.equal(shelves[0].textures.front.artworkId,record.id);
     assert.equal(shelves[0].textures.front.height <= 400,true);
     assert.equal(shelves[0].textures.original,null);

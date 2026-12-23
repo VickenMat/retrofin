@@ -55,13 +55,23 @@ test('closed spin pauses offscreen and for interaction, lid opens and closes wit
   const stage=page.locator('.beta-tabletop');
   const rotator=page.locator('.viewer-rotator');
   await expect(stage).toHaveAttribute('data-rotating','true');
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(stage).toHaveAttribute('data-rotating','false');
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,value:false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(stage).toHaveAttribute('data-rotating','true');
   await page.evaluate(()=>window.scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
   await expect(stage).toHaveAttribute('data-rotating','false');
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await expect(stage).toHaveAttribute('data-rotating','true');
-  await page.getByRole('button',{name:'Inspect case'}).click();
+  await page.locator('.case-interaction').focus();
   await expect(stage).toHaveAttribute('data-rotating','false');
-  await expect(rotator).toBeFocused();
+  await expect(page.locator('.case-interaction')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   await expect(stage).toHaveClass(/case-open/);
@@ -69,8 +79,8 @@ test('closed spin pauses offscreen and for interaction, lid opens and closes wit
   await page.keyboard.press('Enter');
   await expect(stage).not.toHaveClass(/case-open/);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button',{name:'Inspect case'})).toBeFocused();
-  await page.getByRole('button',{name:'Resume rotation'}).click();
+  await expect(page.locator('[data-open-case]')).toBeFocused();
+  await page.locator('[data-open-case]').focus();
   await expect(stage).toHaveAttribute('data-rotating','true');
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(stage).toHaveAttribute('data-rotating','false');
@@ -86,7 +96,7 @@ test('mouse drag rotates without opening, and a touch tap toggles the lid', asyn
   try {
     const page=await context.newPage();
     await page.goto('/#night-drive');
-    await page.getByRole('button',{name:'Inspect case'}).click();
+    await page.locator('.case-interaction').focus();
     const rotator=page.locator('.viewer-rotator');
     const before=await rotator.evaluate(el=>el.style.getPropertyValue('--angle'));
     const bounds=(await rotator.boundingBox())!;
@@ -99,7 +109,11 @@ test('mouse drag rotates without opening, and a touch tap toggles the lid', asyn
     const target=(await rotator.boundingBox())!;
     await page.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
     await expect(rotator).toHaveClass(/is-open/);
-    await page.getByRole('button',{name:'Close case'}).click();
+    await page.locator('.case-lid').evaluate(async lid=>{
+      await Promise.allSettled(lid.getAnimations().map(animation=>animation.finished));
+    });
+    await expect(rotator.locator('.viewer-cover')).toHaveCSS('visibility','hidden');
+    await page.getByRole('button',{name:'Close case'}).tap();
     await expect(rotator).not.toHaveClass(/is-open/);
   } finally { await context.close(); }
 });
@@ -112,15 +126,13 @@ test('a directional controller can enter and exit inspection with its select and
     Object.assign(window,{setMockPadButton(index:number,pressed:boolean){buttons[index].pressed=pressed;}});
     window.dispatchEvent(new Event('gamepadconnected'));
   });
-  const control=page.getByRole('button',{name:'Inspect case'});
+  const control=page.locator('.case-interaction');
   const rotator=page.locator('.viewer-rotator');
   const press=async(index:number,pressed:boolean)=>page.evaluate(([i,state])=>{
     (window as Window & {setMockPadButton:(index:number,pressed:boolean)=>void}).setMockPadButton(Number(i),Boolean(state));
   },[index,pressed]);
   await control.focus();
-  await press(0,true);
-  await expect(rotator).toBeFocused();
-  await press(0,false);
+  await expect(control).toBeFocused();
   const before=await rotator.evaluate(el=>el.style.getPropertyValue('--angle'));
   await press(15,true);
   await expect(rotator).not.toHaveCSS('--angle',before);
@@ -129,5 +141,5 @@ test('a directional controller can enter and exit inspection with its select and
   await expect(rotator).toHaveClass(/is-open/);
   await press(0,false);
   await press(1,true);
-  await expect(control).toBeFocused();
+  await expect(page.locator('[data-open-case]')).toBeFocused();
 });

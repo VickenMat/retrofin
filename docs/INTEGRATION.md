@@ -39,3 +39,9 @@ RETROFIN_COVER_DATA=.cover-engine-data/beta COVER_ENGINE_PORT=3212 RETROFIN_INTE
 ```
 
 Open the review URL at http://127.0.0.1:5175. Beta's private artwork cache lives inside the ignored `.cover-engine-data` directory. Set `VITE_JELLYFIN_SERVER_NAME` on the frontend environment to provide a display name for the optional server-brand preference. This label does not look up or contact the configured server.
+
+## Visual Polish compatibility
+
+The version 1 frontend artwork response stays compatible with Integration Beta. A selected back, spine, disc or interior is sufficient to include a title in the shelf index. When there is no selected front, that entry carries a null front texture. Its tile and case front retain the existing poster while the detail fetch loads the available separate surfaces. The authenticated detail manifest supplies the original per-surface provenance and pinned editions. Browsing still performs no generation requests. CE-6 is outside this milestone.
+
+The same Beta launcher command serves the current integration worktree on port 5175. The test and review screenshots are under ignored `test-artifacts/visual-polish/`. Private Spectre art remains in the local ignored cache.

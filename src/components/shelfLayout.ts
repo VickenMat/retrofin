@@ -1,3 +1,8 @@
+export function shelfInsets(track: HTMLElement): number {
+  const style = getComputedStyle(track);
+  return (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.paddingInlineEnd) || 0);
+}
+
 /** Fit complete items into a shelf. Fractional CSS pixels can differ by layout engine. */
 export function shelfCapacity(width: number, itemWidth: number, gap: number, maximum = Infinity): number {
   if (itemWidth <= 0) return 1;
@@ -10,15 +15,16 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const niche = track.parentElement;
     if (!card || !niche) return [];
     const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
-    const width = card.getBoundingClientRect().width;
+    const width = parseFloat(getComputedStyle(card).width) || card.offsetWidth;
+    const insets = shelfInsets(track);
     const available = niche.clientWidth;
-    return [{track,gap,width,available}];
+    return [{track,gap,width,available,insets}];
   });
-  for (const {track,gap,width,available} of measurements) {
-    const count = shelfCapacity(available, width, gap);
+  for (const {track,gap,width,available,insets} of measurements) {
+    const count = shelfCapacity(available-insets, width, gap);
     // Round up to the browser's layout unit so the last item never clips.
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
-    track.style.width = `${Math.min(available, completeWidth)}px`;
+    track.style.width = `${Math.min(available, completeWidth+insets)}px`;
     track.dataset.capacity = String(count);
     const controls = track.closest('.shelf-section, .related')?.querySelector<HTMLElement>('.shelf-paging');
     if (controls) controls.hidden = track.childElementCount <= count;

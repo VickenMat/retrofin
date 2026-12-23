@@ -4,19 +4,21 @@ import './styles/modern.css';
 import './styles/immersive.css';
 import './styles/refinement.css';
 import './styles/beta.css';
+import './styles/polish.css';
 import { titles, type Format, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
-import { detailView, escapeHtml, settingsView } from './components/render.ts';
+import { detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
+import { discLaunch, launchDuration, launchPreference } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
-import { shelfCapacity, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
+import { shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
 import { brandName, themePreference } from './data/appearance.ts';
 import { betaSettings } from './components/betaSettings.ts';
 import { initialCaseAngle } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
-import { normalizeHomeOrder, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
+import { normalizeHomeOrder, settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
 import { homeSectionOrder, type HomeSection } from './data/browse.ts';
 import type { ArtworkManifest } from '../cover-engine/manifest.ts';
 
@@ -31,16 +33,16 @@ let shelfPositions: number[] = [];
 let savedBrowse: HTMLElement | undefined;
 const initialPose = (): CasePose => ({angle:initialCaseAngle, open:false, manual:false});
 let detailArtworkRequest: AbortController | null = null;
-const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined };
+const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined };
 app.addEventListener('load',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');},true);
 app.addEventListener('error',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front')||image.classList?.contains('authentic-back')||image.classList?.contains('authentic-disc'))image.remove();},true);
 async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'> = ['front','back','spine','disc','interior'], signal?: AbortSignal): Promise<ArtworkManifest> {
   const textures={...manifest.textures};
-  for(const kind of ['front','back','spine','disc','interior'] as const) {
-    if(!kinds.includes(kind)){textures[kind]=null;continue;}
+  await Promise.all((['front','back','spine','disc','interior'] as const).map(async kind=>{
+    if(!kinds.includes(kind)){textures[kind]=null;return;}
     const url=publicTextureUrl(textures[kind]);
     if(url) try { await decodeTexture(url,3500,signal); } catch { textures[kind]=null; }
-  }
+  }));
   return {...manifest,textures};
 }
 const shelfSize = (): ArtworkSize => settings.preset==='performance'?192:settings.preset==='showcase'?640:400;
@@ -70,7 +72,7 @@ async function loadLocalReference(): Promise<void> {
     if(!titles.some(item=>item.id===localReference.id))titles.push(localReference);
     savedBrowse=undefined;
     if(location.hash==='#local-reference')state.selected=localReference.id;
-    if(state.section!=='settings') {
+    if(state.selected===localReference.id || (!state.selected && state.section!=='settings')) {
       const key=(document.activeElement as HTMLElement)?.dataset.focusKey;
       renderContent();
       if(key)app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
@@ -86,14 +88,15 @@ async function loadDetailArtwork(id: string): Promise<void> {
     const manifest=await artworkClient.getManifest(id,settings.preset==='performance'?640:1280,controller.signal);
     if(manifest.availability!=='ready')return;
     const decoded=await decodedManifest(manifest,undefined,controller.signal);
-    if(controller.signal.aborted||state.selected!==id||!decoded.textures.front)return;
+    const {front,back,spine,disc,interior}=decoded.textures;
+    if(controller.signal.aborted||state.selected!==id||!(front||back||spine||disc||interior))return;
     setArtwork(id,decoded);
     const active = document.activeElement as HTMLElement;
-    const control = ['data-inspect-case', 'data-open-case', 'data-resume-case'].find(attribute => active.hasAttribute(attribute));
-    const inspecting = active.classList.contains('viewer-rotator');
+    const control = active.hasAttribute('data-open-case');
+    const inspecting = active.classList.contains('case-interaction');
     renderContent();
-    if (inspecting) inspectCase();
-    else if (control) app.querySelector<HTMLElement>(`[${control}]`)?.focus({preventScroll:true});
+    if (inspecting) app.querySelector<HTMLElement>('.case-interaction')?.focus({preventScroll:true});
+    else if (control) app.querySelector<HTMLElement>('[data-open-case]')?.focus({preventScroll:true});
   } catch { /* Keep the previously decoded shelf texture or fictional fallback. */ }
 }
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -104,7 +107,7 @@ const settings = {
   material: ['theme','walnut','oak','black','metal'].includes(String(saved.material)) ? String(saved.material) : 'theme',
   light: clamp(saved.light, 0, 100, 60), accent: /^#[0-9a-fA-F]{6}$/.test(String(saved.accent)) ? String(saved.accent) : '',
   caseSize: clamp(saved.caseSize, 80, 120, 100), density: clamp(saved.density, 80, 120, 100), animation: clamp(saved.animation, 0, 100, 100),
-  launchMode: ['off','quick','full'].includes(String(saved.launchMode)) ? String(saved.launchMode) : 'quick',
+  launchMode: launchPreference(saved.launchMode),
   mode: saved.mode === 'tenfoot' ? 'tenfoot' : 'desktop',
   backEnd: clamp(saved.backEnd,30,60,47.36), spineEnd: clamp(saved.spineEnd,32,70,52.64),
   staticView: saved.staticView===true,
@@ -131,7 +134,7 @@ const state = {
 };
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
-let launchOverlay: HTMLElement | undefined;
+let launchOverlay: HTMLDialogElement | undefined;
 
 function saveSettings(): void { localStorage.setItem('retrofin:settings', JSON.stringify({...settings,homeOrder:state.homeOrder,hiddenHome:state.hiddenHome,moviesPrefs:state.libraryPrefs.movies,seriesPrefs:state.libraryPrefs.series})); }
 function currentPrefs():LibraryPrefs { return state.libraryPrefs[state.section==='series'?'series':'movies']; }
@@ -192,7 +195,13 @@ function renderContent(): void {
     return;
   }
   content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd})
-    : state.section === 'settings' ? `<main id="main" class="refinement-settings" data-category="${state.settingsCategory}">${refinementSettings(state.settingsCategory,state.homeOrder,state.hiddenHome,settings.preset)}${betaSettings(state.settingsCategory,settings,configuredServerName)}${['RetroFin appearance','RetroFin animations','Display','TV Mode','Artwork'].includes(state.settingsCategory)?settingsView(settings.material,settings.light,settings.accent,settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd}):''}</main>`
+    : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
+      ${settingsNavigation(state.settingsCategory)}
+      <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
+      ${refinementSettings(state.settingsCategory,state.homeOrder,state.hiddenHome,settings.preset)}
+      ${betaSettings(state.settingsCategory,settings,configuredServerName)}
+      ${settingsView(settings.material,settings.light,settings.accent,settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
+      </main>`
     : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder.filter(item=>!state.hiddenHome.includes(item)),libraryPrefs:state.libraryPrefs,filterOpen:state.filterOpen,wallLimit:state.wallLimit,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map(titles.filter(item=>getArtwork(item.id)).map(item=>[item.id,getArtwork(item.id)?.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
@@ -217,7 +226,7 @@ function layoutShelves(): void {
   const card = wall?.querySelector<HTMLElement>('.media-card');
   if (wall && card) {
     const gap = parseFloat(getComputedStyle(wall).columnGap) || 0;
-    const capacity = shelfCapacity(wall.clientWidth,card.getBoundingClientRect().width,gap,currentPrefs().casesPerShelf);
+    const capacity = shelfCapacity(wall.clientWidth-shelfInsets(wall),(parseFloat(getComputedStyle(card).width)||card.offsetWidth),gap,currentPrefs().casesPerShelf);
     if (capacity !== wallCapacity) {
       const active = (document.activeElement as HTMLElement)?.dataset.focusKey;
       const y = window.scrollY;
@@ -239,19 +248,30 @@ const appResize = new ResizeObserver(() => {
 appResize.observe(app);
 
 function announce(message: string): void { const region = app.querySelector('#announcer'); if (region) region.textContent = message; }
-function inspectCase(): void {
-  const rotator = app.querySelector<HTMLElement>('.viewer-rotator');
-  if (!rotator) return;
-  caseMotion?.pause();
-  rotator.focus();
-  const hint = app.querySelector('#case-instructions');
-  if (hint) hint.textContent = 'Left or Right rotates. Enter opens or closes. Escape exits.';
+function exitInspection(): void {
+  app.querySelector<HTMLButtonElement>('[data-open-case]')?.focus({preventScroll:true});
 }
 
-function exitInspection(): void {
-  app.querySelector<HTMLButtonElement>('[data-inspect-case]')?.focus();
-  const hint = app.querySelector('#case-instructions');
-  if (hint) hint.textContent = 'Drag to rotate. Tap the case to open or close it.';
+function toggleCase(): void {
+  caseMotion?.toggle();
+  if (!state.pose.open && !app.querySelector('.case-interaction:focus,.viewer-mount:hover')) caseMotion?.resume();
+}
+
+function selectSeason(number: number): void {
+  const item = titles.find(entry=>entry.id===state.selected);
+  const list = app.querySelector<HTMLElement>('.episode-list');
+  if (!item?.seasons?.some(season=>season.number===number) || !list || number===state.season) return;
+  state.season=number;
+  for (const card of app.querySelectorAll<HTMLElement>('[data-season-card]')) {
+    const selected=Number(card.dataset.seasonCard)===number;
+    card.classList.toggle('active',selected);
+    card.setAttribute('aria-pressed',String(selected));
+  }
+  const select=app.querySelector<HTMLSelectElement>('[data-season]');
+  if (select) select.value=String(number);
+  list.innerHTML=episodeRows(item,number);
+  list.setAttribute('aria-label',`Season ${number} episodes`);
+  announce(`Season ${number} selected.`);
 }
 
 function restoreShelves(): void {
@@ -294,35 +314,43 @@ function goHome(restore = true): void {
 }
 function cancelLaunch(): void {
   window.clearTimeout(launchTimer);
+  launchOverlay?.close();
   launchOverlay?.remove();
   launchOverlay = undefined;
   activeLaunch = undefined;
 }
 
-function launch(): void {
-  const selected = titles.find(item => item.id === state.selected);
-  if (!selected) return;
+// The request is dispatched independently of the presentation so a future player can prepare while it runs.
+function beginDemoPlayback(title: string): void {
+  announce(`Demo only. Playback for ${title} is not connected.`);
+}
+
+function launch(episodeIndex?:number): void {
+  const selected=titles.find(item=>item.id===state.selected);
+  if(!selected) return;
+  const title=episodeIndex===undefined ? selected.name :
+    selected.seasons?.find(season=>season.number===state.season)?.episodes[episodeIndex]?.title;
+  if(!title) return;
   cancelLaunch();
-  announce(`Demo only. Playback for ${selected.name} is not connected.`);
-  const result = () => showToast('Demo preview — Jellyfin playback is not connected yet.');
-  const mode = motionQuery.matches || state.staticView || settings.animation === 0 ? 'off' : settings.launchMode;
-  if (mode === 'off') { result(); return; }
-  // The simulated playback action is dispatched above. This overlay can be skipped or fail independently.
-  const overlay = document.createElement('div');
-  overlay.className = `launch-overlay launch-${mode}`;
-  overlay.innerHTML = `<div class="launch-content"><div class="launch-case"><div class="launch-disc"><span>RETROFIN</span><strong>${escapeHtml(selected.name)}</strong></div></div><div class="launch-player"><div class="player-slot"></div><span>RETROFIN · DISC PLAYER</span></div><div class="launch-screen"><span>PREPARING FEATURE</span></div><p>Simulated playback · No Jellyfin connection</p><button data-skip>Skip animation</button></div>`;
-  const previousFocus = document.activeElement as HTMLElement;
-  const finish = () => {
+  beginDemoPlayback(title);
+  const result=()=>showToast('Demo preview — Jellyfin playback is not connected yet.');
+  const mode=motionQuery.matches || state.staticView || settings.animation===0 ? 'off' : settings.launchMode;
+  if (mode==='off') {result();return;}
+  const dialog=discLaunch(selected,title,mode);
+  const previousFocus=document.activeElement as HTMLElement;
+  const finish=()=>{
     cancelLaunch();
     previousFocus.focus({preventScroll:true});
     result();
   };
-  activeLaunch = finish;
-  launchOverlay = overlay;
-  launchTimer = window.setTimeout(finish, mode === 'full' ? 800 : 360);
-  overlay.querySelector('[data-skip]')?.addEventListener('click',finish,{once:true});
-  app.append(overlay);
-  overlay.querySelector<HTMLElement>('[data-skip]')?.focus({preventScroll:true});
+  activeLaunch=finish;
+  launchOverlay=dialog;
+  dialog.addEventListener('cancel',event=>{event.preventDefault();finish();},{once:true});
+  dialog.querySelector('[data-skip]')?.addEventListener('click',finish,{once:true});
+  app.append(dialog);
+  try { dialog.showModal(); }
+  catch { finish(); return; }
+  launchTimer=window.setTimeout(finish,launchDuration[mode]);
 }
 function chooseSection(section: Section): void { savedBrowse=undefined;leaveCase();state.section = section; state.selected = null; state.query = ''; state.collectionId = null; state.focusedKey = null; state.menuOpen = false; state.filterOpen=false; state.wallLimit=48; state.groupPage=0; history.pushState({}, '', location.pathname + location.search); render(); window.scrollTo(0,0); }
 app.addEventListener('click', event => {
@@ -370,25 +398,24 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-back')) { goHome(); return; }
   if (button.hasAttribute('data-search')) { app.querySelector<HTMLInputElement>('.search-box input')?.focus(); return; }
   if (button.hasAttribute('data-surprise')) { const pool = titles; if (pool.length) openTitle(pool[Math.floor(Math.random()*pool.length)].id); state.menuOpen=false; return; }
-  if (button.hasAttribute('data-inspect-case')) { inspectCase(); return; }
-  if (button.hasAttribute('data-resume-case')) { caseMotion?.resume(); app.querySelector<HTMLElement>('[data-inspect-case]')?.focus(); return; }
   if (button.dataset.view) { if(state.section==='movies'||state.section==='series'){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
-  if (button.hasAttribute('data-open-case')) { caseMotion?.toggle(); return; }
-  if (button.dataset.seasonCard) { state.season = Number(button.dataset.seasonCard); renderContent(); app.querySelector<HTMLButtonElement>(`[data-season-card="${state.season}"]`)?.focus(); return; }
+  if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
+  if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
   if (button.hasAttribute('data-launch')) { launch(); return; }
   if (button.hasAttribute('data-trailer')) { showToast('Trailer is simulated in this fictional demo.'); return; }
   if (button.hasAttribute('data-favorite') || button.hasAttribute('data-watched')) { savedBrowse=undefined; const set = button.hasAttribute('data-favorite') ? state.favorite : state.watched; const id = state.selected!; if (set.has(id)) set.delete(id); else set.add(id); button.setAttribute('aria-pressed',String(set.has(id))); announce(`${set === state.favorite ? 'Favorite' : 'Watched'} ${set.has(id) ? 'added' : 'removed'}`); return; }
-  if (button.hasAttribute('data-episode')) { announce('Episode playback is a demo placeholder.'); }
+  if (button.hasAttribute('data-episode')) launch(Number(button.dataset.episode));
 });
 function showToast(message: string): void { const toast=document.createElement('div'); toast.className='toast'; toast.setAttribute('role','status'); toast.textContent=message; app.append(toast); window.setTimeout(()=>toast.remove(),3200); }
 function focusTarget(target: HTMLElement): void {
-  state.focusedKey=target.dataset.focusKey || null;
+  if(!state.selected)state.focusedKey=target.dataset.focusKey || null;
   target.focus({preventScroll:true});
   const track=target.closest<HTMLElement>('.shelf-track');
   if(track) {
-    const left=target.offsetLeft;
+    const start=track.firstElementChild instanceof HTMLElement ? track.firstElementChild.offsetLeft : 0;
+    const left=target.offsetLeft-start;
     const right=left+target.offsetWidth;
-    if(left<track.scrollLeft || right>track.scrollLeft+track.clientWidth+1) track.scrollTo({left,behavior:motionQuery.matches?'instant':'smooth'});
+    if(left<track.scrollLeft || right>track.scrollLeft+track.clientWidth-shelfInsets(track)+1) track.scrollTo({left,behavior:motionQuery.matches?'instant':'smooth'});
     track.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   } else target.scrollIntoView({block:'nearest',inline:'nearest',behavior:motionQuery.matches?'instant':'smooth'});
 }
@@ -410,7 +437,8 @@ function moveFocus(direction: Direction): void {
   const rows = [...app.querySelectorAll<HTMLElement>('.browse-row')];
   const adjacent = rows[rows.indexOf(row)+(direction==='up'?-1:1)];
   if(!adjacent) {
-    if(direction==='up') app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]')?.focus();
+    if(direction==='up'&&state.selected)moveControlFocus(direction,current);
+    else if(direction==='up') app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]')?.focus();
     else app.querySelector<HTMLElement>('[data-load-more]')?.focus();
     return;
   }
@@ -434,7 +462,7 @@ function moveControlFocus(direction: Direction, active: HTMLElement): void {
   const sign = direction==='left'||direction==='up' ? -1 : 1;
   const origin = {x:from.left+from.width/2,y:from.top+from.height/2};
   const candidates = [...app.querySelectorAll<HTMLElement>(
-    'button:not(:disabled), input:not(:disabled), select:not(:disabled), .browse-target[tabindex="0"], summary, a[href]'
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), .browse-target[tabindex="0"], .case-interaction, summary, a[href]'
   )].filter(node=>node!==active&&(!node.classList.contains('browse-target')||node.tabIndex===0));
   let best: HTMLElement | undefined;
   let distance = Infinity;
@@ -454,7 +482,7 @@ function moveControlFocus(direction: Direction, active: HTMLElement): void {
 app.addEventListener('focusin',event=>{
   const card=(event.target as HTMLElement).closest<HTMLElement>('.browse-target');
   if(card) {
-    state.focusedKey=card.dataset.focusKey||null;
+    if(!state.selected)state.focusedKey=card.dataset.focusKey||null;
     const previous=app.querySelector<HTMLElement>('.browse-target[tabindex="0"]');
     if(previous && previous!==card) previous.tabIndex=-1;
     card.tabIndex=0;
@@ -489,9 +517,15 @@ app.addEventListener('change', event => {
   if (control.matches('[data-library-sort]')) { currentPrefs().sortBy=control.value as LibraryPrefs['sortBy'];updateLibrary();return; }
   if (control.matches('[data-library-group]')) { currentPrefs().groupBy=control.value as LibraryPrefs['groupBy'];currentPrefs().genre='';currentPrefs().groupValue='';currentPrefs().alpha='';updateLibrary();return; }
   if (control.matches('[data-shelf-capacity]')) { currentPrefs().casesPerShelf=Number(control.value);updateLibrary();return; }
-  if (control.matches('[data-season]')) { state.season = Number(control.value); renderContent(); app.querySelector<HTMLSelectElement>('[data-season]')?.focus(); }
+  if (control.matches('[data-season]')) { selectSeason(Number(control.value)); return; }
+  if (control.matches('[data-settings-select]')) {
+    state.settingsCategory=control.value as SettingsCategory;
+    renderContent();
+    app.querySelector<HTMLSelectElement>('[data-settings-select]')?.focus();
+    return;
+  }
   if (control.matches('[data-setting="material"]')) { settings.material = control.value; applySettings(); layoutShelves(); saveSettings(); }
-  if (control.matches('[data-launch-mode]')) { settings.launchMode = control.value; saveSettings(); }
+  if (control.matches('[data-launch-mode]')) { settings.launchMode = launchPreference(control.value); saveSettings(); }
   if (control.matches('[data-override-title]')) { state.overrideTitle = control.value; const format = app.querySelector<HTMLSelectElement>('[data-override-format]'); if (format) format.value = settings.overrides[state.overrideTitle] || 'auto'; }
   if (control.matches('[data-override-format]') && state.overrideTitle) { if (control.value === 'auto') delete settings.overrides[state.overrideTitle]; else settings.overrides[state.overrideTitle] = control.value as Format; saveSettings(); announce('Case override saved.'); }
   if (control.matches('[data-wrap-title]')) { state.wrapTitle = control.value || null; }
@@ -503,9 +537,10 @@ app.addEventListener('keydown', event => {
   const target=event.target as HTMLElement;
   if(target.matches('input, textarea, select,[contenteditable=true]')) return;
   if (event.key==='Escape' && activeLaunch) {event.preventDefault();activeLaunch();return;}
-  if(target.matches('.viewer-rotator')) {
+  if(target.matches('.case-interaction')) {
     if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();caseMotion?.rotate(event.key==='ArrowLeft'?-15:15);return;}
-    if(event.key==='Enter'||event.key===' ') {event.preventDefault();caseMotion?.toggle();return;}
+    if(event.key==='Enter'||event.key===' ') {event.preventDefault();toggleCase();return;}
+    if(event.key==='ArrowUp'||event.key==='ArrowDown') {event.preventDefault(); moveControlFocus(event.key==='ArrowUp'?'up':'down',target);return;}
     if(event.key==='Escape'||event.key==='Backspace') {event.preventDefault();exitInspection();return;}
   }
   if((target.matches('button,summary')||target.closest('.browse-target')) && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
@@ -520,6 +555,31 @@ app.addEventListener('keydown', event => {
     if(state.collectionId){event.preventDefault();state.collectionId=null;render();return;}
   }
 });
+app.addEventListener('focusin',event=>{
+  if (!(event.target as HTMLElement).matches('.case-interaction')) return;
+  caseMotion?.pause();
+  const hint=app.querySelector('#case-instructions');
+  if(hint) hint.textContent='Left or Right to turn · Enter to open or close · Escape to exit';
+});
+app.addEventListener('focusout',event=>{
+  if (!(event.target as HTMLElement).matches('.case-interaction')) return;
+  caseMotion?.resume();
+  const hint=app.querySelector('#case-instructions');
+  if(hint) hint.textContent='Drag to turn · Tap to open';
+});
+app.addEventListener('pointerout',event=>{
+  const mount=(event.target as HTMLElement).closest('.viewer-mount');
+  if(mount && !mount.contains(event.relatedTarget as Node|null) && !app.querySelector('.case-interaction:focus')) caseMotion?.resume();
+});
+// WebKit can omit the compatibility click after a tap on the 3D case.
+app.addEventListener('touchend',event=>{
+  const action=(event.target as HTMLElement).closest('button[data-open-case]');
+  const touch=event.changedTouches[0];
+  if(!action||!event.cancelable||event.changedTouches.length!==1||event.touches.length) return;
+  if(!action.contains(document.elementFromPoint(touch.clientX,touch.clientY))) return;
+  event.preventDefault();
+  toggleCase();
+},{passive:false});
 app.addEventListener('pointerdown',event=>{if((event.target as HTMLElement).closest('.viewer-mount')) caseMotion?.down(event);});
 app.addEventListener('pointermove',event=>caseMotion?.move(event));
 app.addEventListener('pointerup',event=>caseMotion?.end(event));
@@ -535,21 +595,29 @@ window.addEventListener('popstate', () => {
     if(state.focusedKey)app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(state.focusedKey)}"]`)?.focus({preventScroll:true});
   }
 });
-motionQuery.addEventListener('change',event=>{state.staticView=event.matches||settings.staticView;caseMotion?.refresh();});
+motionQuery.addEventListener('change',event=>{state.staticView=event.matches||settings.staticView;caseMotion?.refresh();if(event.matches)activeLaunch?.();});
 let gamepadTimer=0; let previousButtons=new Set<number>();
 function pollGamepad(): void {
   const pad=navigator.getGamepads?.().find(Boolean); if(!pad)return;
   const pressed=new Set(pad.buttons.map((button,index)=>button.pressed?index:-1).filter(index=>index>=0));
   for(const index of pressed) if(!previousButtons.has(index)) {
+    if(activeLaunch){
+      if(index===0||index===1)activeLaunch();
+      continue;
+    }
     const direction:Record<number,Direction>={12:'up',13:'down',14:'left',15:'right'};
     if(direction[index]) {
-      if(document.activeElement?.classList.contains('viewer-rotator')){if(index===14||index===15)caseMotion?.rotate(index===14?-15:15);}
+      const active=document.activeElement;
+      if (active instanceof HTMLSelectElement && active.hasAttribute('data-settings-select') && (index===14||index===15)) {
+        active.selectedIndex=Math.max(0,Math.min(active.options.length-1,active.selectedIndex+(index===14?-1:1)));
+        active.dispatchEvent(new Event('change',{bubbles:true}));
+      } else if(document.activeElement?.classList.contains('case-interaction')&&(index===14||index===15))caseMotion?.rotate(index===14?-15:15);
       else moveFocus(direction[index]);
     } else if(index===0) {
-      if(document.activeElement?.classList.contains('viewer-rotator'))caseMotion?.toggle();
+      if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
-    else if(index===1){if(document.activeElement?.classList.contains('viewer-rotator'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
+    else if(index===1){if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
     else if(index===2){const id=(document.activeElement as HTMLElement)?.dataset.open;if(id){openTitle(id);launch();}}
   }
   previousButtons=pressed;

@@ -41,3 +41,9 @@ Keep CSS 3D for the single selected case. Replace the former decorative open-sta
 `shelfLayout` uses measured card width, gap and container width to fit complete cases. Horizontal racks use native scroll snapping. Vertical shelves use the same capacity calculation with the saved upper limit. Resize observation and view changes update layout while preserving focus. The default name sort reuses one collator and skips full metadata construction. The artwork and query caches, grouped per-shelf card limit and incremental wall remain in effect.
 
 When moving between a case and its library, retain one detached browse view and restore it with its previous scroll and focus. Invalidate it when user-data filters may change, artwork is updated, the search changes or the user changes sections. This avoids rebuilding a grouped page on each inspection while bounding the retained browse DOM to one page.
+
+## Visual Polish interaction boundaries
+
+The physical renderer and native scrolling from Beta remain in use. Track padding reserves room for transformed cases and is included in the measured capacity and focus scroll position. Case height derives from format dimensions at every view width. Detail focus now lives on a stable wrapper around the rotating CSS scene. Season switches update selection state and replace only the episode rows, preserving the viewer DOM and animation state.
+
+The disc sequence is an optional modal driven by one normalized animation timeline. The simulated playback request is dispatched separately when the viewer clicks Play or Resume. A future player can initialize at that boundary while the sequence runs. The native dialog supplies modal focus behavior, and skipping, leaving the page and enabling reduced motion clean up the sequence.

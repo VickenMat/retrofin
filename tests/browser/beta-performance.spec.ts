@@ -69,7 +69,7 @@ test('sample active scrolling, rotation, lid transitions, focus and repeated nav
     return {renderMs,longTasks,scroll,rotating,opening,closing,focusP95:quantile(focus,.95),roundTripP95:quantile(nav,.95),heapBefore:before,heapAfter:heap()};
   });
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','beta');
+  const output=join(process.cwd(),'test-artifacts','visual-polish');
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,'active-metrics.json'),JSON.stringify(result,null,2));
 });

@@ -24,7 +24,7 @@ test('authentic Spectre textures, physical case faces and preserved navigation',
   await expect(page.locator('.artwork-source')).toContainText('SHA-256');
   await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/front_1280/,{timeout:15000});
   const caseReadyMs=Date.now()-selectionStart;
-  await page.getByRole('button',{name:'Inspect case'}).click();
+  await page.locator('.case-interaction').focus();
   await shot(page,'spectre-tabletop');
   await expect(page.locator('.viewer-back .authentic-back')).toHaveAttribute('src',/back_1280/);
   await expect(page.locator('.viewer-stage')).toHaveCSS('--auth-spine-url',/spine_1280/);

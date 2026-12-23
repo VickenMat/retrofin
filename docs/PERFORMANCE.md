@@ -50,3 +50,26 @@ The active test measured 0.6 ms p95 for the synchronous directional handler and 
 Raw JSON and local screenshots stay in ignored `test-artifacts/`. To repeat the active benchmark, use the integration launch URL as `RETROFIN_TEST_URL` and run `RETROFIN_PERF_TEST=1 npm run test:browser -- --workers=1 beta-performance` with no other browser tests running. The fixture-based catalog rendering and timing results vary by browser, fixture and host.
 
 The production build moved from 21.86 to 25.63 KB gzip JavaScript and from 16.44 to 18.51 KB gzip CSS. The added code covers appearance, shelf sizing, viewer controls and artwork reads. There is no additional runtime dependency. The browser suite passed in desktop Chrome, Playwright Firefox and Playwright WebKit, with mobile and 1080p/4K television viewports and a simulated directional controller. Physical Windows, iPhone, Android and Fire TV hardware were outside this run.
+
+## Visual Polish measurements
+
+Measured on the same Apple M2 Mac with Node 24.8.0 and local headless Chrome 159, one Playwright worker and a 1920 × 1080 viewport. The grouped synthetic test records the initial synchronous render alongside scrolling. The separate active-interaction run rendered 10,000 items in 25.4 ms and recorded zero long tasks.
+
+| Grouped catalog | Initial render | DOM nodes | Cases | Scroll p95 | Main-thread long tasks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 | 10.4 ms | 1,789 | 100 | 16.7 ms | 0 |
+| 1,000 | 16.4 ms | 2,753 | 160 | 16.8 ms | 0 |
+| 10,000 | 21.5 ms | 2,753 | 160 | 16.8 ms | 0 |
+
+The final grouped run had zero scroll intervals over 20 ms. An earlier run had one such interval each at 1,000 and 10,000 items. Grouped runs ranged from 21.5 to 23.3 ms at 10,000 items, close to Integration Beta’s 22–24 ms range with the same 160 visible case elements and one additional DOM node.
+
+| Active interaction | Samples | p50 | p95 | p99 | Frame intervals over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Vertical and horizontal scroll | 75 | 16.7 ms | 16.8 ms | 50.0 ms | 1 |
+| Automatic case rotation | 90 | 16.7 ms | 16.7 ms | 16.8 ms | 0 |
+| Opening the lid | 24 | 16.7 ms | 16.7 ms | 16.8 ms | 0 |
+| Closing the lid | 24 | 16.7 ms | 16.7 ms | 16.8 ms | 0 |
+
+The active trace measured 0.8 ms p95 for synchronous directional handling (Beta 0.6 ms) and 27.4 ms p95 for back-and-open round trips (Beta 33.3 ms). The ten-cycle JavaScript heap snapshot went from 6.15 MB to 5.89 MB and is sensitive to garbage collection. Neither test measures hardware input and display latency, steady-state memory, decoded image memory or physical-TV frame pacing. The single-worker traces and screenshots are in the ignored `test-artifacts/visual-polish/` and `test-artifacts/refinement/` directories.
+
+The production build is 26.91 KB gzip JavaScript (+1.28 KB) and 22.01 KB gzip CSS (+3.50 KB) against Integration Beta. The walnut texture adds 1.92 KB when used. Ten fictional cast WebPs add about 21 KB total and load lazily as details enter view. The earlier Disc Launch budget was superseded by the product's 2.4 s Quick and 4.6 s Cinematic settings. Reduced motion and Disabled show the simulated playback result immediately.

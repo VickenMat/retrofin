@@ -56,18 +56,17 @@ export class CaseMotion {
     this.stage.classList.toggle('case-static', staticView);
     this.stage.classList.toggle('case-open', this.pose.open);
     this.rotator.classList.toggle('is-open', this.pose.open);
-    const toggle = this.stage.querySelector<HTMLButtonElement>('[data-open-case]');
+    const toggle = this.stage.parentElement?.querySelector<HTMLButtonElement>('[data-open-case]');
     if (toggle) {
       toggle.textContent = this.pose.open ? 'Close case' : 'Open case';
       toggle.setAttribute('aria-pressed', String(this.pose.open));
     }
-    const resume = this.stage.querySelector<HTMLButtonElement>('[data-resume-case]');
-    if (resume) resume.hidden = !this.pose.manual || this.pose.open || staticView || !this.options().enabled;
+    this.stage.querySelector('.case-interaction')?.setAttribute('aria-pressed',String(this.pose.open));
   }
 
   pause(): void { this.pose.manual = true; this.refresh(); }
 
-  resume(): void { this.pose.manual = false; this.refresh(); }
+  resume(): void { if (this.pointer) return; this.pose.manual = false; this.refresh(); }
 
   rotate(delta: number): void {
     if (this.pose.open) return;
