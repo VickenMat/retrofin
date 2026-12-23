@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { Script } from 'node:vm';
+import { startCoverServer } from './server.ts';
+const responseJson = async (response: Response): Promise<any> => response.json();
+
+test('admin page JavaScript parses', async () => {
+  const html = await readFile(new URL('./admin.html', import.meta.url), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  assert.doesNotThrow(() => new Script(script));
+});
+
+test('local HTTP import, preview, crop, confirm, pin and manifest workflow', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-test-'));
+  const service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+  const base = service.url;
+  const origin = { Origin: base };
+  const image = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#455e66' } }).png().toBuffer();
+  try {
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/manifest`)).status, 401);
+    assert.equal((await fetch(`${base}/admin`)).status, 200);
+    const login = await fetch(`${base}/v1/session`, { method: 'POST', headers: { ...origin, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-only-secret' }) });
+    assert.equal(login.status, 200);
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const auth = { ...origin, Cookie: cookie, 'x-cover-admin': '1' };
+    const initial = await fetch(`${base}/v1/media/fictional-copper-planet/manifest`, { headers: { Cookie: cookie } });
+    assert.equal((await responseJson(initial)).availability, 'missing');
+    assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: Buffer.from('bad') })).status, 400);
+    assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/octet-stream' }, body: image })).status, 403);
+    const imported = await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: image });
+    assert.equal(imported.status, 201);
+    const record = await responseJson(imported);
+    assert.equal(record.width, 900);
+    assert.equal(record.variants.front_640.width > 0, true);
+    assert.equal((await responseJson(await fetch(`${base}/v1/media/fictional-copper-planet/manifest`, { headers: { Cookie: cookie } }))).availability, 'pending_review');
+    const preview = await fetch(`${base}${record.variants.original.url}`, { headers: { Cookie: cookie } });
+    assert.equal(preview.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await preview.arrayBuffer()), image);
+    const crop = await fetch(`${base}/v1/artwork/${record.id}/crop`, { method: 'PUT', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ backEnd: 400, spineEnd: 500 }) });
+    assert.equal(crop.status, 200);
+    assert.equal((await responseJson(crop)).cropMethod, 'manual');
+    const confirm = await fetch(`${base}/v1/artwork/${record.id}/confirm`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ pin: true }) });
+    assert.equal(confirm.status, 200);
+    const manifest = await responseJson(confirm);
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.availability, 'ready');
+    assert.equal(manifest.suggestedCase, 'dvd');
+    assert.equal(manifest.textures.spine.width > 0, true);
+    assert.equal(manifest.alternates[0].pinned, true);
+    const discImport = await fetch(`${base}/v1/media/fictional-copper-planet/artwork?kind=disc`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: image });
+    assert.equal(discImport.status, 201);
+    const disc = await responseJson(discImport);
+    const discConfirm = await fetch(`${base}/v1/artwork/${disc.id}/confirm`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ pin: false }) });
+    const combined = await responseJson(discConfirm);
+    assert.equal(combined.textures.disc.artworkId, disc.id);
+    assert.equal(combined.textures.front.artworkId, record.id);
+    assert.equal(combined.textures.original.artworkId, record.id);
+    assert.equal((await fetch(`${base}/v1/artwork/${record.id}/file/../../../../etc/hosts`, { headers: { Cookie: cookie } })).status, 404);
+    assert.equal((await fetch(`${base}/v1/artwork/${record.id}/file/bogus`, { headers: { Cookie: cookie } })).status, 404);
+    assert.equal((await fetch(`${base}/v1/media/unknown/manifest`, { headers: { Cookie: cookie } })).status, 404);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "mediaId": "fictional-copper-planet",
+  "suggestedCase": "dvd",
+  "availability": "ready",
+  "acquisitionStatus": "local_imported",
+  "textures": {
+    "front": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/front_1280", "width": 900, "height": 1280, "bytes": 120000, "format": "webp", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" },
+    "back": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/back_1280", "width": 900, "height": 1280, "bytes": 130000, "format": "webp", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" },
+    "spine": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/spine_1280", "width": 96, "height": 1280, "bytes": 14000, "format": "webp", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" },
+    "disc": null,
+    "original": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/original", "width": 3000, "height": 2000, "bytes": 650000, "format": "png", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" }
+  },
+  "selectedArtworkId": "00000000-0000-4000-8000-000000000001",
+  "authenticity": "user_supplied",
+  "provenance": { "provider": "local", "acquiredAt": "2026-01-01T00:00:00.000Z", "hash": "0000000000000000000000000000000000000000000000000000000000000000" },
+  "crop": { "backEnd": 1410, "spineEnd": 1590, "confidence": 1, "method": "manual" },
+  "alternates": [{ "id": "00000000-0000-4000-8000-000000000001", "kind": "full_wrap", "authenticity": "user_supplied", "width": 3000, "height": 2000, "pinned": true }]
+}

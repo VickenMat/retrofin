@@ -7,12 +7,21 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/data/*.test.ts src/navigation/*.test.ts src/components/*.test.ts",
-    "test:browser": "playwright test"
+    "test": "node --experimental-strip-types --test src/data/*.test.ts src/navigation/*.test.ts src/components/*.test.ts cover-engine/*.test.ts",
+    "test:browser": "playwright test",
+    "cover:check": "tsc -p cover-engine/tsconfig.json",
+    "cover:demo": "node --experimental-strip-types cover-engine/demo.ts",
+    "cover:serve": "node --experimental-strip-types cover-engine/serve.ts",
+    "cover:reference": "node --experimental-strip-types cover-engine/reference-eval.ts",
+    "cover:bench": "node --experimental-strip-types cover-engine/bench.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
   }
 }

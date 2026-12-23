@@ -10,3 +10,5 @@ playwright-report/
 # Local design references
 /references/
 /test-artifacts/
+/.cover-engine-data/
+/cover-engine/fixtures/private/
