@@ -1,19 +1,4 @@
 /* Library rails and case presentation */
-#app[data-theme="store"] {
-  --rack:#272b30;
-  --rack-edge:#111419;
-  --rack-lip:#3c4148;
-}
-#app[data-theme="light"] {
-  --rack:#292a28;
-  --rack-edge:#1a1b19;
-  --rack-lip:#42433f;
-}
-#app[data-theme="dark"] {
-  --rack:#382a22;
-  --rack-edge:#2d211b;
-  --rack-lip:#574236;
-}
 #app .shelf-niche {
   --case-gutter:10px;
   --case-gap:calc(14px / var(--density));
@@ -63,47 +48,6 @@
   text-align:left;
 }
 #app .view-spine .media-card .card-meta strong { font-size:8px; }
-#app .shelf-surface {
-  inset:auto 0 35px;
-  height:9px;
-  background:var(--rack-lip,var(--rack));
-  border-top:1px solid #ffffff23;
-}
-#app .shelf-edge {
-  inset:auto 0 29px;
-  height:8px;
-  background:var(--rack-edge);
-  border-top:1px solid #ffffff16;
-  border-bottom:1px solid #000a;
-}
-#app[data-theme="store"] .shelf-edge {
-  background:var(--rack-edge) radial-gradient(circle,#51565d55 0 1px,transparent 1.5px) 1px 50% / 12px 6px repeat-x;
-}
-#app[data-theme="store"] :is(.immersive-home,.related) .shelf-heading h2 {
-  background:#f0cc72;
-  color:#1c2332;
-  border-radius:3px;
-  font-weight:800;
-  font-size:.81rem;
-  letter-spacing:.085em;
-  text-transform:uppercase;
-  padding:6px 10px;
-}
-#app[data-theme="light"] .shelf-niche::before {
-  content:"";
-  inset:9px 0 43px;
-  border-bottom:1px solid #cecac0;
-  background:#eeece6;
-  opacity:1;
-}
-#app[data-theme="dark"] .shelf-edge {
-  background:var(--rack-edge) url('/art/walnut-edge.webp') center / 100% 100% no-repeat;
-  box-shadow:0 4px 5px #0005;
-}
-#app[data-theme="dark"][data-material="black"] .shelf-edge,
-#app[data-theme="dark"][data-material="metal"] .shelf-edge,
-#app[data-theme="dark"][data-material="oak"] .shelf-edge { background:var(--rack-edge); }
-#app[data-theme="dark"] .shelf-surface { border-top-color:#9e79573b; }
 #app .wall-shelf + .wall-shelf { margin-top:-7px; }
 
 /* Details and inspection */

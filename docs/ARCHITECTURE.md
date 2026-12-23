@@ -55,3 +55,9 @@ The case display ratio is shared by physical shelf views and the details viewer.
 `src/data/playback.ts` maps an in-progress movie or episode to a playback request containing the catalog item ID, optional concrete episode ID and position in milliseconds. Demo fixtures carry exact positions. The playback presentation consumes the same request for Continue Watching and the details actions. The position and episode ID are available at the adapter boundary when Jellyfin playback is implemented.
 
 `SpinePreview` mounts one viewport-positioned tooltip after the intent delay. It cancels pending artwork reads and releases any object URL when the anchor changes. The browser can reuse the existing authenticated shelf derivative. Details fetch a single local backdrop derivative and lazy-load cast WebPs. The disc scene uses a foreground player face and a clip boundary at the slot to occlude the opaque disc.
+
+## Official theme system
+
+`src/styles/themes.css` owns the three theme palettes, architectural wall treatments, rack materials, and theme-specific type and spacing. The root palette supplies page and control colors. Material and ambient settings override only the rack finishes or lighting. All themes use the existing shelf deck and face elements, case geometry, detail layouts and event handling. The theme CSS adds no per-case DOM, animation loop or permanent compositor hint.
+
+`src/data/appearance.ts` resolves the old `light` and `dark` preferences to the new canonical `collector` and `theater` values. Settings write the canonical identifier on the next preference save. The selected theme does not reset the material, accent or other user choices. Each wall texture is requested when its theme uses it, and the Private Theater shelf uses the existing cached walnut derivative.

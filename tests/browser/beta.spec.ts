@@ -9,7 +9,7 @@ test('each theme and the configured brand survive reload', async ({page}) => {
   await page.setViewportSize({width:1440,height:1000});
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-theme','store');
-  for (const theme of ['store','light','dark']) {
+  for (const theme of ['store','collector','theater']) {
     await page.getByRole('button',{name:'Settings',exact:true}).click();
     await page.locator('[data-beta-theme]').selectOption(theme);
     await page.locator('[data-beta-brand]').selectOption('server');

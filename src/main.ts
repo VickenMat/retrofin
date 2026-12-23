@@ -6,6 +6,7 @@ import './styles/refinement.css';
 import './styles/beta.css';
 import './styles/polish.css';
 import './styles/interaction.css';
+import './styles/themes.css';
 import { titles, type Format, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -208,7 +209,7 @@ function renderContent(): void {
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
       ${refinementSettings(state.settingsCategory,state.homeOrder,state.hiddenHome,settings.preset)}
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
-      ${settingsView(settings.material,settings.light,settings.accent,settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
+      ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
     : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder.filter(item=>!state.hiddenHome.includes(item)),libraryPrefs:state.libraryPrefs,filterOpen:state.filterOpen,wallLimit:state.wallLimit,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
@@ -580,9 +581,10 @@ app.addEventListener('change', event => {
   const control = event.target as HTMLSelectElement;
   if (control.matches('[data-beta-theme]')) {
     settings.theme=themePreference(control.value);
-    settings.material='theme';
-    settings.accent='';
-    applySettings(); layoutShelves(); saveSettings(); return;
+    applySettings();
+    const accent=app.querySelector<HTMLInputElement>('[data-setting="accent"]');
+    if(accent && !settings.accent)accent.value=getComputedStyle(app).getPropertyValue('--accent').trim();
+    layoutShelves(); saveSettings(); return;
   }
   if (control.matches('[data-beta-brand]')) { settings.brand=control.value; saveSettings(); render(); app.querySelector<HTMLElement>('[data-beta-brand]')?.focus(); return; }
   if (control.matches('[data-beta-rotate]')) { settings.autoRotate=(control as unknown as HTMLInputElement).checked; saveSettings(); return; }

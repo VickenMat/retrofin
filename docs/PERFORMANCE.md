@@ -98,3 +98,35 @@ The comparable 10,000-item Visual Polish run took 21.5 ms with 2,753 nodes and 1
 Directional handling p95 was 1.6 ms (Visual Polish 0.8 ms). Browse-to-details round-trip p95 was 24.6 ms (Visual Polish 27.4 ms). The earlier Interaction Refinement run measured 38.1 ms, so these short samples show some variance. The JavaScript heap snapshot changed from 6.98 MB to 6.17 MB over ten round trips. Garbage collection, decoded image memory and actual device latency are outside these measurements. Browser zoom was emulated at 90%, 100% and 125%; final review used desktop, 390 × 844 mobile and 1080p TV Mode.
 
 The build measured 30.25 KB gzip JavaScript (+3.34 KB) and 23.47 KB gzip CSS (+1.46 KB) against Visual Polish. A selected detail backdrop is 4.3–15.9 KB. The 15 derivatives total 144 KB and are fetched individually. Cast artwork remains lazy-loaded, and the spine preview has at most one active object URL. Raw timing JSON and private screenshots are under ignored `test-artifacts/`.
+
+## Official Theme Collection measurements
+
+Measured in local headless Chrome 159 on the Apple M2 Mac at 1920 × 1080 with one Playwright worker. The Interaction Refinement comparison uses the same grouped catalog and active tracing setup. Separate Firefox and WebKit runs cover the browser interactions.
+
+| Theme | 100 titles | 1,000 titles | 10,000 titles | 10,000-title scroll p95 | 10,000-title JS heap snapshot |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Interaction Refinement | 9.4 ms | 15.6 ms | 22.5 ms | 16.8 ms | 6.81 MB |
+| Video Store | 11.3 ms | 15.9 ms | 21.4 ms | 16.8 ms | 8.23 MB |
+| Modern Collector | 10.2 ms | 14.8 ms | 21.1 ms | 16.7 ms | 8.22 MB |
+| Private Theater | 10.2 ms | 16.0 ms | 22.0 ms | 16.8 ms | 8.24 MB |
+
+All nine grouped runs recorded zero long tasks. The 100-title runs mounted 100 cases and 1,826 elements. The 1,000- and 10,000-title runs mounted 160 cases and 2,786 elements. The preceding milestone mounted 160 cases and 2,785 elements at 10,000 titles. One Vite style element accounts for the additional node. The synthetic test recorded zero scroll intervals over 20 ms in these runs.
+
+| Active interaction p95 | Video Store | Modern Collector | Private Theater |
+| --- | ---: | ---: | ---: |
+| Scroll intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Pointer hover intervals | 16.8 ms | 16.7 ms | 16.8 ms |
+| Automatic rotation intervals | 16.7 ms | 16.7 ms | 16.8 ms |
+| Opening intervals | 16.7 ms | 16.7 ms | 16.8 ms |
+| Closing intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Quick Disc Launch intervals | 16.8 ms | 16.7 ms | 16.8 ms |
+| Directional handler time | 2.0 ms | 0.8 ms | 0.9 ms |
+| Back-and-open round-trip time | 39.5 ms | 27.6 ms | 38.0 ms |
+
+Each hover sample had one interval over 25 ms. Modern Collector also recorded one active scroll interval over 25 ms. The active 10,000-title renders took 22.7 ms, 23.5 ms and 21.3 ms respectively, with zero long tasks. After ten browse/detail round trips, JavaScript heap snapshots moved from 9.25, 9.23 and 9.10 MB to 6.79 MB in each theme. Interaction Refinement reported active directional p95 of 1.6 ms and a round-trip p95 of 24.6 ms, with a 38.1 ms round trip in an earlier run. The timings vary with short sample size and browser scheduling. Heap snapshots are affected by garbage collection and omit decoded image memory.
+
+A warm follow-up sampled 20 round trips per theme with and without the wall layer painted. Normal p95 was 19.2 ms in Video Store, 21.6 ms in Modern Collector and 18.5 ms in Private Theater. Suppressing the wall gave 18.3, 19.3 and 14.9 ms. The large p95 samples above did not recur, so this check cannot attribute them to wall textures. Network inspection showed that Video Store requested its painted wall, Modern Collector requested no wall or shelf texture, and Private Theater requested only its fabric and walnut.
+
+The production build measured 30.29 KB gzip JavaScript (+0.04 KB) and 24.50 KB gzip CSS (+1.03 KB). Video Store uses a 1.50 KB wall texture. Private Theater uses a 16.93 KB wall texture and the existing 1.92 KB walnut strip. Modern Collector uses CSS finishes. One reusable asset per wall and shared shelf geometry keep each catalog bounded.
+
+Raw timing artifacts and the 30 review screenshots are in ignored `test-artifacts/theme-collection/`. Desktop, 390 × 844 mobile and 1080p TV Mode captures are browser views. Physical display hardware, mobile GPUs and remotes still need device testing.

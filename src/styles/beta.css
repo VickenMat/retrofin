@@ -1,51 +1,8 @@
 :root {
-  color-scheme: dark;
-  --background: #10172a;
-  --surface: #19243b;
-  --control: #222e47;
-  --text: #edf1f8;
-  --muted: #aab6cc;
-  --line: #35435f;
-  --accent: #f0cc72;
-  --rack: #202126;
-  --rack-edge: #08090c;
-  --table: #25272b;
-  --table-edge: #15161a;
   --case-scale: 1;
   --density: 1;
   font-family: Inter, "Segoe UI", system-ui, sans-serif;
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-  --background: #f5f4ef;
-  --surface: #fffefa;
-  --control: #eae8e0;
-  --text: #222322;
-  --muted: #555951;
-  --line: #cac8bd;
-  --accent: #66543b;
-  --rack: #282829;
-  --rack-edge: #131416;
-  --table: #beb5a7;
-  --table-edge: #93887a;
-}
-:root[data-theme="dark"] {
-  --background: #141516;
-  --surface: #1c1d1e;
-  --control: #27292a;
-  --text: #f2ede7;
-  --muted: #b5aca2;
-  --line: #3a3734;
-  --accent: #d5af79;
-  --rack: #47382c;
-  --rack-edge: #2b211b;
-  --table: #473a30;
-  --table-edge: #271f19;
-}
-#app[data-material="black"] { --rack:#202126; --rack-edge:#08090c; }
-#app[data-material="walnut"] { --rack:#47382c; --rack-edge:#2b211b; }
-#app[data-material="oak"] { --rack:#705744; --rack-edge:#4d392b; }
-#app[data-material="metal"] { --rack:#505458; --rack-edge:#282b30; }
 
 body, #app .app-layout, #app .immersive-home, #app .detail, #app .settings-page {
   background: var(--background);
@@ -67,7 +24,6 @@ body, #app .app-layout, #app .immersive-home, #app .detail, #app .settings-page 
 #app .collection-head h1, #app .detail-info h1 { font-family: inherit; letter-spacing: -.04em; color: var(--text); }
 #app .immersive-home .collection-head h1 { font-size: clamp(24px,2.1vw,34px); }
 #app .shelf-heading h2 { color: var(--text); font-size: 1.12rem; letter-spacing: -.025em; }
-#app[data-theme="store"] .shelf-heading h2 { color: var(--accent); }
 #app .site-footer { color:var(--muted); border-color:var(--line); }
 
 #app :is(.library-toolbar,.filter-panel,.settings-card,.info-section,.settings-categories,.more-menu) {

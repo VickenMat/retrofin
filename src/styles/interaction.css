@@ -20,8 +20,6 @@
 #app .resume-shelf .media-card { position:relative; display:block; padding:0; border:0; background:none; box-shadow:none; overflow:visible; }
 #app .resume-shelf .case-shell { display:block; position:absolute; inset:0 0 auto; width:100%; }
 #app .resume-shelf .media-card { height:calc(var(--art-height) + 54px); }
-#app .resume-shelf .shelf-edge { bottom:40px; }
-#app .resume-shelf .shelf-surface { bottom:46px; }
 #app .resume-meta {
   position:absolute;
   inset:auto 0 0;
@@ -60,14 +58,13 @@
 #app .detail-background img {
   display:block; position:sticky; top:0; width:100%; height:100svh;
   object-fit:cover; object-position:center 44%;
-  opacity:.7;
+  opacity:var(--backdrop-opacity,.7);
 }
 #app .detail-background:has(img)::after {
   content:""; position:absolute; inset:0;
-  background:linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--background) 86%,transparent) 41%,color-mix(in srgb,var(--background) 96%,transparent) 100%),
+  background:linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--background) var(--backdrop-copy,86%),transparent) 41%,color-mix(in srgb,var(--background) 96%,transparent) 100%),
     linear-gradient(180deg,color-mix(in srgb,var(--background) 22%,transparent),color-mix(in srgb,var(--background) 72%,transparent) 65%,var(--background));
 }
-#app[data-theme="light"] .detail-background img { opacity:.37; }
 #app .polish-detail button.back-link { padding:6px 0; border:0; border-radius:0; background:none; color:var(--text); box-shadow:none; }
 #app .polish-detail .back-link:hover span { text-decoration:underline; }
 #app .polish-detail .cast-list {

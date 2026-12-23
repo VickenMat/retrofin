@@ -2,10 +2,12 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-test('sample active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation', async ({page})=>{
+for(const theme of ['store','collector','theater'])test(`${theme} active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation`, async ({page})=>{
   test.skip(process.env.RETROFIN_PERF_TEST!=='1','Run timing samples in a single worker with RETROFIN_PERF_TEST=1.');
+  await page.addInitScript(theme=>localStorage.setItem('retrofin:settings',JSON.stringify({theme})),theme);
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
+  await expect(page.locator('#app')).toHaveAttribute('data-theme',theme);
   const result = await page.evaluate(async()=>{
     const benchmark=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(n:number)=>number}}).__retrofinBenchmark;
     const started=performance.now();
@@ -98,7 +100,7 @@ test('sample active scrolling, rotation, lid transitions, focus, Disc Launch, ho
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','interaction-refinement');
+  const output=join(process.cwd(),'test-artifacts','theme-collection','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,'active-metrics.json'),JSON.stringify({...result,hover},null,2));
 });

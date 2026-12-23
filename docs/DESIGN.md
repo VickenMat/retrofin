@@ -65,3 +65,27 @@ Continue Watching uses physical cases with progress, time remaining and the epis
 The selected fictional title's original illustration now supplies the details background. The 319 × 319 WebP derivatives in `public/art/backdrops/` come from the existing 15 illustrations. Details request the selected WebP only. The private Spectre reference has no supplied backdrop, so it uses the theme surface. Cast cards lazy-load their portraits, move one card at a time with directional navigation, and show character names when available. Spectre keeps initials for real cast members.
 
 The Disc Launch sequence shows the disc lift from the hub, tilt toward the player and pass behind the slot face. The same normalized path drives 2.4-second Quick and 4.6-second Cinematic. Skip, Disabled and reduced motion keep the immediate playback-demo path.
+
+## Official Theme Collection
+
+Video Store is the default. Roller-painted blue walls, deep navy navigation, golden genre plates and densely spaced cases set the room. Each black metal rack has a visible deck, a perforated face, formed edges and slim uprights. The geometry is shared across home shelves, genre shelves, filtered walls and related media.
+
+Modern Collector pairs warm white walls with a white header and neutral gray interface controls. The racks become open matte-black floating shelves with a slim leading edge and contact shadow. Clear space above and around the shelves keeps the cases prominent. Details use a light media overlay with stronger coverage behind the text.
+
+Private Theater uses charcoal acoustic cloth, dark walnut shelf faces, a visible top edge and bronze details. The acoustic seams and shallow warm edge lighting frame the shelves. Section names use a quieter serif treatment. Movie and television details keep the selected artwork and its readable overlays.
+
+Changes to theme preserve custom shelf material, ambient lighting, accent and the other stored settings. Home Cinema Light resolves to Modern Collector and Home Cinema Dark resolves to Private Theater when preferences load.
+
+### Material provenance
+
+The owner's two private visual concept stills informed shelf depth, spacing and the use of a narrow highlight on a focused case. The references remain local. All environmental geometry is drawn by CSS.
+
+The built-in image generation tool produced two original square swatches. The files below are center crops, downsampled and mirrored at their edges, then compressed as 560 × 560 WebPs. They contain surface detail at a small scale with no room imagery.
+
+| Asset | Prompt and source | Payload |
+| --- | --- | ---: |
+| `public/art/materials/blue-painted-wall.webp` | Orthographic macro of durable deep blue roller-painted plaster near #153B69. Matte, finely stippled, even neutral light, low contrast, seamless surface without objects, signage or obvious defects. Built-in image generation. | 1.50 KB |
+| `public/art/materials/charcoal-acoustic-weave.webp` | Orthographic close photograph of neutral charcoal acoustic upholstery near #1C1D1E. Tight irregular woven threads and felt, extremely low contrast, even frontal light, uninterrupted texture with no seams or objects. Built-in image generation. | 16.93 KB |
+| `public/art/walnut-edge.webp` | Existing original dark matte walnut sample from Visual Polish, cropped with horizontal grain for a shelf face. Built-in image generation. | 1.92 KB |
+
+The sample catalog leaves open rack space in short genres and filtered views. Acoustic grain is intentionally faint at television distance. See the local review files for the desktop, mobile and television renders.

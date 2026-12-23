@@ -1,12 +1,14 @@
 export const themes = {
   store: 'Video Store',
-  light: 'Home Cinema Light',
-  dark: 'Home Cinema Dark'
+  collector: 'Modern Collector',
+  theater: 'Private Theater'
 } as const;
 export type Theme = keyof typeof themes;
 
 export function themePreference(value: unknown): Theme {
-  return value === 'light' || value === 'dark' ? value : 'store';
+  if (value === 'light' || value === 'collector') return 'collector';
+  if (value === 'dark' || value === 'theater') return 'theater';
+  return 'store';
 }
 
 export function brandName(preference: unknown, configuredName: string): string {
