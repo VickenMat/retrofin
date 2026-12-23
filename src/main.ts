@@ -15,7 +15,7 @@ import { nextFocus, type Direction } from './navigation/directional.ts';
 import { caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
-import { shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
+import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
 import { brandName, themePreference } from './data/appearance.ts';
 import { betaSettings } from './components/betaSettings.ts';
 import { headerControls } from './components/header.ts';
@@ -248,7 +248,7 @@ function renderContent(): void {
     layoutShelves();
     return;
   }
-  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),titles.filter(item=>canBrowseTitle(item,libraries)))
+  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries))
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
@@ -289,13 +289,15 @@ function layoutShelves(): void {
     if(!width||!wall.clientWidth)return;
     const capacity = shelfCapacity(wall.clientWidth-shelfInsets(wall),width,gap,currentPrefs().casesPerShelf||Infinity);
     if (capacity !== wallCapacity) {
-      const active = (document.activeElement as HTMLElement)?.dataset.focusKey;
-      const y = window.scrollY;
-      wallCapacity = capacity;
-      renderContent();
-      if (active) app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(active)}"]`)?.focus({preventScroll:true});
+      const collectionWall=wall.closest<HTMLElement>('.collection-wall')!;
+      const active=document.activeElement as HTMLElement|null;
+      const restoreFocus=active?.matches('.media-card')&&collectionWall.contains(active);
+      const y=window.scrollY;
+      wallCapacity=capacity;
+      spinePreview.close();
+      reflowWall(collectionWall,capacity,state.wallStart);
+      if(restoreFocus)active?.focus({preventScroll:true});
       window.scrollTo({top:y,behavior:'instant'});
-      return;
     }
   }
   sizeHorizontalShelves(content);

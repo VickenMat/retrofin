@@ -1,4 +1,4 @@
-import { relatedTitles, shelves, titles, visualFormat, type Format, type Title, type View } from '../data/media.ts';
+import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
@@ -147,7 +147,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   </section>`;
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitles=titles): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean): string {
   const format = displayFormat(item,override);
   const info = demoDetails(item);
   const actual = item.id === 'local-reference';
@@ -197,7 +197,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${artworkDetails(item)}
       </article>
     </div>
-    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,permittedTitles).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,undefined,permittedTitle).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
   </main>`;
 }
 

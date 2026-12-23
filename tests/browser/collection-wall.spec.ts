@@ -156,6 +156,23 @@ test('the wall keeps its sorted order and a bounded window through forward and p
   await expect(page.locator('.wall-track :focus')).toHaveAttribute('data-open','synthetic-48');
 });
 
+test('resizing a wall redistributes the existing cases and retains focused media',async({page})=>{
+  await page.setViewportSize({width:1920,height:1080});
+  await visit(page);
+  await page.evaluate(()=>{
+    (window as Window&{__retrofinBenchmark:{setSyntheticCount:(count:number)=>void}}).__retrofinBenchmark.setSyntheticCount(144);
+  });
+  const firstRow=page.locator('.wall-track').first();
+  const before=await firstRow.locator('.media-card').count();
+  const target=page.locator('[data-open="synthetic-3"]');
+  await target.evaluate(card=>card.setAttribute('data-original-node','true'));
+  await target.focus();
+  await page.setViewportSize({width:390,height:844});
+  await expect(firstRow.locator('.media-card')).not.toHaveCount(before);
+  await expect(target).toHaveAttribute('data-original-node','true');
+  await expect(target).toBeFocused();
+});
+
 test('Collections and Live TV open alphabetical physical walls with a separate channel guide',async({page})=>{
   await visit(page);
   await page.getByRole('button',{name:'Open Collections library',exact:true}).click();

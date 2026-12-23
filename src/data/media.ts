@@ -66,8 +66,16 @@ export function selectTitles(query: string, library: 'all' | Kind, collection = 
     (!needle || [item.name, item.genre, item.kicker].some(value => value.toLocaleLowerCase().includes(needle))));
 }
 
-export function relatedTitles(selected: Title, collection = titles): Title[] {
-  return collection.filter(item => item.id !== selected.id)
-    .sort((a,b) => Number(b.genre === selected.genre) - Number(a.genre === selected.genre))
-    .slice(0, 5);
+export function relatedTitles(selected:Title,collection=titles,allowed:(item:Title)=>boolean=()=>true):Title[] {
+  const matching:Title[]=[];
+  const other:Title[]=[];
+  const limit=5;
+  for(const item of collection){
+    if(item.id===selected.id)continue;
+    if(item.genre===selected.genre){
+      if(allowed(item))matching.push(item);
+      if(matching.length===limit)return matching;
+    }else if(other.length<limit && allowed(item))other.push(item);
+  }
+  return matching.concat(other.slice(0,limit-matching.length));
 }

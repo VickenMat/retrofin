@@ -46,3 +46,9 @@ test('settings include materials and Disc Launch controls', () => {
   assert.match(html, /data-setting="material"/);
   assert.match(html, /data-launch-mode/);
 });
+
+test('related titles prefer the same genre, retain source order and exclude inaccessible titles',()=>{
+ const selected=titles[0];
+ const sample=['a','b','c','d','e','f','g'].map((id,index)=>({...selected,id,genre:index<3?'Other':selected.genre}));
+ assert.deepEqual(relatedTitles(selected,sample,item=>item.id!=='e').map(item=>item.id),['d','f','g','a','b']);
+});

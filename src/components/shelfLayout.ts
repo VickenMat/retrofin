@@ -40,3 +40,24 @@ export function stepShelf(track: HTMLElement, direction: number, smooth: boolean
   const target = Math.min(cards.length - count, Math.max(0, Math.round(track.scrollLeft / step) + direction));
   track.scrollTo({left: target * step, behavior: smooth ? 'smooth' : 'instant'});
 }
+
+
+export function reflowWall(wall:HTMLElement,capacity:number,start:number):void {
+  const first=wall.querySelector<HTMLElement>('.wall-shelf');
+  if(!first)return;
+  const cards=[...wall.querySelectorAll<HTMLElement>('.wall-track > .media-card')];
+  const template=first.cloneNode(true) as HTMLElement;
+  template.querySelector('.wall-track')!.replaceChildren();
+  const rows=document.createDocumentFragment();
+  for(let index=0;index<cards.length;index+=capacity){
+    const row=template.cloneNode(true) as HTMLElement;
+    const track=row.querySelector<HTMLElement>('.wall-track')!;
+    const chunk=cards.slice(index,index+capacity);
+    row.dataset.row=String(index/capacity);
+    row.setAttribute('aria-label',`Cases ${start+index+1} to ${start+index+chunk.length}`);
+    track.style.setProperty('--shelf-capacity',String(capacity));
+    track.append(...chunk);
+    rows.append(row);
+  }
+  wall.replaceChildren(rows);
+}
