@@ -11,7 +11,9 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   if (media.kind === 'season' && media.seasonNumber !== candidate.media.seasonNumber) return fail('Season mismatch');
   if (media.upcEan && candidate.media.upcEan && media.upcEan !== candidate.media.upcEan) return fail('UPC/EAN mismatch');
   if (media.physicalFormat && candidate.format && media.physicalFormat !== candidate.format) return fail('Physical format mismatch');
-  if (media.year && candidate.media.year && Math.abs(media.year - candidate.media.year) > 1) return fail('Release year mismatch');
+  const possibleYears = [media.year, media.kind === 'season' ? media.seriesYear : undefined].filter((year): year is number => year !== undefined);
+  const candidateYear = candidate.media.year;
+  if (candidateYear !== undefined && possibleYears.length && possibleYears.every(year => Math.abs(year - candidateYear) > 1)) return fail('Release year mismatch');
   const mediaTitle = [media.title, media.originalTitle].map(normalize);
   const candidateTitle = [candidate.media.title, candidate.media.originalTitle].map(normalize);
   const titleMatches = mediaTitle.some(x => x && candidateTitle.includes(x));
@@ -22,7 +24,7 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   }
   const exactId = (['tmdb', 'imdb', 'tvdb'] as const).some(key => media.ids?.[key] && media.ids?.[key] === candidate.media.ids?.[key]);
   const exactRelease = Boolean(media.upcEan && candidate.media.upcEan && media.upcEan === candidate.media.upcEan);
-  const identity = exactId || exactRelease ? 1 : media.year && candidate.media.year && media.year === candidate.media.year ? 0.8 : 0.5;
+  const identity = exactId || exactRelease ? 1 : candidateYear !== undefined && possibleYears.includes(candidateYear) ? 0.8 : 0.5;
   const physical = media.physicalFormat && candidate.format ? Number(media.physicalFormat === candidate.format) : 0.5;
   const authenticity = candidate.authenticity === 'verified_retail' ? 1 : candidate.authenticity === 'unverified_retail' ? 0.7 : candidate.authenticity === 'user_supplied' ? 0.6 : candidate.authenticity === 'community' ? 0.4 : 0.1;
   const pixels = candidate.width && candidate.height ? Math.min(1, candidate.width * candidate.height / (3000 * 2000)) : 0;

@@ -119,6 +119,7 @@ export class GenerationService {
     if (!row) throw new Error('Generation request not found');
     const request = JSON.parse(String(row.request)) as GenerationRequest;
     const meta = request.metadata;
+    if (this.catalog.scoped && !this.catalog.entries.has(meta.identity.itemId)) throw new Error('Media item is outside the current authorized catalog');
     const art = await this.artwork(meta);
     for (const kind of request.kinds) {
       const basicFront = kind === 'front' && hasBasicArtwork(this.catalog, meta.identity.itemId);
@@ -132,7 +133,7 @@ export class GenerationService {
           record = await importArtwork(this.store, { mediaItemId: meta.identity.itemId, kind, data: output.png, provider: 'generated', authenticity: 'generated', provenanceNote: `Deterministic ${templates[request.template].label} template v${templateVersion}`, generation: { template: request.template, templateVersion, cacheKey: key, discNumber: kind === 'disc' ? discNumber : undefined, sourceHashes: output.sourceHashes } });
           this.store.db.prepare('INSERT OR REPLACE INTO generation_cache VALUES(?,?,?,?,?,?)').run(key, meta.identity.itemId, kind, record.id, request.template, new Date().toISOString());
         }
-        if (discNumber === 1 && !basicFront && !this.store.surface(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
+        if (discNumber === 1 && !basicFront && (!this.catalog.scoped || this.catalog.entries.has(meta.identity.itemId)) && !this.store.surface(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
       }
     }
   }

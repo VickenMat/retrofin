@@ -106,12 +106,24 @@ export class WantedArtwork {
     });
   }
 
-  query(params: URLSearchParams) {
+  private inventoryRows() {
     const ownChanges = this.store.db.prepare('SELECT total_changes() AS count').get()?.count;
     const dataVersion = this.store.db.prepare('PRAGMA data_version').get()?.data_version;
-    const revision = `${ownChanges}:${dataVersion}`;
+    const revision = `${ownChanges}:${dataVersion}:${this.catalog.revision ?? 0}`;
     if (this.inventory?.revision !== revision) this.inventory = { revision, rows: this.rows() };
-    const rows = this.inventory.rows;
+    return this.inventory.rows;
+  }
+
+  summary() {
+    const rows = this.inventoryRows();
+    const core = ['front', 'back', 'spine', 'disc'] as const;
+    const missing = Object.fromEntries(core.map(kind => [kind, rows.filter(row => row.missing.includes(kind)).length]));
+    const complete = rows.filter(row => !core.some(kind => row.missing.includes(kind))).length;
+    return { total: rows.length, complete, missing, completePercent: rows.length ? Math.round(complete / rows.length * 1000) / 10 : null };
+  }
+
+  query(params: URLSearchParams) {
+    const rows = this.inventoryRows();
     // Keep the CE-4/5 array response for callers that omit query parameters.
     if (!params.size) return rows;
     const scope = params.get('scope') === 'authentic' ? 'authentic' : 'usable';

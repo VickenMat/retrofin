@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import { createCoverCatalog } from './catalog.ts';
+import { jellyfinFromEnvironment } from './jellyfin-config.ts';
 import { startCoverServer } from './server.ts';
 
 const localDevelopment = process.argv.includes('--local-admin');
@@ -15,7 +16,10 @@ if (catalogPath) {
     await input.close();
   }
 }
+const jellyfin = await jellyfinFromEnvironment(process.env);
+if (jellyfin && catalog) throw new Error('Choose a Jellyfin source or a catalog snapshot.');
 const service = await startCoverServer({
+  jellyfin,
   dataDirectory: process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data'),
   port: Number(process.env.COVER_ENGINE_PORT ?? 3210),
   catalog,

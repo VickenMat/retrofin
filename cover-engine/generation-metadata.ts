@@ -1,7 +1,7 @@
 import type { MediaIdentity } from './types.ts';
 
 export interface PersonCredit { name: string; role?: string }
-export interface EpisodeMetadata { number: number; title: string; synopsis?: string }
+export interface EpisodeMetadata { itemId?: string; number: number; title: string; synopsis?: string }
 export interface AudioTrack { codec: string; channels?: string; language?: string }
 export interface NormalizedMediaMetadata {
   identity: MediaIdentity;

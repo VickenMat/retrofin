@@ -1,4 +1,5 @@
 import { fictionalMetadata, validateMetadata, type NormalizedMediaMetadata } from './generation-metadata.ts';
+import type { JellyfinDetails } from './jellyfin-metadata.ts';
 import { type MediaIdentity } from './types.ts';
 
 export interface CatalogEntryV1 {
@@ -6,6 +7,7 @@ export interface CatalogEntryV1 {
   seriesId?: string;
   primaryGenre?: string;
   artwork?: { poster?: boolean; seasonPoster?: boolean };
+  jellyfin?: JellyfinDetails;
 }
 
 // Produced by an upstream adapter after authorizing an administrative catalog export.
@@ -15,6 +17,8 @@ export interface CatalogSnapshotV1 {
 }
 
 export interface CoverCatalog {
+  revision?: number;
+  scoped?: boolean;
   identities: Readonly<Record<string, MediaIdentity>>;
   entries: ReadonlyMap<string, CatalogEntryV1>;
 }

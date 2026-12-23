@@ -1,4 +1,7 @@
 import { suggestedCase, type ArtworkRecord, type MediaIdentity } from './types.ts';
+import type { JellyfinDetails } from './jellyfin-metadata.ts';
+import type { EpisodeMetadata } from './generation-metadata.ts';
+import type { CaseType } from './types.ts';
 import type { ArtworkStore } from './store.ts';
 
 import { fixtureCatalog } from './catalog.ts';
@@ -20,6 +23,13 @@ export interface ArtworkManifest {
   alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean; template?: string; discNumber?: number }>;
   surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number }>>;
   presentation?: 'artwork' | 'basic';
+  catalog?: JellyfinDetails & {
+    source: 'jellyfin';
+    episodes?: EpisodeMetadata[];
+    episodeCount?: number;
+    caseOverride?: CaseType;
+    sync: { lastSuccessfulAt: number | null; syncing: boolean };
+  };
   generation?: { status: string; template: string } | null;
 }
 export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false): ArtworkManifest {

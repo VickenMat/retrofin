@@ -85,3 +85,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+#jellyfin-fieldset { min-width: 0; border: 1px solid var(--line); border-radius: .55rem; padding: .75rem 1rem; }
+#jellyfin-library-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .3rem .85rem; }
+#jellyfin-library-list label { margin: 0; color: var(--text); }
+#jellyfin-library-list .empty { margin: .3rem 0; }

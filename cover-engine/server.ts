@@ -8,6 +8,8 @@ import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop } from './processor.ts';
 import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { artworkLibrary, catalogBrowser, overviewArtwork } from './admin-catalog.ts';
+import { JellyfinClient, JellyfinError } from './jellyfin.ts';
+import { JellyfinSync } from './jellyfin-sync.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
@@ -42,7 +44,7 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; container?: boolean; localDevelopment?: boolean }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
@@ -50,13 +52,19 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   sharp.cache(false);
   sharp.concurrency(2);
   const store = await ArtworkStore.open(options.dataDirectory);
-  const catalog = options.catalog ?? fixtureCatalog;
+  const sync = options.jellyfin && new JellyfinSync(store, options.jellyfin);
+  const catalog = sync?.catalog ?? options.catalog ?? fixtureCatalog;
   const identities = catalog.identities;
   const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
   const watched = new WatchedArtwork(store, identities);
   const generation = new GenerationService(store, undefined, options.generationWorkers, catalog);
   const wanted = new WantedArtwork(store, catalog);
+  if (sync) sync.onPublished = changed => {
+    if (changed) void watched.catalogUpdated().catch(() => {});
+    void generation.drain();
+  };
+  const visible = (mediaId: unknown) => typeof mediaId === 'string' && Boolean(identities[mediaId]);
   const token = options.token ?? randomBytes(32).toString('hex');
   const [html, adminJs, adminCss] = await Promise.all(['admin.html', 'admin.js', 'admin.css'].map(name =>
     readFile(fileURLToPath(new URL(name, import.meta.url)), 'utf8')));
@@ -114,6 +122,28 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (!mode) throw new HttpError(401, 'Authentication required');
       if (method === 'GET' && url.pathname === '/v1/session') return json(res, 200, { authenticated: true, mode });
       if (method !== 'GET') checkMutation(req, host, true);
+      if (url.pathname.startsWith('/v1/admin/jellyfin')) {
+        if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
+          return json(res, 200, sync ? { ...sync.status(), artwork: wanted.summary() } : { configured: false });
+        }
+        if (!sync) throw new HttpError(404, 'Configure the Jellyfin adapter on the server first');
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/test') return json(res, 200, await sync.testConnection());
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/settings') return json(res, 200, sync.configure(await jsonBody(req, 16 * 1024)));
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/sync') {
+          const input = await jsonBody(req);
+          void sync.sync(input.full === true).catch(() => {});
+          return json(res, 202, { accepted: true });
+        }
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/cancel') {
+          sync.cancel();
+          return json(res, 200, { accepted: true });
+        }
+        const caseRoute = url.pathname.match(/^\/v1\/admin\/jellyfin\/case\/([a-z0-9_-]+)$/);
+        if (method === 'PUT' && caseRoute) {
+          sync.setCase(caseRoute[1]!, (await jsonBody(req)).caseType);
+          return json(res, 200, { updated: true });
+        }
+      }
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
         const imports = watched.overview();
         const generationPending = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
@@ -133,10 +163,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (directoryRoute[2] === 'disable') { watched.disable(directoryRoute[1]!); return json(res, 200, { disabled: true }); }
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
+      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !sync || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
-      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs());
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
         const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true };
@@ -149,17 +179,20 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
       if (method === 'POST' && generationRoute) {
+        if (sync && !visible(generation.queue.get(generationRoute[1]!)?.media_id)) throw new HttpError(404, 'Job not found');
         if (generationRoute[2] === 'retry') generation.retry(generationRoute[1]!); else generation.cancel(generationRoute[1]!);
         return json(res, 200, { ok: true });
       }
       const jobRoute = url.pathname.match(/^\/v1\/admin\/jobs\/([a-f0-9-]{36})\/(retry|cancel|approve)$/);
       if (method === 'POST' && jobRoute) {
+        const job = watched.getJob(jobRoute[1]!);
+        if (sync && (!job || (job.media_id ? !visible(job.media_id) : jobRoute[2] === 'approve'))) throw new HttpError(404, 'Job not found');
         if (jobRoute[2] === 'retry') { watched.retry(jobRoute[1]!); return json(res, 200, { retried: true }); }
         if (jobRoute[2] === 'cancel') { watched.cancel(jobRoute[1]!); return json(res, 200, { cancelled: true }); }
         const input = await jsonBody(req);
         if (typeof input.mediaId !== 'string') throw new HttpError(400, 'Media ID required');
-        const { source: _source, ...job } = watched.approve(jobRoute[1]!, input.mediaId, input.pin === true);
-        return json(res, 200, job);
+        const { source: _source, ...approved } = watched.approve(jobRoute[1]!, input.mediaId, input.pin === true);
+        return json(res, 200, approved);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, wanted.query(url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/catalog') return json(res, 200, browseCatalog(url.searchParams));
@@ -173,7 +206,16 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (mediaRoute) {
         const media = identities[mediaRoute[1]!];
         if (!media) throw new HttpError(404, 'Media item not found');
-        if (method === 'GET') return json(res, 200, manifest(media));
+        if (method === 'GET') {
+          const result = manifest(media);
+          if (!sync) return json(res, 200, result);
+          const entry = catalog.entries.get(media.itemId);
+          result.catalog = {
+            source: 'jellyfin', ...entry?.jellyfin, episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
+            caseOverride: media.caseOverride, sync: sync.manifestStatus()
+          };
+          return json(res, 200, result);
+        }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
           const kind = url.searchParams.get('kind') ?? 'full_wrap';
@@ -212,22 +254,25 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {
-      if (!res.headersSent) json(res, error instanceof HttpError ? error.status : 400, { error: error instanceof Error ? error.message : 'Request failed' });
+      if (!res.headersSent) json(res, error instanceof HttpError ? error.status : error instanceof JellyfinError && error.status === 403 ? 403 : 400, { error: error instanceof Error ? error.message : 'Request failed' });
     }
   });
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(options.port ?? 0, options.container ? '0.0.0.0' : '127.0.0.1', resolve); });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
-  watched.start();
-  void watched.scan();
-  void generation.drain();
+  if (sync) sync.start();
+  else {
+    watched.start();
+    void watched.scan();
+    void generation.drain();
+  }
   return {
-    server, store, watched, generation, token, url: `http://127.0.0.1:${address.port}`,
+    server, store, watched, generation, sync, token, url: `http://127.0.0.1:${address.port}`,
     close: async () => {
       const imports = watched.close();
       generation.close();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      await Promise.all([imports, generation.drain()]);
+      await Promise.all([imports, generation.drain(), sync?.close()]);
       store.close();
     }
   };

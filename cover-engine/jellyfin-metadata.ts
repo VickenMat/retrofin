@@ -1,0 +1,110 @@
+import { createHash } from 'node:crypto';
+import type { CatalogEntryV1 } from './catalog.ts';
+import type { AudioTrack, NormalizedMediaMetadata } from './generation-metadata.ts';
+import { itemId, object, strings, type JellyfinItem } from './jellyfin.ts';
+import type { MediaKind } from './types.ts';
+
+export interface JellyfinDetails {
+  chapters?: { title: string; startMs: number }[];
+  versions?: { id?: string; name?: string; width?: number; height?: number; hdr?: string }[];
+  imageTags?: Partial<Record<'Primary' | 'Logo' | 'Thumb' | 'Disc', string>>;
+  backdropTags?: string[];
+}
+
+export interface CatalogEpisode {
+  itemId: string;
+  seasonId: string;
+  number?: number;
+  title: string;
+  synopsis?: string;
+}
+
+export type JellyfinRow = { entry: CatalogEntryV1 } | { episode: CatalogEpisode } | { unavailable: true };
+
+const kinds: Record<string, MediaKind> = { Movie: 'movie', Series: 'series', Season: 'season', BoxSet: 'collection' };
+const clean = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.slice(0, max) : undefined;
+const integer = (value: unknown, max: number) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max ? value : undefined;
+const objects = (value: unknown, max: number) => Array.isArray(value) ? value.slice(0, max).map(object) : [];
+const uniq = <T>(items: T[]) => [...new Set(items)];
+const editionLabel = (value: unknown) => {
+  const name = clean(value, 200);
+  // A source name can be derived from the filename. Never store path or URL-like names.
+  return name && !/[\\/:]/.test(name) ? name : undefined;
+};
+
+export function revisionOf(item: JellyfinItem) {
+  const etag = clean(item.Etag, 200);
+  if (!etag) return '';
+  return createHash('sha256').update(JSON.stringify([etag, item.Name, item.Type, item.ImageTags, item.SeriesName,
+    item.BackdropImageTags, item.ParentPrimaryImageTag, item.SeriesPrimaryImageTag, item.IsPlaceHolder,
+    item.LocationType, item.SeriesId, item.SeasonId, item.IndexNumber])).digest('hex');
+}
+
+export function normalizeJellyfinItem(item: JellyfinItem): JellyfinRow {
+  const id = itemId(item.Id);
+  if (!id || item.IsPlaceHolder === true || item.LocationType === 'Virtual') return { unavailable: true };
+  const title = (item.Type === 'Season' ? clean(item.SeriesName, 300) : undefined) ?? clean(item.Name, 300) ?? 'Untitled';
+  if (item.Type === 'Episode') {
+    const seasonId = itemId(item.SeasonId);
+    if (!seasonId) return { unavailable: true };
+    return { episode: { itemId: id, seasonId, number: integer(item.IndexNumber, 10000),
+      title: title.slice(0, 200), synopsis: clean(item.Overview, 1000) } };
+  }
+  const kind = typeof item.Type === 'string' && Object.hasOwn(kinds, item.Type) ? kinds[item.Type] : undefined;
+  const seasonNumber = integer(item.IndexNumber, 10000);
+  if (!kind || (kind === 'season' && seasonNumber === undefined)) return { unavailable: true };
+
+  const sourceRows = objects(item.MediaSources, 24);
+  const streams = objects(item.MediaStreams, 100);
+  const allStreams = [...streams, ...sourceRows.flatMap(source => objects(source.MediaStreams, 100))];
+  const video = allStreams.filter(stream => stream.Type === 'Video');
+  const resolution = [...video, item].map(stream => ({ width: integer(stream.Width, 12000), height: integer(stream.Height, 12000) }))
+    .filter((size): size is { width: number; height: number } => Boolean(size.width && size.height)).sort((a, b) => b.height - a.height || b.width - a.width)[0];
+  const audioTracks = new Map<string, AudioTrack>();
+  for (const stream of allStreams.filter(x => x.Type === 'Audio')) {
+    const codec = clean(stream.Codec, 100);
+    if (!codec) continue;
+    const channels = integer(stream.Channels, 64)?.toString();
+    const language = clean(stream.Language, 100);
+    audioTracks.set(JSON.stringify([codec, channels, language]), { codec, channels, language });
+  }
+  const versions = sourceRows.map(source => {
+    const v = objects(source.MediaStreams, 100).find(stream => stream.Type === 'Video');
+    return { id: itemId(source.Id), name: editionLabel(source.Name), width: integer(v?.Width, 12000),
+      height: integer(v?.Height, 12000), hdr: clean(v?.VideoRangeType, 100) };
+  }).filter(version => !!(version.id || version.name || version.height));
+  const providers = object(item.ProviderIds);
+  const genres = strings(item.Genres);
+  const people = objects(item.People, 100);
+  const credits = (cast: boolean) => people.filter(person => (person.Type === 'Actor' || person.Type === 'GuestStar') === cast)
+    .flatMap(person => { const name = clean(person.Name, 200); return name ? [{ name, role: clean(person.Role, 200) ?? clean(person.Type, 200) }] : []; });
+  const runtime = integer(item.RunTimeTicks, 10000 * 600_000_000);
+  const tags = object(item.ImageTags);
+  const imageTags: NonNullable<JellyfinDetails['imageTags']> = {};
+  for (const key of ['Primary', 'Logo', 'Thumb', 'Disc'] as const) {
+    const value = clean(tags[key], 200);
+    if (value) imageTags[key] = value;
+  }
+  const chapters = objects(item.Chapters, 200).flatMap(chapter => {
+    const start = integer(chapter.StartPositionTicks, Number.MAX_SAFE_INTEGER);
+    return start === undefined ? [] : [{ title: clean(chapter.Name, 200) ?? 'Chapter', startMs: Math.floor(start / 10000) }];
+  });
+  const backdropTags = Array.isArray(item.BackdropImageTags)
+    ? item.BackdropImageTags.slice(0, 6).flatMap(tag => typeof tag === 'string' && tag.length > 0 && tag.length <= 200 ? [tag] : []) : [];
+  const meta: NormalizedMediaMetadata = {
+    identity: { itemId: id, kind, title, originalTitle: kind === 'season' ? clean(item.Name, 300) : clean(item.OriginalTitle, 300), year: integer(item.ProductionYear, 9999),
+      seasonNumber: kind === 'season' ? seasonNumber : undefined, videoHeight: resolution?.height,
+      versionCount: Math.max(versions.length, integer(item.MediaSourceCount, 10_000) ?? 0) || undefined,
+      ids: { imdb: clean(providers.Imdb, 100), tmdb: clean(providers.Tmdb, 100), tvdb: clean(providers.Tvdb, 100) } },
+    synopsis: clean(item.Overview, 4000), runtimeMinutes: runtime === undefined ? undefined : Math.round(runtime / 600_000_000),
+    genres, cast: credits(true), crew: credits(false), director: clean(people.find(x => x.Type === 'Director')?.Name, 200),
+    studios: objects(item.Studios, 30).flatMap(studio => clean(studio.Name, 200) ?? []), contentRating: clean(item.OfficialRating, 100),
+    resolution, audioTracks: [...audioTracks.values()].slice(0, 50),
+    videoCodecs: uniq(video.flatMap(stream => clean(stream.Codec, 100) ?? [])).slice(0, 30),
+    hdr: uniq(video.flatMap(stream => clean(stream.VideoRangeType, 100) ?? []).filter(type => !/^SDR$/i.test(type))).slice(0, 30),
+    subtitleLanguages: uniq(allStreams.filter(stream => stream.Type === 'Subtitle').flatMap(stream => clean(stream.Language, 100) ?? [])).slice(0, 30)
+  };
+  return { entry: { metadata: meta, primaryGenre: genres[0], seriesId: kind === 'season' ? itemId(item.SeriesId) : undefined,
+    artwork: { poster: !!imageTags.Primary, seasonPoster: kind === 'season' && !!imageTags.Primary },
+    jellyfin: { imageTags, backdropTags, versions, chapters } } };
+}

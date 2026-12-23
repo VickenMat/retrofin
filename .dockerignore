@@ -8,3 +8,5 @@
 !cover-engine/admin.css
 !cover-engine/Dockerfile
 cover-engine/*.test.ts
+cover-engine/jellyfin-fixture.ts
+cover-engine/jellyfin-bench.ts

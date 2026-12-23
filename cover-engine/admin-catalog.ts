@@ -10,17 +10,27 @@ function slicePage<T>(entries: T[], params: URLSearchParams, fallback: number) {
 }
 
 export function catalogBrowser(catalog: CoverCatalog) {
-  const rows = [...catalog.entries.values()].map(({ metadata, primaryGenre, seriesId }) => ({
-    id: metadata.identity.itemId, title: metadata.identity.title, year: metadata.identity.year,
-    mediaType: metadata.identity.kind, seasonNumber: metadata.identity.seasonNumber,
-    edition: metadata.identity.edition, primaryGenre, seriesId
-  }));
-  const ordered = [...rows].sort((a, b) => a.title.localeCompare(b.title) ||
-    (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.id.localeCompare(b.id)).map(row => ({
-    row, text: [row.title, row.id, row.year, row.edition, row.primaryGenre,
-      row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase()
-  }));
+  const project = () => {
+    const rows = [...catalog.entries.values()].map(({ metadata, primaryGenre, seriesId }) => ({
+      id: metadata.identity.itemId, title: metadata.identity.title, year: metadata.identity.year,
+      mediaType: metadata.identity.kind, seasonNumber: metadata.identity.seasonNumber,
+      edition: metadata.identity.edition, primaryGenre, seriesId
+    }));
+    const ordered = [...rows].sort((a, b) => a.title.localeCompare(b.title) ||
+      (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.id.localeCompare(b.id)).map(row => ({
+      row, text: [row.title, row.id, row.year, row.edition, row.primaryGenre,
+        row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase()
+    }));
+    return { rows, ordered };
+  };
+  let revision = catalog.revision;
+  let projection = project();
   return (params: URLSearchParams) => {
+    if (revision !== catalog.revision) {
+      revision = catalog.revision;
+      projection = project();
+    }
+    const { rows, ordered } = projection;
     if (!params.size) return rows;
     if (params.get('view') === 'ids') return { ids: rows.map(row => row.id) };
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase();

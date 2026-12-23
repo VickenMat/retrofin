@@ -229,8 +229,10 @@ export class WatchedArtwork {
     const identity: MediaIdentity = { itemId: '', kind: sidecar?.mediaType ?? guessed.kind ?? 'movie', title: sidecar?.title ?? guessed.title, originalTitle: sidecar?.originalTitle, year: sidecar?.year ?? guessed.year, seasonNumber: sidecar?.seasonNumber ?? guessed.seasonNumber, ids: { imdb: sidecar?.imdbId, tmdb: sidecar?.tmdbId, tvdb: sidecar?.tvdbId }, upcEan: sidecar?.upcEan, physicalFormat: sidecar?.physicalFormat, region: sidecar?.region, language: sidecar?.language, edition: sidecar?.edition };
     this.setJob(job.id, 'matching');
     const explicitId = sidecar?.jellyfinItemId ?? guessed.stableId;
-    const matches = Object.values(this.catalog).map(media => ({ media, result: scoreCandidate(media, { id: job.id, provider: 'watched_local', media: identity, kinds: [kind], authenticity: sidecar?.authenticity ?? 'user_supplied', format: sidecar?.physicalFormat }) })).filter(x => x.result.eligible).sort((a,b) => b.result.score-a.result.score);
-    const matched = explicitId ? this.catalog[explicitId] : matches[0]?.media;
+    const explicit = explicitId ? this.catalog[explicitId] : undefined;
+    const pool = explicitId ? (explicit ? [explicit] : []) : Object.values(this.catalog);
+    const matches = pool.map(media => ({ media, result: scoreCandidate(media, { id: job.id, provider: 'watched_local', media: identity, kinds: [kind], authenticity: sidecar?.authenticity ?? 'user_supplied', format: sidecar?.physicalFormat }) })).filter(x => x.result.eligible).sort((a,b) => b.result.score-a.result.score);
+    const matched = explicitId ? explicit : matches[0]?.media;
     if (explicitId && !matched) throw new Error('Explicit media ID not found in catalog');
     if (!matched) throw new Error('No catalog match');
     const competing = matches[1] && matches[0] && matches[0].result.score - matches[1].result.score < 0.1;
@@ -242,11 +244,18 @@ export class WatchedArtwork {
     if (duplicate) return this.setJob(job.id, 'duplicate', { artworkId: duplicate.id, mediaId: matched.itemId, score });
     this.setJob(job.id, 'processing');
     const record = await importArtwork(this.store, { mediaItemId: matched.itemId, data, kind, provider: 'watched_local', authenticity: sidecar?.authenticity ?? 'user_supplied', provenanceNote: sidecar?.provenance, rightsNotes: sidecar?.rightsNotes, release: sidecar ? { upcEan: sidecar.upcEan, physicalFormat: sidecar.physicalFormat, region: sidecar.region, language: sidecar.language, edition: sidecar.edition, packageType: sidecar.packageType } : undefined, crop: kind === 'full_wrap' ? sidecar?.crop : undefined, caseFormat: sidecar?.physicalFormat === 'dvd' ? 'dvd' : sidecar?.physicalFormat ? 'bluray' : undefined });
+    if (!this.catalog[matched.itemId]) return this.setJob(job.id, 'cancelled');
     const exact = Boolean(explicitId && matched.itemId === explicitId) || matches[0]?.result.action === 'apply';
     const editionConflict = Boolean((matched.upcEan && sidecar?.upcEan && matched.upcEan !== sidecar.upcEan) || (matched.physicalFormat && sidecar?.physicalFormat && matched.physicalFormat !== sidecar.physicalFormat) || (matched.region && sidecar?.region && normalized(matched.region) !== normalized(sidecar.region)) || (matched.edition && sidecar?.edition && normalized(matched.edition) !== normalized(sidecar.edition)));
-    const apply = root.autoApply && exact && !competing && !editionConflict && !this.store.surface(matched.itemId, kind);
+    const apply = root.autoApply && exact && (matched.versionCount ?? 0) <= 1 && !competing && !editionConflict && !this.store.surface(matched.itemId, kind);
     if (apply) this.store.select(matched.itemId, record.id);
     this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score });
+  }
+  catalogUpdated() {
+    this.store.db.prepare(`UPDATE import_jobs SET status='pending', attempts=0, next_at=?, error=NULL
+      WHERE status IN ('failed','pending') AND error IN ('No catalog match','Explicit media ID not found in catalog')`).run(Date.now());
+    this.start();
+    return this.scan();
   }
   start() {
     for (const root of this.directories().filter(x => x.enabled)) {
