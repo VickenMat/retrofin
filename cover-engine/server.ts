@@ -7,9 +7,11 @@ import { ArtworkStore } from './store.ts';
 import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop } from './processor.ts';
 import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
-import { artworkLibrary, catalogBrowser, overviewArtwork } from './admin-catalog.ts';
+import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
+import { activityReader, coverageReader } from './operations.ts';
+import { installActivity, paused, ProcessingBudget, setPaused, type ProcessingProfile } from './processing.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
@@ -44,21 +46,38 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
   const sessions = new AdminSessions();
+  const workers = options.generationWorkers;
+  const budget = new ProcessingBudget(options.processingProfile ?? (workers && workers > 1 ? 'balanced' : 'eco'), workers);
   sharp.cache(false);
-  sharp.concurrency(2);
+  sharp.concurrency(budget.profile === 'eco' ? 1 : 2);
   const store = await ArtworkStore.open(options.dataDirectory);
   const sync = options.jellyfin && new JellyfinSync(store, options.jellyfin);
   const catalog = sync?.catalog ?? options.catalog ?? fixtureCatalog;
   const identities = catalog.identities;
   const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
-  const watched = new WatchedArtwork(store, identities);
-  const generation = new GenerationService(store, undefined, options.generationWorkers, catalog);
+  const watched = new WatchedArtwork(store, identities, {}, budget);
+  const generation = new GenerationService(store, undefined, budget.workers, catalog, budget);
+  installActivity(store);
+  const activity = activityReader(store, catalog);
+  const coverage = coverageReader(store, catalog);
+  const started = Date.now();
+  let sampled = { at: process.hrtime.bigint(), cpu: process.cpuUsage(), percent: null as number | null };
+  const resources = () => {
+    const at = process.hrtime.bigint();
+    const elapsedMs = Number(at - sampled.at) / 1e6;
+    if (elapsedMs >= 1000) {
+      const cpu = process.cpuUsage();
+      sampled = { at, cpu, percent: Math.round((cpu.user + cpu.system - sampled.cpu.user - sampled.cpu.system) / elapsedMs) / 10 };
+    }
+    return { rss: process.memoryUsage.rss(), uptimeMs: Date.now() - started, cpuPercent: sampled.percent,
+      profile: budget.profile, workers: budget.workers };
+  };
   const wanted = new WantedArtwork(store, catalog);
   if (sync) sync.onPublished = changed => {
     if (changed) void watched.catalogUpdated().catch(() => {});
@@ -69,11 +88,12 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const [html, adminJs, adminCss] = await Promise.all(['admin.html', 'admin.js', 'admin.css'].map(name =>
     readFile(fileURLToPath(new URL(name, import.meta.url)), 'utf8')));
   const adminHtml = html!.replace('data-local-development="false"', `data-local-development="${options.localDevelopment === true}"`);
-  let processing: Promise<unknown> = Promise.resolve();
-  const serialize = <T>(task: () => Promise<T>): Promise<T> => {
-    const result = processing.then(task, task);
-    processing = result.then(() => undefined, () => undefined);
-    return result;
+  let manualPending = 0;
+  const serialize = async <T>(task: () => Promise<T>): Promise<T> => {
+    if (manualPending >= 2) throw new HttpError(429, 'Artwork processor busy. Retry later.');
+    manualPending++;
+    try { return await budget.run(task); }
+    finally { manualPending--; }
   };
   const server = createServer(async (req, res) => {
     try {
@@ -124,7 +144,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method !== 'GET') checkMutation(req, host, true);
       if (url.pathname.startsWith('/v1/admin/jellyfin')) {
         if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
-          return json(res, 200, sync ? { ...sync.status(), artwork: wanted.summary() } : { configured: false });
+          return json(res, 200, sync ? { ...sync.status(), artwork: coverage().summary } : { configured: false });
         }
         if (!sync) throw new HttpError(404, 'Configure the Jellyfin adapter on the server first');
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/test') return json(res, 200, await sync.testConnection());
@@ -145,10 +165,44 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         }
       }
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
-        const imports = watched.overview();
-        const generationPending = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
-        const generationFailed = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='failed' AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
-        return json(res, 200, { ...imports, pendingJobs: imports.pendingJobs + generationPending, failedJobs: imports.failedJobs + generationFailed, ...overviewArtwork(store, catalog) });
+        const jobs = activity.counts();
+        const data = coverage();
+        const selectedSync = sync?.status();
+        return json(res, 200, { ...data, jobs, pendingJobs: (jobs.queued ?? 0) + (jobs.running ?? 0) + (jobs.retry ?? 0),
+          failedJobs: jobs.failed ?? 0, resources: resources(),
+          jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync, nextSync: selectedSync.nextSync } : null,
+          recent: activity.list(new URLSearchParams({ limit: '6' })).items });
+      }
+      if (url.pathname === '/v1/admin/activity') {
+        if (method === 'GET') return json(res, 200, { ...activity.list(url.searchParams), paused: paused(store) });
+        if (method === 'POST') {
+          const input = await jsonBody(req, 8192);
+          if (typeof input.paused === 'boolean') {
+            setPaused(store, input.paused);
+            if (!input.paused) { void generation.drain(); void watched.drain(); }
+            return json(res, 200, { paused: input.paused });
+          }
+          if (!Array.isArray(input.ids) || !input.ids.length || input.ids.length > 100 ||
+            input.ids.some(id => typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id))) throw new HttpError(400, 'Select up to 100 processing jobs');
+          const ids = [...new Set<string>(input.ids)];
+          const priority = input.priority;
+          if (priority !== undefined && priority !== 0 && priority !== 1) throw new HttpError(400, 'Invalid job priority');
+          if (priority === undefined && !['retry', 'cancel'].includes(String(input.action))) throw new HttpError(400, 'Invalid activity action');
+          for (const id of ids) {
+            const gen = generation.queue.get(id);
+            const job = watched.getJob(id);
+            if ((!gen && !job) || (gen && !visible(gen.media_id)) || (job?.media_id && !visible(job.media_id))) throw new HttpError(404, 'Job not found');
+          }
+          for (const id of ids) {
+            if (typeof priority === 'number') {
+              store.db.prepare(`INSERT INTO job_activity(id,priority,updated) VALUES(?,?,?)
+                ON CONFLICT(id) DO UPDATE SET priority=excluded.priority`).run(id, priority, Date.now());
+            } else if (generation.queue.get(id)) {
+              if (input.action === 'retry') generation.retry(id); else generation.cancel(id);
+            } else if (input.action === 'retry') watched.retry(id); else watched.cancel(id);
+          }
+          return json(res, 200, { updated: ids.length });
+        }
       }
       if (method === 'GET' && url.pathname === '/v1/admin/import-directories') return json(res, 200, watched.directories().map(({ path, ...root }) => ({ ...root, label: path.split('/').at(-1) })));
       if (method === 'POST' && url.pathname === '/v1/admin/import-directories') {
@@ -220,8 +274,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
           const kind = url.searchParams.get('kind') ?? 'full_wrap';
           if (!['full_wrap', 'front', 'back', 'spine', 'disc', 'interior'].includes(kind)) throw new HttpError(400, 'Invalid artwork kind');
-          const data = await body(req, defaultLimits.maxBytes);
-          const record = await serialize(() => importArtwork(store, { mediaItemId: media.itemId, data, kind: kind as ArtworkRecord['kind'], provider: 'local', authenticity: 'user_supplied' }));
+          const record = await serialize(async () => {
+            const data = await body(req, defaultLimits.maxBytes);
+            if (!visible(media.itemId)) throw new HttpError(403, 'Media access denied');
+            return importArtwork(store, { mediaItemId: media.itemId, data, kind: kind as ArtworkRecord['kind'], provider: 'local', authenticity: 'user_supplied' });
+          });
           return json(res, 201, safeRecord(record));
         }
       }

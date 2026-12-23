@@ -19,6 +19,11 @@ let compareVersion = 0;
 let currentCase;
 let jellyfinTimer;
 let jellyfinFormRevision;
+let queuePage = 1;
+let queueVersion = 0;
+let queuePaused = false;
+let overviewTimer;
+const selectedJobs = new Set();
 
 const localDevelopment = document.body.dataset.localDevelopment === 'true';
 let localSessionRequest;
@@ -209,6 +214,8 @@ function displayPage(view) {
 function navigate(view) {
   if (location.hash !== `#${view}`) history.pushState(null, '', `#${view}`);
   status('');
+  clearTimeout(overviewTimer);
+  clearTimeout(jellyfinTimer);
   displayPage(view);
   $('page-heading').focus({ preventScroll: true });
   window.scrollTo(0, 0);
@@ -388,17 +395,38 @@ async function bulkGeneration(ids) {
   await refresh();
 }
 
+const numeric = value => Number(value ?? 0).toLocaleString();
+const size = bytes => `${(bytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 })} MiB`;
+const seconds = ms => typeof ms === 'number' ? `${(ms / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} s` : 'Unavailable';
+
 async function renderOverview() {
+  clearTimeout(overviewTimer);
   const data = await get('/v1/admin/overview');
-  const metrics = [['Catalog titles', data.catalogItems], ['Titles with artwork', data.titlesWithArtwork], ['Artwork records', data.importedArtwork],
-    ['Pending jobs', data.pendingJobs], ['Failed jobs', data.failedJobs], ['Watched reviews', data.needsReview]];
+  const metrics = [['Movies', data.counts.movie], ['Series', data.counts.series], ['Seasons', data.counts.season],
+    ['Collections', data.counts.collection], ['Awaiting review', data.needsReview], ['Queued', (data.jobs.queued ?? 0) + (data.jobs.retry ?? 0)],
+    ['Running', data.jobs.running], ['Completed', data.jobs.complete], ['Failed', data.jobs.failed]];
   $('overview-metrics').replaceChildren(...metrics.map(([name, value]) => {
     const entry = element('div', undefined, 'metric');
-    entry.append(element('dt', name), element('dd', Number(value).toLocaleString()));
+    entry.append(element('dt', name), element('dd', numeric(value)));
     return entry;
   }));
-  const cache = (data.trackedCacheBytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 });
-  $('overview-data').textContent = `${data.roots} watched directories · ${cache} MiB cached · Last scan ${date(data.lastScan)} · Next scan ${date(data.nextScan)}`;
+  table('overview-coverage', ['Surface', 'Usable', 'Authentic', 'Generated', 'Missing'],
+    Object.entries(data.coverage).map(([kind, counts]) => ({
+      values: [kind === 'interior' ? 'Insert' : label(kind), ...['usable', 'authentic', 'generated', 'missing'].map(key => numeric(counts[key]))]
+    })), 'No artwork coverage available.');
+  const connection = data.jellyfin;
+  $('overview-jellyfin').textContent = connection
+    ? `${connection.ready ? 'Catalog connected' : 'Catalog unavailable'} · Last sync ${date(connection.lastSync)} · Next sync ${date(connection.nextSync)}`
+    : 'No Jellyfin server configured.';
+  $('overview-resources').replaceChildren(...[
+    ['Tracked artwork', size(data.trackedCacheBytes)], ['Cached derivatives', size(data.derivativeBytes)],
+    ['Process memory', size(data.resources.rss)], ['Process CPU', data.resources.cpuPercent === null ? 'Awaiting sample' : `${data.resources.cpuPercent}%`],
+    ['Uptime', seconds(data.resources.uptimeMs)], ['Processing profile', `${data.resources.profile} · ${data.resources.workers} worker(s)`]
+  ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
+  table('overview-activity', ['Title or source', 'Job', 'Status', 'Updated'], data.recent.map(row => ({
+    values: [row.title ?? row.filename ?? row.media_id, label(row.type), label(row.status), date(row.updated)]
+  })), 'No processing activity yet.');
+  if (activeView === 'overview' && !document.hidden) overviewTimer = setTimeout(action(renderOverview), 30000);
 }
 
 async function renderDirectories() {
@@ -429,30 +457,51 @@ async function renderReview() {
     });
 }
 
+async function queueAction(input) {
+  await post('/v1/admin/activity', input);
+  selectedJobs.clear();
+  await renderQueue();
+}
+
 async function renderQueue() {
-  const [imports, jobs, templates] = await Promise.all(['/v1/admin/jobs', '/v1/admin/generation/jobs', '/v1/admin/generation/templates'].map(get));
-  table('job-list', ['File', 'Status', 'Attempts', 'Error', 'Actions'], imports.map(row => ({
-    row, values: [row.filename, label(row.status), row.attempts, row.error]
-  })), 'No artwork import jobs.', (row, td) => {
-    if (['failed', 'cancelled', 'needs_review'].includes(row.status)) button(td, 'Retry', action(async () => {
-      await post(`/v1/admin/jobs/${row.id}/retry`); await renderQueue();
-    }));
-    if (row.status === 'pending') button(td, 'Cancel', action(async () => {
-      await post(`/v1/admin/jobs/${row.id}/cancel`); await renderQueue();
-    }));
+  const version = ++queueVersion;
+  const query = new URLSearchParams({ page: queuePage, status: $('job-state').value, q: $('job-search').value });
+  const data = await get(`/v1/admin/activity?${query}`);
+  if (version !== queueVersion) return;
+  queuePaused = data.paused;
+  $('queue-pause').textContent = queuePaused ? 'Resume queue' : 'Pause queue';
+  $('queue-summary').textContent = queuePaused ? 'Paused. Jobs already running can finish.' : `Page ${data.page}`;
+  $('queue-prev').disabled = data.page <= 1;
+  $('queue-next').disabled = !data.hasNext;
+  $('queue-retry').disabled = selectedJobs.size === 0;
+  table('job-list', ['Title or file', 'Job', 'Status', 'Attempts', 'Duration', 'Priority', 'Details', 'Actions'], data.items.map(row => ({
+    row, values: [row.title ?? row.filename ?? row.media_id, label(row.type), label(row.status), row.attempts,
+      seconds(row.durationMs), row.priority ? 'High' : 'Normal', row.error]
+  })), 'No jobs match this view.', (row, td) => {
+    if (row.status === 'failed') {
+      const input = element('input');
+      input.type = 'checkbox';
+      input.setAttribute('aria-label', `Select failed job for ${row.title ?? row.filename ?? row.media_id}`);
+      input.checked = selectedJobs.has(row.id);
+      input.addEventListener('change', () => {
+        if (input.checked) selectedJobs.add(row.id); else selectedJobs.delete(row.id);
+        $('queue-retry').disabled = selectedJobs.size === 0;
+      });
+      td.append(input);
+      button(td, 'Retry', action(() => queueAction({ action: 'retry', ids: [row.id] })));
+    }
+    if (['queued', 'retry'].includes(row.status)) {
+      button(td, row.priority ? 'Normal priority' : 'High priority', action(() => queueAction({ priority: row.priority ? 0 : 1, ids: [row.id] })));
+      button(td, 'Cancel', action(async () => {
+        if (await confirmAction('Cancel this queued job?')) await queueAction({ action: 'cancel', ids: [row.id] });
+      }));
+    }
   });
-  table('generation-jobs', ['Media', 'Template', 'Status', 'Attempts', 'Error', 'Actions'], jobs.map(row => ({
-    row, values: [row.mediaId, label(row.template), label(row.status), row.attempts, row.error]
-  })), 'No generation jobs. Use Wanted or request a template below.', (row, td) => {
-    if (row.status === 'failed') button(td, 'Retry', action(async () => {
-      await post(`/v1/admin/generation/jobs/${row.id}/retry`); await renderQueue();
-    }));
-    if (['queued', 'retry'].includes(row.status)) button(td, 'Cancel', action(async () => {
-      await post(`/v1/admin/generation/jobs/${row.id}/cancel`); await renderQueue();
-    }));
-  });
-  if ($('template').options.length === 1) $('template').append(...templates.map(template => new Option(template.label, template.id)));
-  if (!$('generation-media').value) await searchPicker('generation-media');
+  if ($('template').options.length === 1) {
+    const templates = await get('/v1/admin/generation/templates');
+    if ($('template').options.length === 1) $('template').append(...templates.map(template => new Option(template.label, template.id)));
+  }
+  if (!$('generation-media').value && !$('generation-media-search').value) await searchPicker('generation-media');
 }
 
 async function renderJellyfin() {
@@ -571,7 +620,7 @@ const refresh = action(async () => {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) clearTimeout(jellyfinTimer);
+  if (document.hidden) { clearTimeout(jellyfinTimer); clearTimeout(overviewTimer); }
   else if (!$('workspace').hidden && ['jellyfin', 'overview', 'queue'].includes(activeView)) void refresh();
 });
 
@@ -581,6 +630,16 @@ function debounced(input, handler) {
 }
 
 $('refresh').addEventListener('click', refresh);
+$('queue-pause').addEventListener('click', action(() => queueAction({ paused: !queuePaused })));
+$('queue-prev').addEventListener('click', action(async () => { queuePage--; await renderQueue(); }));
+$('queue-next').addEventListener('click', action(async () => { queuePage++; await renderQueue(); }));
+$('queue-retry').addEventListener('click', action(async () => {
+  if (await confirmAction(`Retry ${selectedJobs.size} failed jobs?`)) await queueAction({ action: 'retry', ids: [...selectedJobs] });
+}));
+const resetQueue = action(async () => { queuePage = 1; selectedJobs.clear(); await renderQueue(); });
+$('job-state').addEventListener('change', resetQueue);
+debounced($('job-search'), resetQueue);
+
 $('library-prev').addEventListener('click', action(async () => { libraryPage--; await renderLibrary(); }));
 $('library-next').addEventListener('click', action(async () => { libraryPage++; await renderLibrary(); }));
 debounced($('artwork-search'), action(async () => { libraryPage = 1; await renderLibrary(); }));

@@ -130,3 +130,9 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
   [data-compact="true"] .sidebar .brand > span:last-child { position: static; width: auto; height: auto; clip-path: none; }
   [data-compact="true"] .sidebar nav { display: none; }
 }
+
+.dashboard-columns { display: grid; align-items: start; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; }
+.resource-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .75rem; margin: 0; }
+.resource-list dt { color: var(--muted); }
+.resource-list dd { text-align: right; margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .dashboard-columns { grid-template-columns: minmax(0, 1fr); gap: 0; } }

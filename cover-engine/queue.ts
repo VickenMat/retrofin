@@ -17,10 +17,8 @@ export class JobQueue {
     if (!mediaId) throw new Error('Missing media ID');
     const old = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
     if (old) return old;
-    if (force) this.store.db.prepare("DELETE FROM jobs WHERE media_id=? AND status IN ('complete','failed','not_found','cancelled')").run(mediaId);
     const recent = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('complete','not_found') ORDER BY next_at DESC LIMIT 1").get(mediaId) as Job | undefined;
     if (recent && !force && recent.next_at > Date.now()) return recent;
-    if (recent) this.store.db.prepare("DELETE FROM jobs WHERE media_id=? AND status IN ('complete','not_found')").run(mediaId);
     const id = randomUUID();
     this.store.db.prepare("INSERT INTO jobs VALUES(?,?,'queued',0,?,NULL)").run(id, mediaId, Date.now());
     return this.get(id)!;
@@ -29,7 +27,10 @@ export class JobQueue {
   cancel(id: string) { this.store.db.prepare("UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('queued','retry')").run(id); }
   claim(now = Date.now(), scope?: 'generation') {
     const filter = scope === 'generation' ? ' AND id IN (SELECT job_id FROM generation_requests)' : '';
-    const row = this.store.db.prepare("SELECT * FROM jobs WHERE status IN ('queued','retry') AND next_at<=?" + filter + " ORDER BY next_at LIMIT 1").get(now) as Job | undefined;
+    const activities = scope === 'generation' && this.store.db.prepare("SELECT 1 FROM sqlite_master WHERE name='job_activity'").get();
+    if (activities && this.store.db.prepare('SELECT paused FROM processing_settings WHERE id=1').get()?.paused) return undefined;
+    const priority = activities ? 'COALESCE((SELECT priority FROM job_activity WHERE id=jobs.id),0) DESC, ' : '';
+    const row = this.store.db.prepare("SELECT * FROM jobs WHERE status IN ('queued','retry') AND next_at<=?" + filter + " ORDER BY " + priority + "next_at LIMIT 1").get(now) as Job | undefined;
     if (!row) return undefined;
     this.store.db.prepare("UPDATE jobs SET status='running',attempts=attempts+1 WHERE id=?").run(row.id);
     return this.get(row.id);

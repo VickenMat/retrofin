@@ -4,6 +4,7 @@ import { importArtwork } from './processor.ts';
 import { validateMetadata, type MetadataCatalogAdapter, type NormalizedMediaMetadata } from './generation-metadata.ts';
 import { generationKey, renderSurface, suggestTemplate, templateVersion, templates, type GenerationArtwork, type TemplateId } from './generator.ts';
 import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { type ProcessingBudget, paused } from './processing.ts';
 import type { ArtworkRecord } from './types.ts';
 
 export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc';
@@ -20,8 +21,10 @@ export class GenerationService {
   private readonly shutdown = new AbortController();
   private readonly workers: number;
   private readonly catalog: CoverCatalog;
-  constructor(store: ArtworkStore, adapter?: MetadataCatalogAdapter, workers = 1, catalog: CoverCatalog = fixtureCatalog) {
-    if (![1, 2].includes(workers)) throw new Error('Generation workers must be 1 or 2');
+  private readonly budget?: ProcessingBudget;
+  constructor(store: ArtworkStore, adapter?: MetadataCatalogAdapter, workers = 1, catalog: CoverCatalog = fixtureCatalog, budget?: ProcessingBudget) {
+    if (!Number.isInteger(workers) || workers < 1 || workers > (budget?.workers ?? 2)) throw new Error('Invalid generation worker count');
+    this.budget = budget;
     this.workers = workers;
     this.catalog = catalog;
     this.store = store; this.queue = new JobQueue(store); this.adapter = adapter;
@@ -46,6 +49,8 @@ export class GenerationService {
     if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => !generatedKinds.includes(kind))) throw new Error('Invalid generation kinds');
     const existing = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
     if (existing) return existing;
+    const pending = this.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running','retry')").get()?.n;
+    if (Number(pending) >= 2000) throw new Error('Generation queue is full. Wait for active jobs to finish.');
     const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, createdAt: new Date().toISOString() };
     const requestJson = JSON.stringify(request);
     this.store.db.exec('BEGIN');
@@ -53,7 +58,6 @@ export class GenerationService {
     try {
       job = this.queue.enqueue(mediaId, true);
       this.store.db.prepare('INSERT INTO generation_requests VALUES(?,?)').run(job.id, requestJson);
-      this.store.db.prepare('DELETE FROM generation_requests WHERE job_id NOT IN (SELECT id FROM jobs)').run();
       this.store.db.exec('COMMIT');
     } catch (error) {
       this.store.db.exec('ROLLBACK');
@@ -76,18 +80,20 @@ export class GenerationService {
   }
   retry(id: string) {
     const job = this.queue.get(id); if (!job || job.status !== 'failed') throw new Error('Failed job not found');
+    const active = this.store.db.prepare("SELECT 1 FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(job.media_id);
+    if (active) throw new Error('Another job is active for this title');
     this.store.db.prepare("UPDATE jobs SET status='retry',attempts=0,next_at=?,error=NULL WHERE id=?").run(Date.now(), id); void this.drain();
   }
   cancel(id: string) { this.queue.cancel(id); }
   async drain() {
     if (this.work) return this.work;
-    if (this.closed) return;
+    if (this.closed || (this.budget && paused(this.store))) return;
     this.work = (async () => {
-      try { await this.queue.run(async job => { await this.process(job); return true; }, this.workers, this.shutdown.signal, 'generation'); }
+      try { await this.queue.run(async job => { if (this.budget) await this.budget.run(() => this.process(job)); else await this.process(job); return true; }, this.workers, this.shutdown.signal, 'generation'); }
       finally {
         this.work = undefined;
         if (this.retryTimer) clearTimeout(this.retryTimer);
-        if (!this.closed) {
+        if (!this.closed && (!this.budget || !paused(this.store))) {
           const next = this.store.db.prepare("SELECT MIN(next_at) n FROM jobs WHERE status IN ('queued','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n;
           if (typeof next === 'number') this.retryTimer = setTimeout(() => { this.retryTimer = undefined; void this.drain(); }, Math.max(10, next - Date.now()));
         }
@@ -112,7 +118,8 @@ export class GenerationService {
   private cached(key: string) {
     const row = this.store.db.prepare('SELECT artwork_id,media_id FROM generation_cache WHERE cache_key=?').get(key);
     if (!row) return undefined;
-    return this.store.list(String(row.media_id)).find(x => x.id === row.artwork_id);
+    const record = this.store.db.prepare('SELECT record FROM artwork WHERE id=?').get(row.artwork_id!);
+    return record ? JSON.parse(String(record.record)) as ArtworkRecord : undefined;
   }
   private async process(job: Job) {
     const row = this.store.db.prepare('SELECT request FROM generation_requests WHERE job_id=?').get(job.id);

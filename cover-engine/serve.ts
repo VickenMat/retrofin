@@ -1,6 +1,7 @@
 import { open } from 'node:fs/promises';
 import { createCoverCatalog } from './catalog.ts';
 import { jellyfinFromEnvironment } from './jellyfin-config.ts';
+import type { ProcessingProfile } from './processing.ts';
 import { startCoverServer } from './server.ts';
 
 const localDevelopment = process.argv.includes('--local-admin');
@@ -24,7 +25,8 @@ const service = await startCoverServer({
   port: Number(process.env.COVER_ENGINE_PORT ?? 3210),
   catalog,
   localDevelopment,
-  generationWorkers: Number(process.env.COVER_ENGINE_GENERATION_WORKERS ?? 1),
+  generationWorkers: process.env.COVER_ENGINE_GENERATION_WORKERS === undefined ? undefined : Number(process.env.COVER_ENGINE_GENERATION_WORKERS),
+  processingProfile: process.env.COVER_ENGINE_PROFILE as ProcessingProfile | undefined,
   container: process.env.COVER_ENGINE_CONTAINER === '1'
 });
 console.log(`Admin URL: ${service.url}/admin`);

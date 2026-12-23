@@ -37,10 +37,24 @@
       <p id="status" class="feedback" role="status" aria-live="polite" hidden></p><p id="loading" class="muted" role="status" hidden>Loading…</p>
       <section id="overview" data-view="overview" class="overview-panel" aria-label="Overview">
         <dl id="overview-metrics" class="metrics"></dl>
-        <div class="panel"><h2>Import activity</h2><p id="overview-data">Loading…</p><a href="#import-media">Manage imports</a></div>
+        <div class="dashboard-columns">
+          <section class="panel"><h2>Artwork coverage</h2><div id="overview-coverage" class="scroll"></div></section>
+          <section class="panel"><h2>Jellyfin</h2><p id="overview-jellyfin">Loading…</p><a href="#jellyfin">Manage connection</a>
+          <h2>Service resources</h2><dl id="overview-resources" class="resource-list"></dl></section>
+        </div>
+        <section class="panel"><h2>Recent activity</h2><div id="overview-activity" class="scroll"></div><a href="#queue">Open processing queue</a></section>
       </section>
     <section id="directories" data-view="import-media" class="panel"><h2>Watched directories</h2><p>Directories are scanned read-only. Automatic approval requires a strong match and an empty selection.</p><form id="directory-form"><label for="directory-path">Absolute directory path on this machine</label><input id="directory-path" type="text" required size="60"><label for="interval">Reconcile every (minutes)</label><input id="interval" type="number" min="1" value="5"><label><input id="auto-apply" type="checkbox"> Automatically approve strong matches</label><button>Add directory</button></form><div id="directory-list" class="scroll"></div></section>
-    <section id="queue" data-view="queue" class="panel"><h2>Imports</h2><div id="job-list" class="scroll"></div><h2>Generation</h2><div id="generation-jobs" class="scroll"></div></section>
+    <section id="queue" data-view="queue" class="panel">
+      <div class="filters">
+        <div><label for="job-search">Search processing history</label><input id="job-search" type="search"></div>
+        <div><label for="job-state">Status</label><select id="job-state"><option value="">All</option><option>queued</option><option>running</option><option value="complete">completed</option><option>failed</option><option>cancelled</option><option>retry</option><option value="needs_review">needs review</option></select></div>
+      </div>
+      <div class="toolbar"><button id="queue-pause" type="button">Pause</button><button id="queue-retry" type="button">Retry selected failures</button></div>
+      <p id="queue-summary" class="muted" role="status"></p>
+      <div id="job-list" class="scroll"></div>
+      <button id="queue-prev" type="button">Previous</button><button id="queue-next" type="button">Next</button>
+    </section>
     <section id="wanted" data-view="wanted" class="panel" aria-label="Wanted artwork"><div class="filters">
       <div><label for="wanted-search">Search by title, year, ID, edition or genre</label><input id="wanted-search" type="search"></div>
       <div><label for="wanted-sort">Sort by</label><select id="wanted-sort"><option value="title">Title A–Z</option><option value="title_desc">Title Z–A</option><option value="year">Newest release</option><option value="missing">Most missing surfaces</option></select></div><div><label for="wanted-type">Media type</label><select id="wanted-type"><option value="">All</option><option>movie</option><option>series</option><option>season</option><option>collection</option></select></div><div><label for="wanted-kind">Missing type</label><select id="wanted-kind"><option value="">All</option><option>full_wrap</option><option>front</option><option>back</option><option>spine</option><option>disc</option><option>interior</option><option>season_packaging</option></select></div><div><label for="wanted-case">Case</label><select id="wanted-case"><option value="">All</option><option>dvd</option><option>bluray</option><option>series_box</option><option>season</option><option>collection_box</option></select></div><div><label for="wanted-status">Artwork status</label><select id="wanted-status"><option value="">All</option><option>missing</option><option>pending_review</option><option>ready</option></select></div><div><label for="wanted-job-status">Generation job</label><select id="wanted-job-status"><option value="">All</option><option>queued</option><option>running</option><option>retry</option><option>failed</option><option>complete</option><option>cancelled</option></select></div><div><label for="wanted-review">Review status</label><select id="wanted-review"><option value="">All</option><option>needs_review</option><option>none</option></select></div><div class="checks"><label><input id="wanted-authentic" type="checkbox"> Missing authentic artwork</label>

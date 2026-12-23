@@ -1,11 +1,12 @@
+import { type ProcessingBudget, paused } from './processing.ts';
 import { constants, watch, type FSWatcher, type Stats } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { ArtworkStore } from './store.ts';
 import { importArtwork } from './processor.ts';
 import { scoreCandidate } from './matching.ts';
-import { inspectImage, defaultLimits } from './image.ts';
+import { defaultLimits } from './image.ts';
 import type { ArtworkKind, Authenticity, MediaIdentity, Crop } from './types.ts';
 
 const kinds: ArtworkKind[] = ['full_wrap', 'front', 'back', 'spine', 'disc', 'interior'];
@@ -87,7 +88,9 @@ export class WatchedArtwork {
   private scanTail: Promise<unknown> = Promise.resolve();
   private closed = false;
   private retryTimer?: NodeJS.Timeout;
-  constructor(store: ArtworkStore, catalog: Record<string, MediaIdentity>, options: WatchedOptions = {}) {
+  private readonly budget?: ProcessingBudget;
+  constructor(store: ArtworkStore, catalog: Record<string, MediaIdentity>, options: WatchedOptions = {}, budget?: ProcessingBudget) {
+    this.budget = budget;
     this.store = store; this.catalog = catalog;
     this.options = { concurrency: options.concurrency ?? 1, retryLimit: options.retryLimit ?? 3, stableMs: options.stableMs ?? 800, names: options.names ?? {} };
     if (!Number.isInteger(this.options.concurrency) || this.options.concurrency < 1 || this.options.concurrency > 4 || !Number.isInteger(this.options.retryLimit) || this.options.retryLimit < 1 || this.options.retryLimit > 10) throw new Error('Invalid import queue settings');
@@ -176,17 +179,18 @@ export class WatchedArtwork {
   }
   async drain() {
     if (this.work) return this.work;
-    if (this.closed) return;
+    if (this.closed || (this.budget && paused(this.store))) return;
     this.work = this.runWorkers();
     return this.work;
   }
   private async runWorkers() {
     try {
-      const worker = async () => { while (!this.closed) {
-        const job = this.store.db.prepare("SELECT * FROM import_jobs WHERE status='pending' AND next_at<=? ORDER BY next_at LIMIT 1").get(Date.now()) as unknown as ImportJob | undefined;
+      const worker = async () => { while (!this.closed && (!this.budget || !paused(this.store))) {
+        const priority = this.budget ? 'COALESCE((SELECT priority FROM job_activity WHERE id=import_jobs.id),0) DESC,' : '';
+        const job = this.store.db.prepare("SELECT * FROM import_jobs WHERE status='pending' AND next_at<=? ORDER BY " + priority + "next_at LIMIT 1").get(Date.now()) as unknown as ImportJob | undefined;
         if (!job) break;
         this.store.db.prepare("UPDATE import_jobs SET status='validating',attempts=attempts+1,updated_at=? WHERE id=? AND status='pending'").run(Date.now(), job.id);
-        try { await this.process(job); } catch (error) {
+        try { if (this.budget) await this.budget.run(() => this.process(job)); else await this.process(job); } catch (error) {
           if (error instanceof SourceChanged || (error as NodeJS.ErrnoException)?.code === 'ENOENT') {
             this.setJob(job.id, 'superseded');
             continue;
@@ -201,7 +205,7 @@ export class WatchedArtwork {
       this.work = undefined;
       if (this.retryTimer) clearTimeout(this.retryTimer);
       const next = this.store.db.prepare("SELECT MIN(next_at) n FROM import_jobs WHERE status='pending'").get()?.n;
-      if (!this.closed && typeof next === 'number') this.retryTimer = setTimeout(() => { this.retryTimer = undefined; void this.drain(); }, Math.max(10, next - Date.now()));
+      if (!this.closed && (!this.budget || !paused(this.store)) && typeof next === 'number') this.retryTimer = setTimeout(() => { this.retryTimer = undefined; void this.drain(); }, Math.max(10, next - Date.now()));
     }
   }
   private async process(job: ImportJob) {
@@ -239,8 +243,8 @@ export class WatchedArtwork {
     const score = matches.find(x => x.media.itemId === matched.itemId)?.result.score ?? 1;
     const data = await readStableFile(root.path, job.source, before, defaultLimits.maxBytes);
     if (await this.signature(job.source, before) !== job.signature) return this.setJob(job.id, 'superseded');
-    const meta = await inspectImage(data);
-    const duplicate = this.store.findDuplicate(matched.itemId, meta.hash, kind);
+    const hash = createHash('sha256').update(data).digest('hex');
+    const duplicate = this.store.findDuplicate(matched.itemId, hash, kind);
     if (duplicate) return this.setJob(job.id, 'duplicate', { artworkId: duplicate.id, mediaId: matched.itemId, score });
     this.setJob(job.id, 'processing');
     const record = await importArtwork(this.store, { mediaItemId: matched.itemId, data, kind, provider: 'watched_local', authenticity: sidecar?.authenticity ?? 'user_supplied', provenanceNote: sidecar?.provenance, rightsNotes: sidecar?.rightsNotes, release: sidecar ? { upcEan: sidecar.upcEan, physicalFormat: sidecar.physicalFormat, region: sidecar.region, language: sidecar.language, edition: sidecar.edition, packageType: sidecar.packageType } : undefined, crop: kind === 'full_wrap' ? sidecar?.crop : undefined, caseFormat: sidecar?.physicalFormat === 'dvd' ? 'dvd' : sidecar?.physicalFormat ? 'bluray' : undefined });

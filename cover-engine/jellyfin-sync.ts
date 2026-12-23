@@ -17,6 +17,7 @@ export class JellyfinSync {
   private connection?: JellyfinConnection;
   private settings: Settings;
   private timer?: NodeJS.Timeout;
+  private scheduledAt: number | null = null;
   private active?: { controller: AbortController; promise: Promise<unknown>; kind: 'test' | 'sync' };
   private ready = false;
   private closed = false;
@@ -125,7 +126,7 @@ export class JellyfinSync {
         full: Boolean(row.full), counts: row.counts ? JSON.parse(String(row.counts)) as RunCounts : null }));
     return { configured: true, ready: this.ready, operation: this.active?.kind ?? null, error: this.lastError ?? null,
       serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
-      libraries: this.connection?.libraries ?? [], settings: this.settings, lastSync: last, history, catalogSize: this.entries.size };
+      libraries: this.connection?.libraries ?? [], settings: this.settings, lastSync: last, nextSync: this.scheduledAt, history, catalogSize: this.entries.size };
   }
 
   configure(value: Record<string, unknown>) {
@@ -262,8 +263,11 @@ export class JellyfinSync {
 
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
+    this.scheduledAt = null;
     if (!this.closed && this.settings.automatic && this.settings.selected.length) {
+      this.scheduledAt = Date.now() + this.settings.intervalMinutes * 60_000;
       this.timer = setTimeout(() => {
+        this.scheduledAt = null;
         if (!this.active) void this.sync().catch(() => {});
       }, this.settings.intervalMinutes * 60_000);
     }

@@ -24,10 +24,28 @@ export class ArtworkStore {
         DROP TABLE selections_legacy;
         COMMIT;`);
     }
-    this.db.exec('CREATE INDEX IF NOT EXISTS selections_artwork ON selections(artwork_id)');
+    this.db.exec(`CREATE INDEX IF NOT EXISTS selections_artwork ON selections(artwork_id);
+      CREATE TABLE IF NOT EXISTS artwork_revision (id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL);
+      INSERT OR IGNORE INTO artwork_revision VALUES(1,0);`);
+    for (const table of ['artwork', 'selections']) {
+      for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
+        this.db.exec(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${event} AFTER ${event} ON ${table}
+          BEGIN UPDATE artwork_revision SET version=version+1 WHERE id=1; END;`);
+      }
+    }
+    if (String(this.db.prepare("SELECT sql FROM sqlite_master WHERE name='jobs'").get()?.sql).includes('UNIQUE(media_id,status)')) {
+      this.db.exec(`BEGIN;
+        ALTER TABLE jobs RENAME TO jobs_legacy;
+        CREATE TABLE jobs (id TEXT PRIMARY KEY, media_id TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL, error TEXT);
+        INSERT INTO jobs SELECT * FROM jobs_legacy;
+        DROP TABLE jobs_legacy;
+        COMMIT;`);
+    }
+    this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_active ON jobs(media_id) WHERE status IN ('queued','running','retry')");
   }
   static async open(root: string) { await mkdir(root, { recursive: true, mode: 0o700 }); return new ArtworkStore(root); }
   close() { this.db.close(); }
+  artworkRevision() { return Number(this.db.prepare('SELECT version FROM artwork_revision WHERE id=1').get()?.version); }
   list(mediaId: string): ArtworkRecord[] {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
