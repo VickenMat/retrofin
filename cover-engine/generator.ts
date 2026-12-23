@@ -5,7 +5,7 @@ import type { NormalizedMediaMetadata } from './generation-metadata.ts';
 import { validateMetadata } from './generation-metadata.ts';
 import type { ArtworkKind } from './types.ts';
 
-export const templateVersion = 1;
+export const templateVersion = 2;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'minimalist' | 'television_season' | 'collectors_edition';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
   classic_dvd: { label: 'Classic DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b' },
@@ -15,7 +15,7 @@ export const templates: Record<TemplateId, { label: string; width: number; heigh
   collectors_edition: { label: "Collector's edition", width: 1200, height: 1700, spine: 200, ink: '#f3ede2', bg: '#211d23', accent: '#c9ae79' }
 };
 export interface GenerationArtwork { poster?: Buffer; logo?: Buffer; backdrop?: Buffer; backdrops?: Buffer[]; season?: Buffer; disc?: Buffer }
-export interface GeneratedSurface { kind: 'front' | 'back' | 'spine' | 'disc'; png: Buffer; width: number; height: number; sourceHashes: string[] }
+export interface GeneratedSurface { kind: Exclude<ArtworkKind, 'full_wrap'>; png: Buffer; width: number; height: number; sourceHashes: string[] }
 export const escapeXml = (value: string) => value.replace(/[\u0000-\u001f\u007f]/gu, ' ').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 const canonical = (value: unknown): string => value === null || typeof value !== 'object' ? JSON.stringify(value) : Array.isArray(value) ? `[${value.map(canonical).join(',')}]` : `{${Object.keys(value as object).sort().map(k => `${JSON.stringify(k)}:${canonical((value as Record<string, unknown>)[k])}`).join(',')}}`;
 const hash = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
@@ -108,7 +108,7 @@ async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtw
     body += text(70, y, 'SELECTED EPISODES', 25, t.accent, 'font-weight="700" letter-spacing="3"'); y += 42;
     for (const episode of meta.episodes.slice(0, 3)) { if (y > h - 250) break; body += textLines(`${episode.number}. ${episode.title}`, 70, y, 60, 1, 24, 30, t.ink); y += 36; }
   }
-  const specs = [`${meta.resolution ? `${meta.resolution.width} × ${meta.resolution.height}` : 'Resolution unknown'}`, ...(meta.videoCodecs ?? []), ...(meta.hdr ?? []), ...(meta.audioTracks ?? []).slice(0, 2).map(x => [x.codec, x.channels, x.language].filter(Boolean).join(' '))].join('  ·  ');
+  const specs = [...(meta.resolution ? [`${meta.resolution.width} × ${meta.resolution.height}`] : []), ...(meta.videoCodecs ?? []), ...(meta.hdr ?? []), ...(meta.audioTracks ?? []).slice(0, 2).map(x => [x.codec, x.channels, x.language].filter(Boolean).join(' '))].join('  ·  ');
   body += `<rect x="0" y="${h - 235}" width="${w}" height="235" fill="${t.accent}" opacity=".12"/>`;
   body += text(70, h - 183, 'DIGITAL LIBRARY FILE', 24, t.accent, 'font-weight="700" letter-spacing="4"');
   body += textLines(specs, 70, h - 128, 70, 2, 23, 32, t.ink);
@@ -123,12 +123,38 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const title = lines(meta.identity.title, 23, 2);
   let body = `<circle cx="500" cy="500" r="480" fill="none" stroke="${t.accent}" stroke-width="14"/><circle cx="500" cy="500" r="110" fill="${t.bg}"/><rect x="190" y="650" width="620" height="175" rx="14" fill="${t.bg}" opacity=".94"/>`;
   body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');
-  body += text(500, 794, `DISC ${String(discNumber).padStart(2, '0')}`, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
+  if (meta.discCount) body += text(500, 794, `DISC ${String(discNumber).padStart(2, '0')}`, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
   const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }]).png().toBuffer();
   const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 390 a110 110 0 1 1 0 220 a110 110 0 1 1 0 -220" fill="white" fill-rule="evenodd"/>');
   return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
 }
-export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId, kind: 'front' | 'back' | 'spine' | 'disc', discNumber = 1): Promise<GeneratedSurface> {
+async function renderInsert(meta: NormalizedMediaMetadata, t: typeof templates[TemplateId]) {
+  const { width, height } = t;
+  const title = lines(meta.identity.title, 27, 3);
+  let body = `<rect width="${width}" height="${height}" fill="${t.bg}"/><path d="M70 115H240" stroke="${t.accent}" stroke-width="8"/>`;
+  body += title.map((line, index) => text(70, 205 + index * 75, line, 62, t.ink, 'font-weight="700"')).join('');
+  const metadata = [meta.identity.year, meta.identity.seasonNumber === undefined ? undefined : `Season ${meta.identity.seasonNumber}`,
+    meta.runtimeMinutes ? `${meta.runtimeMinutes} min` : undefined, meta.identity.edition].filter(Boolean).join(' · ');
+  let y = 230 + title.length * 75;
+  if (metadata) { body += textLines(metadata, 70, y, 60, 2, 28, 38, t.accent); y += 100; }
+  const guide = meta.episodes?.length ? meta.episodes.map(episode => `${episode.number}. ${episode.title}`)
+    : meta.chapters?.map(chapter => {
+      const seconds = Math.floor(chapter.startMs / 1000);
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}  ${chapter.title}`;
+    }) ?? [];
+  if (guide.length) {
+    body += text(70, y, meta.episodes?.length ? 'Episode guide' : 'Chapter guide', 34, t.accent, 'font-weight="700"');
+    y += 65;
+    const limit = Math.max(1, Math.floor((height - y - 100) / 45));
+    for (const entry of guide.slice(0, limit)) { body += textLines(entry, 70, y, 65, 1, 27, 35, t.ink); y += 45; }
+    if (guide.length > limit) body += text(70, y, `${guide.length - limit} more in the catalog`, 24, t.accent);
+  } else if (meta.seasonSynopsis || meta.synopsis) {
+    body += textLines(meta.seasonSynopsis ?? meta.synopsis!, 70, y, 56, 12, 31, 49, t.ink);
+  }
+  return sharp(svg(width, height, body)).png().toBuffer();
+}
+
+export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId, kind: Exclude<ArtworkKind, 'full_wrap'>, discNumber = 1): Promise<GeneratedSurface> {
   validateMetadata(meta);
   const t = templates[template]; if (!t) throw new Error('Unknown template');
   const safe: GenerationArtwork = {};
@@ -136,7 +162,7 @@ export async function renderSurface(meta: NormalizedMediaMetadata, artwork: Gene
     if (name === 'backdrops') { if (!Array.isArray(data) || data.length > 5 || data.some(x => !Buffer.isBuffer(x))) throw new Error('Invalid backdrops'); safe.backdrops = await Promise.all(data.map(x => safeArt(x) as Promise<Buffer>)); }
     else safe[name as Exclude<keyof GenerationArtwork, 'backdrops'>] = await safeArt(data as Buffer);
   }
-  const png = kind === 'front' ? await renderFront(meta, safe, t) : kind === 'back' ? await renderBack(meta, safe, t) : kind === 'spine' ? await renderSpine(meta, safe, t) : await renderDisc(meta, safe, t, discNumber);
+  const png = kind === 'interior' ? await renderInsert(meta, t) : kind === 'front' ? await renderFront(meta, safe, t) : kind === 'back' ? await renderBack(meta, safe, t) : kind === 'spine' ? await renderSpine(meta, safe, t) : await renderDisc(meta, safe, t, discNumber);
   const metaOut = await sharp(png).metadata();
   return { kind, png, width: metaOut.width!, height: metaOut.height!, sourceHashes: Object.values(safe).flatMap(data => Array.isArray(data) ? data : data ? [data] : []).map(hash) };
 }

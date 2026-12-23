@@ -5,6 +5,7 @@ import { type MediaIdentity } from './types.ts';
 export interface CatalogEntryV1 {
   metadata: NormalizedMediaMetadata;
   seriesId?: string;
+  libraryIds?: string[];
   primaryGenre?: string;
   artwork?: { poster?: boolean; seasonPoster?: boolean };
   jellyfin?: JellyfinDetails;
@@ -26,7 +27,7 @@ export interface CoverCatalog {
 export function createCoverCatalog(snapshot: unknown): CoverCatalog {
   if (!snapshot || typeof snapshot !== 'object') throw new Error('Invalid catalog snapshot');
   const { version, items } = snapshot as CatalogSnapshotV1;
-  if (version !== 1 || !Array.isArray(items) || items.length > 50_000) throw new Error('Unsupported catalog snapshot');
+  if (version !== 1 || !Array.isArray(items) || items.length > 100_000) throw new Error('Unsupported catalog snapshot');
   const entries = new Map<string, CatalogEntryV1>();
   const identities: Record<string, MediaIdentity> = Object.create(null);
   for (const entry of items) {
@@ -41,7 +42,9 @@ export function createCoverCatalog(snapshot: unknown): CoverCatalog {
     if (entry.seriesId !== undefined && (identity.kind !== 'season' || typeof entry.seriesId !== 'string' || !/^[a-z0-9_-]{1,200}$/.test(entry.seriesId))) throw new Error('Invalid series ID');
     if (entry.artwork !== undefined && (!entry.artwork || typeof entry.artwork !== 'object' || Array.isArray(entry.artwork)
       || Object.entries(entry.artwork).some(([key, value]) => !['poster', 'seasonPoster'].includes(key) || typeof value !== 'boolean'))) throw new Error('Invalid catalog artwork availability');
-    entries.set(id, { metadata, seriesId: entry.seriesId, primaryGenre: entry.primaryGenre, artwork: entry.artwork });
+    if (entry.libraryIds !== undefined && (!Array.isArray(entry.libraryIds) || entry.libraryIds.length > 128 ||
+      entry.libraryIds.some(id => typeof id !== 'string' || !/^[a-z0-9_-]{1,200}$/.test(id)))) throw new Error('Invalid catalog library ID');
+    entries.set(id, { metadata, libraryIds: entry.libraryIds, seriesId: entry.seriesId, primaryGenre: entry.primaryGenre, artwork: entry.artwork });
     identities[id] = identity;
   }
   return { entries, identities };

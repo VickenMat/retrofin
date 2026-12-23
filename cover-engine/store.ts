@@ -26,8 +26,14 @@ export class ArtworkStore {
     }
     this.db.exec(`CREATE INDEX IF NOT EXISTS selections_artwork ON selections(artwork_id);
       CREATE TABLE IF NOT EXISTS artwork_revision (id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL);
-      INSERT OR IGNORE INTO artwork_revision VALUES(1,0);`);
-    for (const table of ['artwork', 'selections']) {
+      INSERT OR IGNORE INTO artwork_revision VALUES(1,0);
+      CREATE TABLE IF NOT EXISTS artwork_rejected (artwork_id TEXT PRIMARY KEY, rejected_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS artwork_history (
+        id INTEGER PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL,
+        artwork_id TEXT NOT NULL, replaced_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS artwork_history_media ON artwork_history(media_id,kind,id DESC);`);
+    for (const table of ['artwork', 'selections', 'artwork_rejected']) {
       for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
         this.db.exec(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${event} AFTER ${event} ON ${table}
           BEGIN UPDATE artwork_revision SET version=version+1 WHERE id=1; END;`);
@@ -74,8 +80,29 @@ export class ArtworkStore {
     if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail')) {
       throw new Error('Selected artwork is protected');
     }
-    this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, kind, artworkId);
-    if (pin) this.pin(artworkId, true);
+    const previous = this.selected(mediaId, kind);
+    // A savepoint also works inside the watched-import approval transaction.
+    this.db.exec('SAVEPOINT choose_artwork');
+    try {
+      if (previous && previous.id !== artworkId) {
+        this.db.prepare('INSERT INTO artwork_history(media_id,kind,artwork_id,replaced_at) VALUES(?,?,?,?)').run(mediaId, kind, previous.id, Date.now());
+      }
+      this.db.prepare('DELETE FROM artwork_rejected WHERE artwork_id=?').run(artworkId);
+      this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, kind, artworkId);
+      if (pin) this.pin(artworkId, true);
+      this.db.exec('RELEASE choose_artwork');
+    } catch (error) {
+      this.db.exec('ROLLBACK TO choose_artwork; RELEASE choose_artwork');
+      throw error;
+    }
+  }
+  reject(mediaId: string, artworkId: string) {
+    if (this.db.prepare('SELECT 1 FROM selections WHERE artwork_id=?').get(artworkId)) throw new Error('Selected artwork cannot be rejected');
+    this.db.prepare('INSERT OR IGNORE INTO artwork_rejected VALUES(?,?)').run(artworkId, Date.now());
+    this.db.prepare("UPDATE import_jobs SET status='cancelled', updated_at=? WHERE artwork_id=? AND media_id=? AND status='needs_review'").run(Date.now(), artworkId, mediaId);
+  }
+  history(mediaId: string) {
+    return this.db.prepare('SELECT kind,artwork_id AS artworkId,replaced_at AS replacedAt FROM artwork_history WHERE media_id=? ORDER BY id DESC LIMIT 25').all(mediaId);
   }
   findDuplicate(mediaId: string, hash: string, kind: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);

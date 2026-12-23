@@ -52,6 +52,9 @@ export interface ArtworkRecord {
   format: string;
   bytes: number;
   crop?: Crop;
+  orientation?: { rotation: number; mirror: boolean };
+  correctedWidth?: number;
+  correctedHeight?: number;
   cropConfidence?: number;
   cropMethod?: 'manual' | 'edge_detection' | 'proportional_estimate';
   pinned: boolean;

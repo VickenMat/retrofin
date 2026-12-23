@@ -46,13 +46,14 @@ export function catalogBrowser(catalog: CoverCatalog) {
 export function artworkLibrary(store: ArtworkStore, catalog: CoverCatalog, params: URLSearchParams) {
   const mediaId = params.get('mediaId');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
-  const prefix = `SELECT a.id, a.media_id, a.record, s.artwork_id IS NOT NULL AS selected
-    FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id`;
+  const prefix = `SELECT a.id, a.media_id, a.record, s.artwork_id IS NOT NULL AS selected, r.artwork_id IS NOT NULL AS rejected
+    FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`;
   const results = mediaId
     ? store.db.prepare(prefix + ' WHERE a.media_id=? ORDER BY a.rowid').iterate(mediaId)
     : store.db.prepare(prefix + ' ORDER BY a.rowid').iterate();
   const rows = [];
   for (const row of results) {
+    if (params.get('status') === 'candidate' && (row.selected || row.rejected)) continue;
     const item = catalog.identities[String(row.media_id)];
     if (!item || (q && !item.title.toLocaleLowerCase().includes(q))) continue;
     const record = JSON.parse(String(row.record)) as ArtworkRecord;
@@ -60,23 +61,7 @@ export function artworkLibrary(store: ArtworkStore, catalog: CoverCatalog, param
       .find(variant => Object.hasOwn(record.derivatives, variant));
     rows.push({ id: record.id, mediaId: item.itemId, title: item.title, kind: record.kind,
       provider: record.provider, authenticity: record.authenticity, width: record.width, height: record.height,
-      pinned: record.pinned, selected: Boolean(row.selected), preview: preview ? `/v1/artwork/${record.id}/file/${preview}` : undefined });
+      pinned: record.pinned, rejected: Boolean(row.rejected), selected: Boolean(row.selected), preview: preview ? `/v1/artwork/${record.id}/file/${preview}` : undefined });
   }
   return params.has('page') ? slicePage(rows.reverse(), params, 24) : rows;
-}
-
-export function overviewArtwork(store: ArtworkStore, catalog: CoverCatalog) {
-  const files = new Map<string, number>();
-  const imported = new Set<string>();
-  const missing = new Set([...catalog.entries].filter(([, item]) => !item.artwork?.poster && !item.artwork?.seasonPoster).map(([id]) => id));
-  for (const row of store.db.prepare('SELECT media_id, record FROM artwork').iterate()) {
-    const id = String(row.media_id);
-    if (!catalog.entries.has(id)) continue;
-    imported.add(id);
-    missing.delete(id);
-    const record = JSON.parse(String(row.record)) as ArtworkRecord;
-    for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
-  }
-  return { catalogItems: catalog.entries.size, titlesWithArtwork: imported.size, missingArtwork: missing.size,
-    trackedCacheBytes: [...files.values()].reduce((a, b) => a + b, 0) };
 }

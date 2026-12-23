@@ -15,13 +15,13 @@ export interface ArtworkManifest {
   suggestedCase: string;
   availability: 'missing' | 'pending_review' | 'ready';
   acquisitionStatus: 'not_started' | 'local_imported';
-  textures: { front: TextureRef | null; back: TextureRef | null; spine: TextureRef | null; disc: TextureRef | null; original: TextureRef | null };
+  textures: { front: TextureRef | null; back: TextureRef | null; spine: TextureRef | null; disc: TextureRef | null; interior?: TextureRef | null; original: TextureRef | null };
   selectedArtworkId: string | null;
   authenticity: ArtworkRecord['authenticity'] | null;
   provenance: { provider: string; sourceUrl?: string; provenanceNote?: string; rightsNotes?: string; release?: ArtworkRecord['release']; acquiredAt: string; hash: string } | null;
   crop: { backEnd: number; spineEnd: number; confidence: number; method: string } | null;
   alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean; template?: string; discNumber?: number }>;
-  surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number }>>;
+  surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc' | 'interior', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number }>>;
   presentation?: 'artwork' | 'basic';
   catalog?: JellyfinDetails & {
     source: 'jellyfin';
@@ -42,7 +42,8 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     front: store.surface(media.itemId, 'front', basicPoster),
     back: store.surface(media.itemId, 'back'),
     spine: store.surface(media.itemId, 'spine'),
-    disc: store.surface(media.itemId, 'disc')
+    disc: store.surface(media.itemId, 'disc'),
+    interior: store.surface(media.itemId, 'interior')
   };
   const ref = (part: keyof typeof resolved, edge = 1280): TextureRef | null => {
     const artwork = resolved[part];
@@ -53,7 +54,7 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   };
   const original = wrap?.derivatives.original;
   const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
-  for (const part of ['front','back','spine','disc'] as const) {
+  for (const part of ['front','back','spine','disc','interior'] as const) {
     const record = resolved[part];
     if (record && ref(part)) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
   }
@@ -66,7 +67,7 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     version: 1, mediaId: media.itemId, suggestedCase: suggestedCase(media),
     availability: store.db.prepare('SELECT 1 FROM selections WHERE media_id=? LIMIT 1').get(media.itemId) ? 'ready' : all.length ? 'pending_review' : 'missing',
     acquisitionStatus: all.length ? 'local_imported' : 'not_started',
-    textures: { front: ref('front'), back: ref('back'), spine: ref('spine'), disc: ref('disc'), original: original ? { url: `/v1/artwork/${encodeURIComponent(wrap!.id)}/file/original`, width: original.width, height: original.height, bytes: original.bytes, format: wrap!.format, artworkId: wrap!.id, authenticity: wrap!.authenticity, provider: wrap!.provider } : null },
+    textures: { front: ref('front'), back: ref('back'), spine: ref('spine'), disc: ref('disc'), ...(resolved.interior ? { interior: ref('interior') } : {}), original: original ? { url: `/v1/artwork/${encodeURIComponent(wrap!.id)}/file/original`, width: original.width, height: original.height, bytes: original.bytes, format: wrap!.format, artworkId: wrap!.id, authenticity: wrap!.authenticity, provider: wrap!.provider } : null },
     selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
     provenance: selected ? { provider: selected.provider, sourceUrl: selected.sourceUrl, provenanceNote: selected.provenanceNote, rightsNotes: selected.rightsNotes, release: selected.release, acquiredAt: selected.acquiredAt, hash: selected.hash } : null,
     crop: wrap?.crop ? { ...wrap.crop, confidence: wrap.cropConfidence ?? 0, method: wrap.cropMethod ?? 'unknown' } : null,

@@ -230,7 +230,7 @@ window.addEventListener('hashchange', () => {
 function cuts() {
   for (const [id, input] of [['back-cut', 'back-end'], ['spine-cut', 'spine-end']]) {
     $(id).hidden = !current?.crop;
-    if (current?.crop) $(id).style.left = `${Number($(input).value) / current.width * 100}%`;
+    if (current?.crop) $(id).style.left = `${Number($(input).value) / (current.correctedWidth ?? current.width) * 100}%`;
   }
 }
 
@@ -240,13 +240,18 @@ function show(record) {
   $('preview-empty').hidden = true;
   $('back-end').value = record.crop?.backEnd ?? '';
   $('spine-end').value = record.crop?.spineEnd ?? '';
-  $('back-end').max = record.width - 2;
-  $('spine-end').max = record.width - 1;
+  $('back-end').max = (record.correctedWidth ?? record.width) - 2;
+  $('spine-end').max = (record.correctedWidth ?? record.width) - 1;
+  $('orientation-controls').hidden = false;
+  $('image-rotation').value = record.orientation?.rotation ?? 0;
+  $('image-mirror').checked = record.orientation?.mirror ?? false;
+  $('preview-original').href = record.variants.original.url;
+  $('reject').disabled = false;
   $('pin').checked = record.pinned;
   $('details').textContent = JSON.stringify(record, null, 2);
   $('reprocess').disabled = !$('back-end').value || record.kind !== 'full_wrap';
   $('confirm').disabled = false;
-  preview($('wrap-image'), record.variants.original?.url);
+  preview($('wrap-image'), record.variants.corrected_1280?.url ?? record.variants.original?.url);
   for (const part of ['front', 'spine', 'back', 'disc', 'interior']) {
     const url = record.variants[`${part}_640`]?.url;
     preview($(part), url);
@@ -266,48 +271,115 @@ async function showCase(mediaId, title) {
   navigate('library');
   $('case-title').textContent = title;
   $('jellyfin-case-form').hidden = true;
+  $('case-physical').hidden = true;
+  $('case-history').replaceChildren();
+  $('history-title').hidden = true;
   $('case-preview').replaceChildren(element('p', 'Loading surfaces…', 'empty'));
-  const manifest = await get(`/v1/media/${encodeURIComponent(mediaId)}/manifest`);
+  const id = encodeURIComponent(mediaId);
+  const [manifest, history] = await Promise.all([get(`/v1/media/${id}/manifest`), get(`/v1/media/${id}/artwork-history`)]);
   if (version !== caseVersion) return;
   currentCase = { mediaId, title };
   $('jellyfin-case-form').hidden = manifest.catalog?.source !== 'jellyfin';
   $('jellyfin-case-type').value = manifest.catalog?.caseOverride ?? '';
   $('case-title').textContent = `${title} · ${label(manifest.suggestedCase)}`;
-  $('case-preview').replaceChildren(...['front', 'back', 'spine', 'disc'].map(part => {
+  const spine = element('span', undefined, 'case-spine');
+  const cover = element('span', title, 'case-cover');
+  for (const [part, host] of [['front', cover], ['spine', spine]]) {
+    const texture = manifest.textures[part];
+    if (texture) {
+      const image = element('img');
+      image.alt = `Case ${part}`;
+      image.src = texture.url;
+      host.replaceChildren(image);
+    }
+  }
+  $('case-physical').replaceChildren(spine, cover);
+  $('case-physical').hidden = false;
+  $('case-preview').replaceChildren(...['original', 'front', 'spine', 'back', 'disc', 'interior'].map(part => {
     const texture = manifest.textures[part];
     const provenance = manifest.surfaceProvenance?.[part];
     const detail = texture ? `${label(provenance?.authenticity ?? texture.authenticity)} · ${texture.width} × ${texture.height}`
       : part === 'front' && manifest.presentation === 'basic' ? 'Catalog poster · basic case' : 'Missing';
-    return card(part[0].toUpperCase() + part.slice(1), detail, texture?.url,
-      texture ? host => button(host, 'Inspect', action(() => inspect(texture.artworkId))) : undefined);
+    const thumbnail = part === 'original' ? undefined : texture?.url.replace(/_1280$/, '_400');
+    return card(({ original: 'Full wrap', interior: 'Insert' })[part] ?? part[0].toUpperCase() + part.slice(1), detail, thumbnail, host => {
+      if (texture) button(host, 'Inspect', action(() => inspect(texture.artworkId)));
+      button(host, texture ? 'Import replacement' : 'Import', action(async () => {
+        navigate('import-media');
+        await renderDirectories();
+        pickMedia('media', { mediaId, title });
+        $('import-kind').value = part === 'original' ? 'full_wrap' : part;
+        $('file').focus();
+      }));
+    });
   }));
+  $('history-title').hidden = !history.length;
+  if (history.length) table('case-history', ['Surface', 'Replaced', 'Actions'], history.map(row => ({
+    row, values: [label(row.kind), date(row.replacedAt)]
+  })), '', (row, host) => {
+    button(host, 'Inspect', action(() => inspect(row.artworkId)));
+    button(host, 'Restore', action(async () => {
+      if (!await confirmAction(`Restore the previous ${label(row.kind)} selection?`)) return;
+      await post(`/v1/artwork/${row.artworkId}/confirm`, { pin: false });
+      await showCase(mediaId, title);
+      status('Previous selection restored.');
+    }));
+  });
   await renderLibrary();
   if (activeView === 'library') $('case-surfaces').scrollIntoView({ block: 'nearest' });
 }
 
+const libraryFilters = { q: 'artwork-search', libraryId: 'library-source', mediaType: 'library-type', primaryGenre: 'library-genre',
+  edition: 'library-edition', region: 'library-region', caseFormat: 'library-case', complete: 'library-coverage',
+  provenance: 'library-provenance', pinned: 'library-pin', reviewStatus: 'library-review', sort: 'library-sort' };
+function libraryParams() {
+  const params = new URLSearchParams({ page: libraryPage });
+  for (const [key, control] of Object.entries(libraryFilters)) if ($(control).value) params.set(key, $(control).value);
+  return params;
+}
+
 async function renderLibrary() {
   const version = ++libraryVersion;
-  const params = new URLSearchParams({ page: libraryPage, q: $('artwork-search').value });
-  const result = await get(`/v1/admin/library?${params}`);
+  const [result, connection] = await Promise.all([
+    get(`/v1/admin/library/catalog?${libraryParams()}`), get('/v1/admin/jellyfin')
+  ]);
   if (version !== libraryVersion) return;
+  const source = $('library-source').value;
+  $('library-source').replaceChildren(new Option('All libraries', ''), ...(connection.libraries ?? []).map(row =>
+    new Option(row.title, row.id, false, row.id === source)));
   libraryPage = result.page;
-  $('library-count').textContent = `${result.total} artwork records · Page ${result.page} of ${result.pages}`;
+  $('library-count').textContent = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
   $('library-prev').disabled = result.page <= 1;
   $('library-next').disabled = result.page >= result.pages;
-  $('library-list').replaceChildren(...result.items.map(item => card(item.title,
-    `${label(item.kind)} · ${label(item.authenticity)} · ${item.pinned ? 'Pinned' : item.selected ? 'Approved' : 'Candidate'}`,
-    item.preview, host => {
-      button(host, 'Inspect', action(() => inspect(item.id)));
-      button(host, 'Case surfaces', action(() => showCase(item.mediaId, item.title)));
-    })));
-  if (!result.items.length) $('library-list').append(element('p', 'No matching artwork. Import a file or review missing surfaces in Wanted.', 'empty'));
+  $('library-bulk').disabled = !result.total;
+  const host = $('library-list');
+  const tableMode = $('library-layout').value === 'table';
+  host.className = tableMode ? 'scroll' : 'artwork-grid';
+  const empty = 'No titles match these filters.';
+  const openCase = (item, node) => button(node, 'Case surfaces', action(() => showCase(item.mediaId, itemLabel(item))));
+  if (tableMode) {
+    table('library-list', ['Title', 'Year', 'Genre', 'Coverage', 'Provenance', 'Edition / region', 'Case', 'Updated', 'Pinned', 'Review', 'Actions'],
+      result.items.map(row => ({ row, values: [itemLabel(row), row.year, row.primaryGenre, row.complete ? 'Complete' : 'Missing surfaces',
+        row.provenance.map(label).join(', '), [row.edition, row.region].filter(Boolean).join(' · '), label(row.caseFormat), date(row.updated),
+        row.pinned ? 'Yes' : '', row.reviewStatus === 'needs_review' ? 'Pending' : ''] })), empty, openCase);
+  } else {
+    host.removeAttribute('tabindex');
+    host.replaceChildren(...result.items.map(item => {
+      const poster = card(itemLabel(item), [item.year, label(item.mediaType), item.complete ? 'Complete' : 'Missing surfaces',
+        item.pinned ? 'Pinned' : '', item.reviewStatus === 'needs_review' ? 'Needs review' : ''].filter(Boolean).join(' · '),
+        item.preview, node => openCase(item, node));
+      poster.classList.add('catalog-card');
+      if (!item.preview) poster.prepend(element('div', item.basicArtwork ? 'Basic case' : 'No cover', 'poster-placeholder'));
+      return poster;
+    }));
+    if (!result.items.length) host.append(element('p', empty, 'empty'));
+  }
 }
 
 function wantedParams() {
   const params = new URLSearchParams({ page: wantedPage, scope: $('wanted-authentic').checked ? 'authentic' : 'usable' });
   const filters = { q: 'wanted-search', sort: 'wanted-sort', mediaType: 'wanted-type', kind: 'wanted-kind', caseFormat: 'wanted-case',
-    availability: 'wanted-status', reviewStatus: 'wanted-review', generationStatus: 'wanted-job-status' };
-  for (const [key, id] of Object.entries(filters)) if ($(id).value) params.set(key, $(id).value);
+    availability: 'wanted-status', reviewStatus: 'wanted-review', generationStatus: 'wanted-job-status', issue: 'wanted-issue' };
+  for (const [key, id] of Object.entries(filters)) if ($(id).value && $(id).value !== 'item') params.set(key, $(id).value);
   if ($('wanted-ignored').checked) params.set('ignored', '1');
   return params;
 }
@@ -345,10 +417,11 @@ async function renderWanted() {
   $('wanted-prev').disabled = result.page <= 1;
   $('wanted-next').disabled = result.page >= result.pages;
   $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
-  $('wanted-ignore').disabled = !params.has('kind');
+  $('wanted-ignore').disabled = !$('wanted-kind').value;
   $('wanted-bulk').disabled = !result.total;
   table('wanted-list', ['Title', 'Type', 'Case', 'Warnings', 'Actions'],
-    result.items.map(row => ({ row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat), row[field].map(label).join(', ')] })),
+    result.items.map(row => ({ row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat), (params.get('issue') === 'generated' ? row.generated : params.get('issue') === 'resolution' ? row.lowResolution :
+      params.get('issue') === 'aspect' ? row.incorrectAspect : params.has('issue') ? [params.get('issue')] : row[field]).map(label).join(', ')] })),
     'No artwork warnings match these filters.', (row, td) => {
       const checkbox = element('input');
       checkbox.type = 'checkbox';
@@ -364,7 +437,7 @@ async function renderWanted() {
         navigate('import-media');
         pickMedia('media', row);
         const kind = $('wanted-kind').value;
-        $('import-kind').value = !kind || kind === 'season_packaging' ? 'full_wrap' : kind;
+        $('import-kind').value = !kind || kind === 'season_packaging' || kind === 'item' ? 'full_wrap' : kind;
         $('file').focus();
         await renderDirectories();
       }));
@@ -382,7 +455,7 @@ async function requestGeneration(mediaIds, kinds, explicit = false, batch = fals
   const bulk = Array.isArray(mediaIds);
   if (!bulk && !mediaIds) throw new Error('Choose a title first.');
   await post(`/v1/admin/generation${bulk ? '/bulk' : ''}`, {
-    ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, template: $('template').value || undefined
+    ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, review: true, template: $('template').value || undefined
   });
   if (!batch) { status('Generation requested. Check Queue for progress.'); await refresh(); }
 }
@@ -444,7 +517,10 @@ async function renderDirectories() {
 }
 
 async function renderReview() {
-  const jobs = await get('/v1/admin/jobs');
+  const [jobs, candidates] = await Promise.all([get('/v1/admin/jobs'), get('/v1/admin/library?status=candidate&page=1&pageSize=25')]);
+  table('candidate-list', ['Title', 'Surface', 'Source', 'Dimensions', 'Actions'], candidates.items.map(row => ({
+    row, values: [row.title, label(row.kind), label(row.authenticity), `${row.width} × ${row.height}`]
+  })), 'No artwork candidates are waiting for approval.', (row, host) => button(host, 'Inspect', action(() => inspect(row.id))));
   table('review-list', ['File', 'Media', 'Match score', 'Actions'],
     jobs.filter(row => row.status === 'needs_review').map(row => ({ row, values: [row.filename, row.media_id, row.score] })),
     'No watched imports are waiting for review.', (row, td) => {
@@ -642,7 +718,23 @@ debounced($('job-search'), resetQueue);
 
 $('library-prev').addEventListener('click', action(async () => { libraryPage--; await renderLibrary(); }));
 $('library-next').addEventListener('click', action(async () => { libraryPage++; await renderLibrary(); }));
-debounced($('artwork-search'), action(async () => { libraryPage = 1; await renderLibrary(); }));
+const resetLibrary = action(async () => { libraryPage = 1; await renderLibrary(); });
+for (const id of Object.values(libraryFilters)) {
+  if ($(id).tagName === 'SELECT') $(id).addEventListener('change', resetLibrary);
+  else debounced($(id), resetLibrary);
+}
+$('library-layout').value = preference('library-layout') === 'table' ? 'table' : 'grid';
+$('library-layout').addEventListener('change', action(async () => {
+  preference('library-layout', $('library-layout').value);
+  await renderLibrary();
+}));
+$('library-bulk').addEventListener('click', action(async () => {
+  const params = libraryParams();
+  params.set('view', 'ids');
+  const matches = await get(`/v1/admin/library/catalog?${params}`);
+  if (matches.total > matches.ids.length) throw new Error('Narrow the filters to at most 2,000 matching titles per request.');
+  await bulkGeneration(matches.ids);
+}));
 for (const id of ['media', 'generation-media']) debounced($(`${id}-search`), action(() => searchPicker(id)));
 $('wanted-prev').addEventListener('click', action(async () => { wantedPage--; await renderWanted(); }, wantedMessage));
 $('wanted-next').addEventListener('click', action(async () => { wantedPage++; await renderWanted(); }, wantedMessage));
@@ -655,15 +747,16 @@ $('wanted-bulk').addEventListener('click', action(async () => {
 $('wanted-ignore').addEventListener('click', action(async () => {
   const params = wantedParams();
   const ids = [...wantedSelection];
-  if (!ids.length || !params.get('kind')) throw new Error('Choose a warning type and select titles.');
+  const kind = $('wanted-kind').value;
+  if (!ids.length || !kind) throw new Error('Choose a warning type and select titles.');
   for (let i = 0; i < ids.length; i += 100) await post('/v1/admin/wanted/ignore', {
-    mediaIds: ids.slice(i, i + 100), kind: params.get('kind'), scope: params.get('scope'), ignored: !params.has('ignored')
+    mediaIds: ids.slice(i, i + 100), kind, scope: params.get('scope'), ignored: !params.has('ignored')
   });
   wantedSelection.clear();
   await renderWanted();
 }, wantedMessage));
 const resetWanted = action(async () => { wantedPage = 1; wantedSelection.clear(); wantedMessage(''); await renderWanted(); }, wantedMessage);
-for (const id of ['wanted-type', 'wanted-kind', 'wanted-case', 'wanted-status', 'wanted-job-status', 'wanted-review', 'wanted-authentic', 'wanted-sort', 'wanted-ignored']) {
+for (const id of ['wanted-type', 'wanted-kind', 'wanted-issue', 'wanted-case', 'wanted-status', 'wanted-job-status', 'wanted-review', 'wanted-authentic', 'wanted-sort', 'wanted-ignored']) {
   $(id).addEventListener('change', resetWanted);
 }
 debounced($('wanted-search'), resetWanted);
@@ -727,6 +820,21 @@ $('confirm').addEventListener('click', action(async () => {
   await post(`/v1/artwork/${current.id}/confirm`, { pin: pinned });
   show(await get(`/v1/artwork/${current.id}`));
   status(pinned ? 'Artwork approved and pinned.' : 'Artwork approved.');
+  await renderReview();
+}));
+$('preview-zoom').addEventListener('change', () => { $('wrap-scroll').dataset.zoom = $('preview-zoom').value; });
+$('apply-orientation').addEventListener('click', action(async () => {
+  if (!current) return;
+  const result = await call(`/v1/artwork/${current.id}/orientation`, { method: 'PUT', headers: jsonHeaders,
+    body: JSON.stringify({ rotation: Number($('image-rotation').value), mirror: $('image-mirror').checked }) });
+  show(await result.json());
+  status('Orientation updated. Original retained.');
+}));
+$('reject').addEventListener('click', action(async () => {
+  if (!current || !await confirmAction('Reject this artwork candidate? Its original will be retained.')) return;
+  await post(`/v1/artwork/${current.id}/reject`);
+  $('reject').disabled = true;
+  status('Artwork candidate rejected.');
   await renderReview();
 }));
 for (const id of ['back-end', 'spine-end']) $(id).addEventListener('input', cuts);

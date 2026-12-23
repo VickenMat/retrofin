@@ -253,7 +253,7 @@ export class WatchedArtwork {
     const editionConflict = Boolean((matched.upcEan && sidecar?.upcEan && matched.upcEan !== sidecar.upcEan) || (matched.physicalFormat && sidecar?.physicalFormat && matched.physicalFormat !== sidecar.physicalFormat) || (matched.region && sidecar?.region && normalized(matched.region) !== normalized(sidecar.region)) || (matched.edition && sidecar?.edition && normalized(matched.edition) !== normalized(sidecar.edition)));
     const apply = root.autoApply && exact && (matched.versionCount ?? 0) <= 1 && !competing && !editionConflict && !this.store.surface(matched.itemId, kind);
     if (apply) this.store.select(matched.itemId, record.id);
-    this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score });
+    this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score, error: editionConflict || (matched.versionCount ?? 0) > 1 ? 'Edition needs confirmation' : undefined });
   }
   catalogUpdated() {
     this.store.db.prepare(`UPDATE import_jobs SET status='pending', attempts=0, next_at=?, error=NULL

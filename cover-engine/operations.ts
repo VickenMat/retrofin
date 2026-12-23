@@ -30,8 +30,8 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
     const imported = new Set<string>();
     const reviews = new Set<string>();
     let importedArtwork = 0;
-    for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AS candidate
-      FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id`).iterate()) {
+    for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AND r.artwork_id IS NULL AS candidate
+      FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`).iterate()) {
       const record = JSON.parse(String(row.record)) as ArtworkRecord;
       if (!catalog.entries.has(record.mediaItemId)) continue;
       imported.add(record.mediaItemId);

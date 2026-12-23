@@ -7,10 +7,11 @@ import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts
 import { type ProcessingBudget, paused } from './processing.ts';
 import type { ArtworkRecord } from './types.ts';
 
-export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc';
-const generatedKinds: GeneratedKind[] = ['front', 'back', 'spine', 'disc'];
-interface GenerationOptions { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean }
-interface GenerationRequest { metadata: NormalizedMediaMetadata; template: TemplateId; kinds: GeneratedKind[]; explicit: boolean; createdAt: string }
+export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc' | 'interior';
+const legacyKinds: GeneratedKind[] = ['front', 'back', 'spine', 'disc'];
+const generatedKinds: GeneratedKind[] = [...legacyKinds, 'interior'];
+interface GenerationOptions { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean; review?: boolean }
+interface GenerationRequest { metadata: NormalizedMediaMetadata; template: TemplateId; kinds: GeneratedKind[]; explicit: boolean; review?: boolean; createdAt: string }
 export class GenerationService {
   readonly store: ArtworkStore;
   readonly queue: JobQueue;
@@ -31,7 +32,12 @@ export class GenerationService {
     store.db.exec(`CREATE TABLE IF NOT EXISTS generation_requests (job_id TEXT PRIMARY KEY, request TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS generation_cache (cache_key TEXT PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL, template TEXT NOT NULL, created_at TEXT NOT NULL);`);
   }
-  async metadata(mediaId: string) { return this.adapter ? this.adapter.getMetadata(mediaId) : this.catalog.entries.get(mediaId)?.metadata; }
+  async metadata(mediaId: string) {
+    if (this.adapter) return this.adapter.getMetadata(mediaId);
+    const entry = this.catalog.entries.get(mediaId);
+    if (!entry) return undefined;
+    return entry.jellyfin?.chapters?.length ? { ...entry.metadata, chapters: entry.jellyfin.chapters } : entry.metadata;
+  }
   async enqueue(mediaId: string, options: GenerationOptions = {}) {
     const job = await this.addRequest(mediaId, options);
     void this.drain();
@@ -45,13 +51,13 @@ export class GenerationService {
     if (this.closed) throw new Error('Generation service closed');
     const template = options.template ?? suggestTemplate(meta);
     if (typeof template !== 'string' || !Object.hasOwn(templates, template)) throw new Error('Unknown template');
-    const kinds = options.kinds ?? generatedKinds;
+    const kinds = options.kinds ?? (options.review ? generatedKinds : legacyKinds);
     if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => !generatedKinds.includes(kind))) throw new Error('Invalid generation kinds');
     const existing = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
     if (existing) return existing;
     const pending = this.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running','retry')").get()?.n;
     if (Number(pending) >= 2000) throw new Error('Generation queue is full. Wait for active jobs to finish.');
-    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, createdAt: new Date().toISOString() };
+    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, review: options.review, createdAt: new Date().toISOString() };
     const requestJson = JSON.stringify(request);
     this.store.db.exec('BEGIN');
     let job: Job;
@@ -140,7 +146,7 @@ export class GenerationService {
           record = await importArtwork(this.store, { mediaItemId: meta.identity.itemId, kind, data: output.png, provider: 'generated', authenticity: 'generated', provenanceNote: `Deterministic ${templates[request.template].label} template v${templateVersion}`, generation: { template: request.template, templateVersion, cacheKey: key, discNumber: kind === 'disc' ? discNumber : undefined, sourceHashes: output.sourceHashes } });
           this.store.db.prepare('INSERT OR REPLACE INTO generation_cache VALUES(?,?,?,?,?,?)').run(key, meta.identity.itemId, kind, record.id, request.template, new Date().toISOString());
         }
-        if (discNumber === 1 && !basicFront && (!this.catalog.scoped || this.catalog.entries.has(meta.identity.itemId)) && !this.store.surface(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
+        if (!request.review && discNumber === 1 && !basicFront && (!this.catalog.scoped || this.catalog.entries.has(meta.identity.itemId)) && !this.store.surface(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
       }
     }
   }

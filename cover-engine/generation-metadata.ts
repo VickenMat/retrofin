@@ -16,6 +16,7 @@ export interface NormalizedMediaMetadata {
   contentRating?: string;
   episodeCount?: number;
   episodes?: EpisodeMetadata[];
+  chapters?: { title: string; startMs: number }[];
   discCount?: number;
   resolution?: { width: number; height: number };
   videoCodecs?: string[];
@@ -37,6 +38,8 @@ export function validateMetadata(value: NormalizedMediaMetadata): NormalizedMedi
   for (const list of [value.genres, value.studios, value.videoCodecs, value.hdr, value.subtitleLanguages]) if (list && (!Array.isArray(list) || list.length > 30 || list.some(x => !text(x, 200)))) throw new Error('Invalid generation metadata list');
   for (const list of [value.cast, value.crew]) if (list && (!Array.isArray(list) || list.length > 100 || list.some(x => !text(x.name, 200) || !text(x.role, 200)))) throw new Error('Invalid credits');
   if (value.episodes && (!Array.isArray(value.episodes) || value.episodes.length > 500 || value.episodes.some(x => !Number.isInteger(x.number) || !text(x.title, 200) || !text(x.synopsis, 1000)))) throw new Error('Invalid episodes');
+  if (value.chapters && (!Array.isArray(value.chapters) || value.chapters.length > 200 ||
+    value.chapters.some(x => !x || !Number.isSafeInteger(x.startMs) || x.startMs < 0 || !x.title || !text(x.title, 300)))) throw new Error('Invalid chapters');
   if (value.audioTracks && (!Array.isArray(value.audioTracks) || value.audioTracks.length > 50 || value.audioTracks.some(x => !text(x.codec, 100) || !text(x.channels, 100) || !text(x.language, 100)))) throw new Error('Invalid audio tracks');
   for (const n of [value.runtimeMinutes, value.episodeCount, value.discCount]) if (n !== undefined && (!Number.isInteger(n) || n < 0 || n > 10000)) throw new Error('Invalid metadata count');
   if (value.resolution && (!Number.isInteger(value.resolution.width) || !Number.isInteger(value.resolution.height) || value.resolution.width < 1 || value.resolution.height < 1 || value.resolution.width > 12000 || value.resolution.height > 12000)) throw new Error('Invalid resolution');

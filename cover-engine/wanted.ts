@@ -5,6 +5,7 @@ import { suggestedCase, type ArtworkKind } from './types.ts';
 export const warnings = ['full_wrap', 'front', 'back', 'spine', 'disc', 'interior', 'season_packaging'] as const;
 type Warning = typeof warnings[number];
 type Scope = 'authentic' | 'usable';
+const wholeItem = 'item';
 const scopes: Scope[] = ['authentic', 'usable'];
 
 export class WantedArtwork {
@@ -22,7 +23,7 @@ export class WantedArtwork {
 
   updateIgnored(ids: unknown, warning: unknown, scope: unknown, ignored: unknown) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => typeof id !== 'string' || !this.catalog.entries.has(id))
-      || !warnings.includes(warning as Warning) || !scopes.includes(scope as Scope) || typeof ignored !== 'boolean') {
+      || (warning !== wholeItem && !warnings.includes(warning as Warning)) || !scopes.includes(scope as Scope) || typeof ignored !== 'boolean') {
       throw new Error('Invalid warning selection');
     }
     const statement = this.store.db.prepare(ignored
@@ -46,14 +47,13 @@ export class WantedArtwork {
       if (!ignored.has(key)) ignored.set(key, new Set());
       ignored.get(key)!.add(`${row.scope}:${row.warning}`);
     }
-    const selections = new Map<string, Array<{ kind: string; authenticity: string }>>();
-    for (const row of db.prepare(`SELECT s.media_id, a.kind, json_extract(a.record, '$.authenticity') AS authenticity
-      FROM selections s JOIN artwork a ON a.id=s.artwork_id`).iterate()) {
-      const id = String(row.media_id);
-      const record = { kind: String(row.kind), authenticity: String(row.authenticity) };
-      const selected = selections.get(id);
+    type Record = import('./types.ts').ArtworkRecord;
+    const selections = new Map<string, Record[]>();
+    for (const row of db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id').iterate()) {
+      const record = JSON.parse(String(row.record)) as Record;
+      const selected = selections.get(record.mediaItemId);
       if (selected) selected.push(record);
-      else selections.set(id, [record]);
+      else selections.set(record.mediaItemId, [record]);
     }
     const reviews = new Map(db.prepare(`SELECT media_id, id FROM (
       SELECT media_id, id, ROW_NUMBER() OVER (PARTITION BY media_id ORDER BY updated_at DESC, id) AS rank
@@ -61,8 +61,11 @@ export class WantedArtwork {
       .all().map(row => [String(row.media_id), row.id]));
     const candidates = new Map(db.prepare(`SELECT a.media_id, a.id FROM artwork a JOIN (
       SELECT a.media_id, MAX(a.rowid) AS latest FROM artwork a
-      WHERE NOT EXISTS (SELECT 1 FROM selections s WHERE s.artwork_id=a.id) GROUP BY a.media_id
+      WHERE NOT EXISTS (SELECT 1 FROM selections s WHERE s.artwork_id=a.id)
+        AND NOT EXISTS (SELECT 1 FROM artwork_rejected r WHERE r.artwork_id=a.id) GROUP BY a.media_id
     ) c ON c.latest=a.rowid`).all().map(row => [String(row.media_id), row.id]));
+    const editionIssues = new Set(db.prepare(`SELECT DISTINCT media_id FROM import_jobs
+      WHERE media_id IS NOT NULL AND status='needs_review' AND error='Edition needs confirmation'`).all().map(row => String(row.media_id)));
     const generations = new Map(db.prepare(`SELECT j.media_id, j.id, j.status FROM jobs j JOIN (
       SELECT j.media_id, MAX(j.rowid) AS latest FROM jobs j JOIN generation_requests r ON r.job_id=j.id
       GROUP BY j.media_id
@@ -84,24 +87,55 @@ export class WantedArtwork {
       });
       const missingUsable = missing('usable');
       const missingVerified = missing('authentic');
+      const basic = hasBasicArtwork(this.catalog, mediaId);
+      const wrap = records.find(record => record.kind === 'full_wrap');
+      const rank = (record?: Record) => !record ? 5 : record.pinned ? 0 : record.authenticity === 'verified_retail' ? 1 : record.authenticity === 'generated' ? 4 : 2;
+      const physical = ['front', 'back', 'spine', 'disc', 'interior'] as const;
+      const chosen = physical.map(kind => {
+        const direct = records.find(record => record.kind === kind);
+        const inherited = wrapAsSurface(kind) ? wrap : undefined;
+        const resolved = rank(direct) <= rank(inherited) ? direct : inherited;
+        return [kind, kind === 'front' && basic && rank(resolved) === 4 ? undefined : resolved] as const;
+      });
+      const front = chosen[0]![1];
+      const preview = front?.derivatives.front_192 ? `/v1/artwork/${front.id}/file/front_192` : undefined;
+      const provenance = [...new Set(chosen.flatMap(([kind, record]) => record ? [record.authenticity] : kind === 'front' && basic ? ['jellyfin'] : []))];
+      const selectedRelease = records.find(record => record.release?.edition || record.release?.region)?.release;
+      const updated = records.reduce((latest, record) => Math.max(latest, Date.parse(record.acquiredAt) || 0), 0);
+      const lowResolution: string[] = [];
+      const incorrectAspect: string[] = [];
+      for (const [kind, record] of chosen) {
+        const derivative = record?.derivatives[`${kind}_1280`];
+        if (!record || !derivative) continue;
+        const { width, height } = record.kind === 'full_wrap' ? derivative : record;
+        const ratio = width / height;
+        if (Math.max(width, height) < 640 || (kind === 'spine' && width < 35)) lowResolution.push(kind);
+        if (((kind === 'front' || kind === 'back') && (ratio < .5 || ratio > .95)) ||
+          (kind === 'spine' && ratio > .28) || (kind === 'disc' && (ratio < .85 || ratio > 1.15))) incorrectAspect.push(kind);
+      }
+      const generated = chosen.filter(([, record]) => record?.authenticity === 'generated').map(([kind]) => kind);
       const dismissed = ignored.get(mediaId);
       const reviewJobId = reviews.get(mediaId);
       const candidateId = candidates.get(mediaId);
       const job = generations.get(mediaId);
-      const selectWarnings = (values: Warning[], scope: Scope) => values.filter(kind => !dismissed?.has(`${scope}:${kind}`));
+      const suppressed = (scope: Scope, kind: string) => dismissed?.has(`${scope}:${kind}`) || dismissed?.has(`${scope}:${wholeItem}`);
+      const selectWarnings = (values: Warning[], scope: Scope) => values.filter(kind => !suppressed(scope, kind));
       return {
         mediaId, title: media.title, year: media.year, mediaType: media.kind,
-        seasonNumber: media.seasonNumber, edition: media.edition, primaryGenre: entry.primaryGenre,
+        seasonNumber: media.seasonNumber, edition: selectedRelease?.edition ?? media.edition, region: selectedRelease?.region ?? media.region,
+        primaryGenre: entry.primaryGenre, libraryIds: entry.libraryIds, preview, pinned: records.some(record => record.pinned),
+        updated, provenance, lowResolution, incorrectAspect, generated, editionIssue: editionIssues.has(mediaId),
+        complete: !missingUsable.some(kind => kind === 'front' || kind === 'back' || kind === 'spine' || kind === 'disc'),
         caseFormat: suggestedCase(media), basicArtwork: hasBasicArtwork(this.catalog, mediaId),
-        availability: records.length ? 'ready' : candidateId ? 'pending_review' : 'missing',
+        availability: records.length || basic ? 'ready' : candidateId ? 'pending_review' : 'missing',
         reviewStatus: reviewJobId || candidateId ? 'needs_review' : 'none',
         candidateId, reviewJobId, generationJobId: job?.id, generationStatus: job?.status,
         missing: missingUsable.filter(kind => kind !== 'season_packaging'),
         missingAuthentic: missingVerified.includes('full_wrap'),
         usable: selectWarnings(missingUsable, 'usable'),
         authentic: selectWarnings(missingVerified, 'authentic'),
-        ignoredUsable: missingUsable.filter(kind => dismissed?.has(`usable:${kind}`)),
-        ignoredAuthentic: missingVerified.filter(kind => dismissed?.has(`authentic:${kind}`))
+        ignoredUsable: missingUsable.filter(kind => suppressed('usable', kind)),
+        ignoredAuthentic: missingVerified.filter(kind => suppressed('authentic', kind))
       };
     });
   }
@@ -114,12 +148,28 @@ export class WantedArtwork {
     return this.inventory.rows;
   }
 
-  summary() {
+  library(params: URLSearchParams) {
     const rows = this.inventoryRows();
-    const core = ['front', 'back', 'spine', 'disc'] as const;
-    const missing = Object.fromEntries(core.map(kind => [kind, rows.filter(row => row.missing.includes(kind)).length]));
-    const complete = rows.filter(row => !core.some(kind => row.missing.includes(kind))).length;
-    return { total: rows.length, complete, missing, completePercent: rows.length ? Math.round(complete / rows.length * 1000) / 10 : null };
+    const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
+    const facets = ['mediaType', 'caseFormat', 'reviewStatus', 'primaryGenre', 'region', 'edition'] as const;
+    const filter = facets.flatMap(key => params.get(key) ? [[key, params.get(key)!.trim().toLocaleLowerCase()] as const] : []);
+    const library = params.get('libraryId');
+    const provenance = params.get('provenance');
+    const pinned = params.get('pinned');
+    const complete = params.get('complete');
+    const items = rows.filter(row => (!q || [row.title, row.year, row.mediaId, row.primaryGenre, row.edition].join(' ').toLocaleLowerCase().includes(q))
+      && filter.every(([key, value]) => String(row[key] ?? '').toLocaleLowerCase() === value)
+      && (!library || row.libraryIds?.includes(library)) && (!provenance || row.provenance.includes(provenance))
+      && (!pinned || row.pinned === (pinned === '1')) && (!complete || row.complete === (complete === '1')));
+    const sort = params.get('sort');
+    items.sort((a, b) => (sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'updated' ? b.updated - a.updated :
+      sort === 'completeness' ? Number(b.complete) - Number(a.complete) : 0) ||
+      a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId));
+    if (params.get('view') === 'ids') return { ids: items.slice(0, 2000).map(row => row.mediaId), total: items.length };
+    const pageSize = 24;
+    const pages = Math.max(1, Math.ceil(items.length / pageSize));
+    const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page')) || 1)));
+    return { items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, pages, page };
   }
 
   query(params: URLSearchParams) {
@@ -133,13 +183,19 @@ export class WantedArtwork {
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
     const ignored = params.get('ignored') === '1';
     const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
-    const counts = Object.fromEntries(scopes.map(key => [key, Object.fromEntries(warnings.map(kind =>
-      [kind, rows.filter(row => row[key].includes(kind)).length]))]));
+    const counts = { usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
+      authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) };
+    for (const row of rows) for (const key of scopes) for (const kind of row[key]) counts[key][kind]++;
+    const issue = params.get('issue');
     const filtered = rows.filter(row => {
       const searchable = q ? [row.title, row.mediaId, row.year, row.edition, row.primaryGenre,
         row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase() : '';
-      return (!q || searchable.includes(q)) && (!filter || row[field].includes(filter as Warning))
-        && row[field].length > 0
+      const issueSurfaces: string[] | undefined = issue === 'generated' ? row.generated
+        : issue === 'resolution' ? row.lowResolution : issue === 'aspect' ? row.incorrectAspect : undefined;
+      const match = issueSurfaces ? Boolean(filter ? issueSurfaces.includes(filter) : issueSurfaces.length)
+        : issue === 'edition' ? row.editionIssue : issue === 'unconfirmed' ? Boolean(row.candidateId)
+        : issue === 'failed' ? row.generationStatus === 'failed' : row[field].length > 0 && (!filter || row[field].includes(filter as Warning));
+      return (!q || searchable.includes(q)) && match
         && selectedFacets.every(([key, value]) => row[key] === value);
     });
     const byTitle = (a: typeof rows[number], b: typeof rows[number]) =>
