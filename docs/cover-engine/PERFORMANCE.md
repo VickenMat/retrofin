@@ -2,8 +2,23 @@
 
 The image pipeline uses Sharp/libvips and a maximum of four derivative sizes per part. Queue concurrency is bounded to 1–8 and should default to 1 on the UGREEN DXP4800 Plus until real NAS measurements justify more. SQLite and content hashes avoid repeated imports of unchanged art. The queue does no work during browsing.
 
+The CE-3 local HTTP server serializes imports and crop corrections, sets Sharp concurrency to 2 and disables Sharp's operation cache. These are conservative development defaults, not measured NAS limits. Memory sampling uses 5 ms RSS polling; it may miss short peaks and includes the Node runtime and native allocator.
+
 Run `npm run cover:demo` for a representative synthetic 3000×2000 wrap. It reports image processing duration, original bytes and RSS at the end of the operation. These are local process observations, not peak memory sampling or NAS benchmarks. Record platform and the actual numbers in the completion report. Tests use smaller deterministic images and should not be presented as throughput benchmarks.
 
 On 2026-12-23, one run on the development machine (Node 24.8.0) processed the fictional 3000×2000 PNG in **682 ms**. The original was 166,115 bytes and process RSS after processing was **248,184,832 bytes**. The synthetic flat-color image compresses much better than photographic scans; these numbers do not predict real cover throughput.
+
+CE-3 reference run (Node 24.8.0, default Sharp cache): the private 2048×1374 WebP was 713,754 bytes. Processing took **820 ms**; RSS went from **103.3 MB** baseline to a sampled peak/post value of **256.9 MB**. The 970×1374 back PNG was 3,262,412 bytes, 108×1374 spine PNG 344,322 bytes, and 970×1374 front PNG 3,036,289 bytes. At a 1280-pixel longest edge, their WebP sizes were 336,076, 32,250 and 238,778 bytes respectively. The original remains in ignored local storage.
+
+Before reducing redundant image validation and extracting wrap panels sequentially, repeated fictional 3000×2000 patterned PNG runs produced:
+
+| Setting | Baseline RSS | Eight sequential jobs, final RSS | Two more concurrent jobs, sampled peak/post RSS | Sequential duration | Duplicate import |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sharp default cache | 104.8 MB | 251.1 MB | 299.3 MB | 557–567 ms/job | 42 ms |
+| Sharp cache disabled | 101.9 MB | 216.1 MB | 253.2 MB | 557–568 ms/job | 42 ms |
+
+A separate **20 sequential job** run with cache disabled went from 105.5 MB baseline to 226.7 MB after job 20; the last two jobs had the same rounded RSS. Two concurrent jobs then raised sampled peak/post RSS to 252.1 MB. This short run suggests leveling after warm-up but does not prove the absence of a leak. Native allocator behavior and image content can change the result. The synthetic input was 397,877 bytes and is easier to compress than many real scans. Benchmark on the target NAS with real, permitted artwork before raising concurrency.
+
+After that processing change, the same private 2048×1374 reference with Sharp cache disabled took **836 ms**, with **104.1 MB** baseline and **178.8 MB** sampled peak/post RSS. An eight-job patterned run with cache disabled went from **105.2 MB** baseline to **206.3 MB** after job eight; two concurrent jobs raised sampled peak/post RSS to **240.9 MB**. Sequential jobs took 520–531 ms each. These are separate-process observations, not a controlled statistical comparison. The HTTP server uses the optimized sequential extraction and processes only one image job at a time.
 
 Future measurements: sample peak RSS throughout batch runs, derivative sizes, import throughput under 1/2/4 workers, SQLite hit rates, duplicates avoided and impact on concurrent Jellyfin transcoding. Add configurable cache limits and never evict pinned originals.

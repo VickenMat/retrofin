@@ -22,3 +22,15 @@ Checked 2026-12-23. **Verified** means the linked official documentation or site
 5. **Free or low-cost automation:** local files and existing Jellyfin cache, then TMDB for noncommercial attributed use and fanart.tv with approved keys. None is verified as an automatic source of high-resolution authentic full wraps.
 
 Resolution, reliability, access and search coverage should be measured against a permitted sample catalog before choosing external adapters. No invented endpoints or scraping are used in this prototype.
+
+## CE-3 follow-up: physical-release sources
+
+Checked 2026-12-23. These findings refine the full-wrap search; none authorizes a new automatic adapter yet.
+
+| Source | Verified evidence | Unknown or restriction | Decision |
+| --- | --- | --- | --- |
+| [My Movies](https://www.mymovies.dk/how-to/guides/3d-covers.aspx) | States it has broad front/back scan coverage and is seeking **full cover scans** for 3D covers. Its [local API documentation](https://kb.mymovies.dk/KnowledgebaseArticle50074.aspx) describes full-size front and back cover image access for owned local data. Its [online API policy](https://kb.mymovies.dk/KnowledgebaseArticle50063.aspx) says third-party access is through an installer/partner program or arranged end-customer account, and is unavailable to private individuals. Barcode, IMDb and title searches are described. | Full-wrap coverage, export rights and commercial terms for RetroFin need direct agreement. Local API access assumes the user already has My Movies data. | Promising licensed partnership or user-configured local integration; do not scrape or use undocumented online calls. |
+| [Disq Product API](https://docs.disqapis.com/) | Alpha GraphQL product API claims DVD/Blu-ray lookup by UPC/EAN or ASIN, with `image` and `backCover` fields. Documentation says the alpha subscription is free and limits may change. | Full-wrap and disc art are not documented; `backCover` resolution and rights require verification. Its self-reported catalog size/accuracy are not independently measured here. | Candidate for release identity and separate front/back art after terms review, not a verified wrap source. |
+| [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive) | Official archive and [API](https://musicbrainz.org/doc/Cover_Art_Archive/API) offer front/back/disc-related images indexed by MusicBrainz release IDs. | Scope is **music releases** rather than a movie/TV DVD/Blu-ray catalog. Image rights still need attention. | Useful pattern for a rights-aware artwork API, not the requested film/TV provider. |
+
+The practical near-term path remains user-controlled scans, a local watched folder, and an explicit partner/license discussion with My Movies or another rightsholder. TMDB/fanart.tv remain viable for poster and supplementary art; neither is verified as an authentic full-wrap feed.

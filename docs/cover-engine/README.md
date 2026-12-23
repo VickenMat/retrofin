@@ -1,9 +1,13 @@
 # Cover Engine prototype
 
-CE-0 through CE-2 establish local image processing, persistence, matching and a provider interface. The engine is independent of the Vite demo and makes no Jellyfin or external artwork requests.
+CE-0 through CE-3 establish local image processing, persistence, matching, a provider interface and a localhost review API. The engine is independent of the Vite demo and makes no Jellyfin or external artwork requests.
 
-Run `npm install`, `npm test`, `npm run cover:check`, `npm run build`, and `npm run cover:demo`. The demo generates fictional artwork in ignored `.cover-engine-data/`, prints original and extracted image paths, and reports measured processing time and RSS. Open those image paths in an image viewer to inspect the result. Node 24 is used for its built-in SQLite module; that module still emits an experimental warning.
+Run `npm install`, `npm test`, `npm run cover:check`, `npm run build`, and `npm run cover:demo`. The demo generates fictional artwork in ignored `.cover-engine-data/`. Node 24 is used for its built-in SQLite module; that module still emits an experimental warning.
 
-Use `ArtworkStore.open(dataDirectory)` and `importArtwork(store, { mediaItemId, kind, data, crop })` in an embedding service. The caller supplies bytes and an authorized media identity. No HTTP server or Jellyfin adapter is active yet.
+Run `npm run cover:serve`, then open **http://127.0.0.1:3210/admin** and enter the one-time token printed in the terminal. Choose a fictional media item, import a full-wrap image, inspect and adjust crop boundaries, reprocess, then confirm and optionally pin. "Load saved artwork" opens a prior import. The server binds to `127.0.0.1` and accepts no production Jellyfin credentials or media. Stop it with Ctrl+C. The token changes on each restart; imported data remains in ignored `.cover-engine-data/`.
+
+To evaluate a personally held local reference without committing it, run `npm run cover:reference -- /absolute/path/to/wrap.webp`. The script writes derivatives under `.cover-engine-data/` as `local-reference`, where the admin page can load them. Do not redistribute retail scans. Run `npm run cover:bench` for a fictional repeated-job memory sample.
+
+Use `ArtworkStore.open(dataDirectory)` and `importArtwork(store, { mediaItemId, kind, data, crop })` in an embedding service. The caller supplies bytes and an authorized media identity. The HTTP server currently accepts only three fixed fictional IDs; a real Jellyfin authorization adapter is future work.
 
 See [architecture](ARCHITECTURE.md), [providers](PROVIDERS.md), [matching](ARTWORK_MATCHING.md), [processing](IMAGE_PROCESSING.md), [API](API.md), [security](SECURITY.md), [performance](PERFORMANCE.md), and [roadmap](ROADMAP.md).
