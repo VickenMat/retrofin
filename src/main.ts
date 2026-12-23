@@ -12,7 +12,7 @@ import './styles/collectionWall.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
-import { caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
+import { cover, caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves } from './components/shelfLayout.ts';
@@ -25,6 +25,7 @@ import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
+import { caseArt } from './artwork/caseArt.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
 import { settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
@@ -372,6 +373,17 @@ function selectSeason(number: number): void {
   list.setAttribute('aria-label',`Season ${number} episodes`);
   const liner=app.querySelector('.lid-liner');
   if(liner)liner.innerHTML=caseInsert(item,number);
+  const stage=app.querySelector<HTMLElement>('.viewer-stage');
+  const surfaces=caseArt(item,item.seasons?.find(season=>season.number===number));
+  const front=stage?.querySelector('.viewer-cover .cover-art');
+  if(front && !stage?.querySelector('.has-wrap'))front.outerHTML=cover(item,surfaces.front);
+  if(stage){
+    for(const kind of ['spine','back','interior'] as const){
+      const url=surfaces[kind];
+      if(url)stage.style.setProperty(`--auth-${kind}-url`,`url('${url}')`);
+      else stage.style.removeProperty(`--auth-${kind}-url`);
+    }
+  }
   announce(`Season ${number} selected.`);
 }
 

@@ -235,3 +235,42 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   .feature-slot { display:none; }
   .feature-slot[data-feature-position="0"] { display:block; grid-column:1; }
 }
+
+#app .screening-detail {
+  width:100%; max-width:none; min-height:100svh;
+  --background:#111318; --text:#fcf5e9; --muted:#c4bdaf; --accent:#f3cc83;
+  --control:#20232a; --line:#ffffff34; --on-accent:#211708;
+  color:var(--text); padding:clamp(16px,2.5vw,48px) clamp(16px,5vw,108px);
+}
+#app .screening-detail .detail-background img {
+  opacity:.93; object-position:center 37%; height:min(1040px,100svh); position:static;
+}
+#app .screening-detail .detail-background::after {
+  content:""; position:absolute; inset:0; background:
+    linear-gradient(90deg,#1113181a 0%,#11131847 35%,#111318bc 72%,#111318b5 100%) top/100% min(1040px,100svh) no-repeat,
+    linear-gradient(180deg,#11131827 0%,transparent 25%,#1113184a 62%,#111318 100%) top/100% min(1040px,100svh) no-repeat;
+}
+#app .screening-detail .detail-grid { align-items:center; grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr); min-height:clamp(365px,52vh,650px); }
+#app .screening-detail .detail-info { padding:12px 0 24px; max-width:680px; }
+#app .screening-detail .detail-info h1 { font-size:clamp(2.5rem,5.2vw,5.2rem); text-shadow:0 2px 12px #090a0c80; }
+#app .screening-detail .detail-metadata { margin-block-end:16px; }
+#app .screening-detail .detail-actions :is(button,a) { min-height:41px; }
+#app .screening-detail .detail-resume { color:var(--accent); }
+#app .screening-detail .detail-more { margin-block-start:16px; }
+#app .screening-detail :is(.detail-more,.artwork-source) summary { cursor:pointer; }
+.screening-credits { display:flex; flex-wrap:wrap; gap:10px 24px; }
+.screening-credits :is(dt,dd) { margin:0; }
+.screening-credits dt { color:var(--muted); font-size:.82em; }
+#app .detail-lower { position:relative; padding:18px 0 8px; }
+#app .screening-detail .cast-list { --cast-size:clamp(126px,11vw,176px); }
+#app .screening-detail .related { margin-inline:0; }
+#app .screening-detail .season-cases { max-width:100%; overflow:auto; }
+#app .screening-detail .episode-still img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+#app .screening-detail .episode-number { z-index:1; }
+#app .screening-detail .viewer-floor { box-shadow:none; opacity:.2; }
+@media(max-width:780px){
+  #app .screening-detail .detail-grid { grid-template-columns:1fr; }
+  #app .screening-detail .detail-background::after {
+    background:linear-gradient(180deg,#11131822,#11131895 60%,#111318) top/100% min(1040px,100svh) no-repeat;
+  }
+}

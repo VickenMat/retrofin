@@ -4,7 +4,7 @@ import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
 import { shelfHeader } from './shelfHeader.ts';
-import type { ResumeEntry } from '../data/playback.ts';
+import { resumeEntry, type ResumeEntry } from '../data/playback.ts';
 import { escapeHtml } from './html.ts';
 export { escapeHtml } from './html.ts';
 
@@ -52,9 +52,11 @@ export function episodeRows(item: Title, seasonNumber: number): string {
   return season.episodes.map((episode,index) => {
     const progress = episode.watched ? 100 : episode.progress ?? 0;
     const verb = progress > 0 && progress < 100 ? 'Resume' : 'Play';
+    const still=mediaImage(episode.still)??mediaBackdrops(item)[0];
     return `<article class="episode">
       <div class="episode-still" style="${artPosition(item)}" aria-hidden="true">
-        <span class="episode-number">${String(index + 1).padStart(2,'0')}</span>
+        ${still?`<img src="${escapeHtml(still)}" alt="" loading="lazy" decoding="async">`:''}
+        <span class="episode-number">${String(episode.number??index+1).padStart(2,'0')}</span>
       </div>
       <div class="episode-copy">
         <h3>${escapeHtml(episode.title)}</h3>
@@ -111,7 +113,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   const geometry = caseGeometry(format);
   const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
   const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
-  const {front,back,spine,disc,interior}=caseArt(item);
+  const {front,back,spine,disc,interior}=caseArt(item,item.seasons?.find(season=>season.number===seasonNumber));
   const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
   const styles = [
     `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
@@ -121,7 +123,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   return `<section class="viewer-panel" aria-label="Physical case viewer">
     <div class="viewer-stage beta-tabletop floating-case ${staticView?'case-static':''}" style="${styles}">
       <div class="viewer-floor" aria-hidden="true"></div>
-      <div class="case-interaction" tabindex="0" role="button" aria-label="Inspect ${escapeHtml(item.name)} case" aria-describedby="case-instructions" aria-pressed="${isOpen}">
+      <div class="case-interaction" tabindex="0" role="button" aria-label="${escapeHtml(item.name)} case" aria-pressed="${isOpen}">
         <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
           <div class="viewer-case ${format==='DVD'?'dvd':'bluray'} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${front?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
@@ -143,61 +145,78 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
       </div>
     </div>
     <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button></div>
-    <p class="sr-only" id="case-instructions">Drag to turn or tap to open. With a keyboard or remote, use Left or Right to turn, Enter or Select to open or close, and Escape or Back to exit.</p>
   </section>`;
 }
 
+function externalLink(value?:string):string|null {
+  if(!value)return null;
+  try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:null;}
+  catch{return null;}
+}
+
 export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean): string {
-  const format = displayFormat(item,override);
-  const info = demoDetails(item);
-  const actual = item.id === 'local-reference';
+  const format=displayFormat(item,override);
+  const fictional=mediaArtIds.includes(item.id);
+  const info=fictional||item.id==='local-reference'?demoDetails(item):null;
+  const people=item.people??info?.cast??[];
   const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront);
-  const genres = [...new Set([item.genre,...(item.genres ?? [])])].join(' / ');
-  const spec = (label: string,value: string) => `<div class="spec-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
-  return `<main id="main" class="detail polish-detail" style="${artPosition(item)}">
-    <div class="detail-background" aria-hidden="true">${backdrop ? `<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" loading="lazy" decoding="async"/>` : ''}</div>
+  const genres=[...new Set([item.genre,...(item.genres??[])].filter(Boolean))].join(' / ');
+  const logo=mediaImage(item.logo);
+  const trailer=externalLink(item.trailer);
+  const credits=[
+    ['Director',item.director??info?.director],
+    ['Writers',item.writers?.join(', ')],
+    ['Studios',item.studios?.join(', ')??item.studio??info?.studio]
+  ].filter((entry):entry is [string,string]=>Boolean(entry[1]));
+  const specs=[
+    ['Case',format],
+    ['Video',[item.resolution?`${item.resolution}p`:undefined,item.hdr].filter(Boolean).join(' · ')],
+    ['Audio',item.audioLanguages?.join(', ')],
+    ['Subtitles',item.subtitleLanguages?.join(', ')]
+  ].filter((entry):entry is [string,string]=>Boolean(entry[1]));
+  const providers=item.providerLinks?.flatMap(provider=>{const url=externalLink(provider.url);return url?[`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(provider.name)}</a>`]:[];})??[];
+  const resume=resumeEntry(item);
+  const extras=item.features??info?.extras??[];
+  const related=relatedTitles(item,undefined,permittedTitle).filter(value=>item.kind!=='series'||value.kind==='series');
+  return `<main id="main" class="detail polish-detail screening-detail ${item.kind==='series'?'series-detail':'movie-detail'}" style="${artPosition(item)}">
+    <div class="detail-background" aria-hidden="true">${backdrop?`<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" decoding="async"/>`:''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
       ${caseViewer(item,format,seasonNumber,angle,isOpen,staticView,wrapUrl,cropBounds)}
       <article class="detail-info">
-        <p class="detail-overline">${escapeHtml(genres)}</p>
-        <h1>${item.logo ? `<img class="detail-logo" src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}"/>` : escapeHtml(item.name)}</h1>
-        <div class="detail-metadata"><span>${item.year}</span><span class="content-rating">${escapeHtml(item.rating)}</span><span>${escapeHtml(item.runtime)}</span>
-          ${!actual && item.communityRating !== undefined ? `<span aria-label="Demo community rating ${item.communityRating.toFixed(1)} out of 10">★ ${item.communityRating.toFixed(1)}</span>` : ''}
+        ${genres?`<p class="detail-overline">${escapeHtml(genres)}</p>`:''}
+        <h1>${logo?`<img class="detail-logo" src="${escapeHtml(logo)}" alt="${escapeHtml(item.name)}"/>`:escapeHtml(item.name)}</h1>
+        <div class="detail-metadata">${[item.year||'',item.rating,item.runtime].filter(Boolean).map(value=>`<span>${escapeHtml(String(value))}</span>`).join('')}
+          ${item.communityRating===undefined?'':`<span aria-label="Community rating ${item.communityRating.toFixed(1)} out of 10">★ ${item.communityRating.toFixed(1)}</span>`}
+          ${item.criticRating===undefined?'':`<span aria-label="Critic rating ${item.criticRating} percent">${item.criticRating}% critics</span>`}
         </div>
         <div class="detail-actions">
-          <button class="play-button" data-launch>▶ <span>${item.progress?'Resume':'Play'} <small>demo</small></span></button>
-          <button class="secondary-button" data-trailer>Trailer <small>demo</small></button>
+          <button class="play-button" data-launch>▶ <span>${resume?'Resume':item.kind==='series'?'Play episode':'Play'} <small>demo</small></span></button>
+          ${trailer?`<a class="secondary-button" href="${escapeHtml(trailer)}" target="_blank" rel="noopener noreferrer">Trailer</a>`:fictional?'<button class="secondary-button" data-trailer>Trailer <small>demo</small></button>':''}
           <button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
           <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>
         </div>
-        <p class="synopsis">${escapeHtml(item.synopsis)}</p>
-        ${seasonsView(item,seasonNumber)}
-        <section class="detail-cast"><h2>Cast & crew${actual?'':'<small>Fictional cast</small>'}</h2>
-          <div class="cast-list" role="list" aria-label="Cast and crew" tabindex="0" data-cast-track>
-            ${info.cast.map(person=>`<div class="cast-person" role="listitem" tabindex="-1" data-cast-person>
-            ${person.portrait ? `<img src="${person.portrait}" alt="" loading="lazy" decoding="async" width="108" height="136"/>` : `<span class="cast-avatar" aria-hidden="true">${escapeHtml(person.name.split(' ').map(part=>part[0]).join(''))}</span>`}
-            <strong>${escapeHtml(person.name)}</strong>${person.character ? `<small>${escapeHtml(person.character)}</small>` : ''}</div>`).join('')}
-          </div>
-          <p class="credits"><span>Directed by <strong>${escapeHtml(info.director)}</strong></span><span>${escapeHtml(info.studio)}</span></p>
-        </section>
-        <div class="detail-extras">
-          <section class="info-section specifications"><h2>Media details</h2>
-            ${spec('Case',format+' display case')}
-            ${spec('Video',item.resolution?`${item.resolution}p`:'Not linked')}
-            ${spec('Audio',info.audio)}
-            ${spec('Subtitles',info.subtitles)}
-          </section>
-          <section class="info-section"><h2>Extras</h2>
-            ${info.extras.length?`<ul class="extras-list">${info.extras.map(extra=>`<li>${escapeHtml(extra)} <small>demo</small></li>`).join('')}</ul>`:'<p>No linked extras</p>'}
-            ${info.collection?`<p class="collection-reference">Collection · ${escapeHtml(info.collection.name)}</p>`:''}
-          </section>
-        </div>
-        ${!actual ? '<section class="detail-stills"><h2>Photos & backdrops</h2><div class="backdrop-preview" role="img" aria-label="Fictional backdrop"></div></section>' : ''}
-        ${artworkDetails(item)}
+        ${resume?.episode?`<p class="detail-resume">${escapeHtml(resume.episode)}${resume.remaining?` · ${escapeHtml(resume.remaining)} left`:''}</p>`:''}
+        ${item.synopsis?`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
+        ${credits.length?`<dl class="screening-credits">${credits.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`:''}
+        <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+          ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
+          ${artworkDetails(item)}
+        </details>
       </article>
     </div>
-    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this')}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,undefined,permittedTitle).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+    <div class="detail-lower">
+      ${seasonsView(item,seasonNumber)}
+      ${people.length?`<section class="detail-cast"><h2>Cast & crew${fictional?'<small>Fictional cast</small>':''}</h2>
+        <div class="cast-list" role="list" aria-label="Cast and crew" tabindex="0" data-cast-track>
+        ${people.map(person=>{const portrait=mediaImage(person.portrait);return `<div class="cast-person" role="listitem" tabindex="-1" data-cast-person>
+          ${portrait?`<img src="${escapeHtml(portrait)}" alt="" loading="lazy" decoding="async" width="108" height="136"/>`:`<span class="cast-avatar" aria-hidden="true">${escapeHtml(person.name.split(' ').map(word=>word[0]).join(''))}</span>`}
+          <strong>${escapeHtml(person.name)}</strong>${person.character?`<small>${escapeHtml(person.character)}</small>`:''}
+        </div>`;}).join('')}</div>
+      </section>`:''}
+      ${extras.length?`<section class="screening-extras"><h2>Extras</h2><ul class="extras-list">${extras.map(extra=>`<li>${escapeHtml(extra)}</li>`).join('')}</ul></section>`:''}
+    </div>
+    ${related.length?`<section class="related browse-row" data-row="0" aria-label="${item.kind==='series'?'Related shows':'More like this'}">${shelfHeader(item.kind==='series'?'Related shows':'More like this')}<div class="shelf-niche"><div class="shelf-track view-cover">${related.map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`:''}
   </main>`;
 }
 
