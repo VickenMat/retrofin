@@ -4,11 +4,11 @@ import { titles, visualFormat, type Format, type Title, type View } from './medi
 
 export type GroupBy = 'genre'|'decade'|'year'|'studio'|'director'|'franchise'|'none';
 export type SortBy = 'name'|'random'|'communityRating'|'criticRating'|'dateAdded'|'dateShowAdded'|'dateEpisodeAdded'|'datePlayed'|'parentalRating'|'releaseDate'|'runtime';
-export type FilterKey = 'watched'|'unwatched'|'inProgress'|'favorites'|'status'|'feature'|'videoType'|'genre'|'rating'|'tag'|'year'|'resolution'|'hdr'|'audio'|'subtitle'|'caseType'|'artwork'|'authenticity';
+export type FilterKey = 'watched'|'unwatched'|'inProgress'|'favorites'|'status'|'feature'|'videoType'|'genre'|'rating'|'tag'|'year'|'decade'|'studio'|'communityRating'|'resolution'|'hdr'|'audio'|'subtitle'|'caseType'|'artwork'|'authenticity';
 export type Filters = Partial<Record<FilterKey,string[]>>;
 export interface LibraryPrefs { groupBy:GroupBy; sortBy:SortBy; descending:boolean; view:View; casesPerShelf:number; filters:Filters; genre:string; groupValue:string; alpha:string; }
 export const defaultLibraryPrefs = ():LibraryPrefs => ({groupBy:'none',sortBy:'name',descending:false,view:'cover',casesPerShelf:0,filters:{},genre:'',groupValue:'',alpha:''});
-export const filterLabels:Record<FilterKey,string>={watched:'Watched',unwatched:'Unwatched',inProgress:'In progress',favorites:'Favorites',status:'Series status',feature:'Features',videoType:'Video type',genre:'Genres',rating:'Parental rating',tag:'Tags',year:'Release year',resolution:'Resolution',hdr:'Dynamic range',audio:'Audio language',subtitle:'Subtitle language',caseType:'Case type',artwork:'Artwork availability',authenticity:'Artwork authenticity'};
+export const filterLabels:Record<FilterKey,string>={watched:'Watched',unwatched:'Unwatched',inProgress:'In progress',favorites:'Favorites',status:'Series status',feature:'Features',videoType:'Video type',genre:'Genres',rating:'Parental rating',tag:'Tags',year:'Release year',decade:'Decade',studio:'Studio',communityRating:'Community rating',resolution:'Resolution',hdr:'Dynamic range',audio:'Audio language',subtitle:'Subtitle language',caseType:'Case type',artwork:'Artwork availability',authenticity:'Artwork authenticity'};
 export const filterKeys=Object.keys(filterLabels) as FilterKey[];
 export const nativeFilters=new Set<FilterKey>(['watched','unwatched','inProgress','favorites','status','feature','videoType','genre','rating','tag','year','resolution','hdr','audio','subtitle']);
 export interface QueryContext { favorites:ReadonlySet<string>; watched:ReadonlySet<string>; artwork?:ReadonlyMap<string,string>; overrides?:Readonly<Record<string,Format>>; genreOverrides?:Readonly<Record<string,string>>; allGenres?:boolean; }

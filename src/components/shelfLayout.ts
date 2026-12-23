@@ -10,7 +10,7 @@ export function shelfCapacity(width: number, itemWidth: number, gap: number, max
 }
 
 export function sizeHorizontalShelves(content: HTMLElement): void {
-  const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track,.collection-track,.channel-track,[data-cast-track]')].flatMap(track => {
+  const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track:not(.feature-track),.collection-track,.channel-track,[data-cast-track]')].flatMap(track => {
     const card = track.firstElementChild;
     const niche = track.parentElement;
     if (!(card instanceof HTMLElement) || !niche) return [];
@@ -26,8 +26,6 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
     track.style.width = `${Math.min(available, completeWidth+insets)}px`;
     track.dataset.capacity = String(count);
-    const controls = track.closest('.browse-row')?.querySelector<HTMLElement>('.shelf-paging');
-    if (controls) controls.hidden = track.childElementCount <= count;
   }
 }
 

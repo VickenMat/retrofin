@@ -10,15 +10,16 @@ import './styles/themes.css';
 import './styles/physical.css';
 import './styles/collectionWall.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
-import { browseView, type BrowseSection } from './components/browse.ts';
+import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
 import { caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
-import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
+import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves } from './components/shelfLayout.ts';
 import { brandName, themePreference } from './data/appearance.ts';
 import { betaSettings } from './components/betaSettings.ts';
 import { headerControls } from './components/header.ts';
+import { bindShelfGestures } from './components/shelfGestures.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
@@ -159,10 +160,11 @@ const state = {
   wrapTitle: null as string | null, wrapUrl: null as string | null, overrideTitle: '',
   focusedKey: null as string | null, collectionId: null as string | null, menuOpen: false, searchOpen:false,
   libraryId:null as string|null, homeOrder:homePreferences(storedHome,saved.homeOrder,saved.hiddenHome),
-  filterOpen:false, wallStart:0, wallLimit:48, groupPage:0, settingsCategory:'RetroFin appearance' as SettingsCategory
+  libraryPanel:null as LibraryPanel|null, wallStart:0, wallLimit:48, groupPage:0, settingsCategory:'RetroFin appearance' as SettingsCategory
 };
 app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
 const spinePreview = new SpinePreview(app,state.watched);
+bindShelfGestures(app,()=>{});
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
 let launchOverlay: HTMLDialogElement | undefined;
@@ -195,11 +197,37 @@ function renderControlChange(fallback?: string): void {
   ) : undefined;
   (previous ?? (fallback ? app.querySelector<HTMLElement>(fallback) : null))?.focus({preventScroll:true});
 }
+function mountLibraryPanel():void {
+  const panel=app.querySelector<HTMLDialogElement>('.library-panel');
+  if(!panel)return;
+  panel.showModal();
+  panel.addEventListener('cancel',event=>{event.preventDefault();closeLibraryPanel();},{once:true});
+  if(matchMedia('(min-width:701px)').matches && settings.mode!=='tenfoot'){
+    const trigger=app.querySelector<HTMLElement>(`[data-library-panel="${state.libraryPanel}"]`);
+    if(trigger){
+      const anchor=trigger.getBoundingClientRect();
+      const top=anchor.bottom+8;
+      if(top+panel.offsetHeight<window.innerHeight){
+        panel.style.top=`${top}px`;
+        panel.style.left=`${Math.max(8,Math.min(window.innerWidth-panel.offsetWidth-8,anchor.right-panel.offsetWidth))}px`;
+        panel.style.margin='0';
+      }
+    }
+  }
+}
+function closeLibraryPanel():boolean {
+  const previous=state.libraryPanel;
+  if(!previous)return false;
+  state.libraryPanel=null;
+  renderContent();
+  app.querySelector<HTMLElement>(`[data-library-panel="${previous}"]`)?.focus({preventScroll:true});
+  return true;
+}
 function updateLibrary():void {
   saveSettings();
   state.wallStart=0;state.wallLimit=48;
   state.groupPage=0;
-  renderControlChange('.library-toolbar [data-filter-toggle]');
+  renderControlChange('[data-library-panel="filters"]');
 }
 function applySettings(): void {
   app.dataset.material = settings.material;
@@ -256,7 +284,7 @@ function renderContent(): void {
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
       ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
-    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),filterOpen:state.filterOpen,wallLimit:state.wallLimit,wallStart:state.wallStart,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
+    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
@@ -266,6 +294,7 @@ function renderContent(): void {
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
   }
+  mountLibraryPanel();
   const overrideTitle = app.querySelector<HTMLSelectElement>('[data-override-title]');
   if (overrideTitle) overrideTitle.value = state.overrideTitle;
   const overrideFormat = app.querySelector<HTMLSelectElement>('[data-override-format]');
@@ -502,7 +531,7 @@ function chooseSection(section:Section,libraryId?:string):void {
   state.section=library?.kind??section;
   state.libraryId=library?.id??null;
   state.query='';state.collectionId=null;state.focusedKey=null;state.menuOpen=false;state.searchOpen=false;
-  state.filterOpen=false;state.wallStart=0;state.wallLimit=48;state.groupPage=0;
+  state.libraryPanel=null;state.wallStart=0;state.wallLimit=48;state.groupPage=0;
   history.pushState({},'',location.pathname+location.search);
   render();
   window.scrollTo(0,0);
@@ -515,13 +544,8 @@ app.addEventListener('click', event => {
     state.groupPage=Number(button.dataset.groupPage);
     state.focusedKey=null;
     renderContent();
-    app.querySelector<HTMLElement>('.group-pages button:not(:disabled)')?.focus({preventScroll:true});
+    app.querySelector<HTMLElement>('.browse-target[tabindex="0"]')?.focus({preventScroll:true});
     window.scrollTo({top:0,behavior:'instant'});
-    return;
-  }
-  if (button.dataset.shelfStep) {
-    const track = button.closest('.browse-row')?.querySelector<HTMLElement>('.shelf-track,.collection-track,.channel-track');
-    if (track) stepShelf(track,Number(button.dataset.shelfStep),!motionQuery.matches);
     return;
   }
   if (button.dataset.library) {
@@ -564,7 +588,8 @@ app.addEventListener('click', event => {
     return;
   }
   if(button.hasAttribute('data-home-reset')){state.homeOrder=[...homeSectionOrder];saveHome();renderContent();app.querySelector<HTMLElement>('[data-home-reset]')?.focus();return;}
-  if (button.hasAttribute('data-filter-toggle')) { state.filterOpen=!state.filterOpen;renderControlChange('.library-toolbar [data-filter-toggle]');return; }
+  if(button.dataset.libraryPanel){state.libraryPanel=button.dataset.libraryPanel as LibraryPanel;renderContent();return;}
+  if(button.hasAttribute('data-close-library')){closeLibraryPanel();return;}
   if (button.dataset.groupValue) { currentPrefs().groupValue=button.dataset.groupValue;updateLibrary();window.scrollTo(0,0);return; }
   if (button.hasAttribute('data-clear-alpha')) { currentPrefs().alpha='';updateLibrary();return; }
   if (button.hasAttribute('data-clear-group')) { currentPrefs().groupValue='';updateLibrary();return; }
@@ -623,14 +648,13 @@ function moveFocus(direction: Direction): void {
   if (direction==='left'||direction==='right') {
     const target = rowCards[rowCards.indexOf(current)+(direction==='left'?-1:1)];
     if(target)focusTarget(target);
-    else if (direction==='right') row.querySelector<HTMLElement>('.shelf-paging:not([hidden]) [data-shelf-step="1"]')?.focus();
     return;
   }
   const rows = [...app.querySelectorAll<HTMLElement>('.browse-row')];
   const adjacent = rows[rows.indexOf(row)+(direction==='up'?-1:1)];
   if(!adjacent) {
     if(direction==='up'&&state.selected)moveControlFocus(direction,current);
-    else if(direction==='up') (row.querySelector<HTMLElement>('.shelf-actions .view-all, .shelf-paging:not([hidden]) button') ?? app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]'))?.focus();
+    else if(direction==='up') (row.querySelector<HTMLElement>('.shelf-actions .view-all, .shelf-actions button') ?? app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]'))?.focus();
     else app.querySelector<HTMLElement>('[data-load-more]')?.focus();
     return;
   }
@@ -653,7 +677,8 @@ function moveControlFocus(direction: Direction, active: HTMLElement): void {
   const horizontal = direction==='left'||direction==='right';
   const sign = direction==='left'||direction==='up' ? -1 : 1;
   const origin = {x:from.left+from.width/2,y:from.top+from.height/2};
-  const candidates = [...app.querySelectorAll<HTMLElement>(
+  const scope=active.closest('dialog[open]')??app;
+  const candidates = [...scope.querySelectorAll<HTMLElement>(
     'button:not(:disabled), input:not(:disabled), select:not(:disabled), .browse-target[tabindex="0"], .case-interaction, [data-cast-track], summary, a[href]'
   )].filter(node=>node!==active&&(!node.classList.contains('browse-target')||node.tabIndex===0));
   let best: HTMLElement | undefined;
@@ -694,7 +719,7 @@ app.addEventListener('input', event => {
     renderContent();
     return;
   }
-  if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();state.filterOpen=true;return; }
+  if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();return; }
   if (input.matches('[data-static]')) { settings.staticView=input.checked;state.staticView=motionQuery.matches||settings.staticView;saveSettings(); caseMotion?.refresh(); return; }
   if (input.matches('[data-setting]')) { const key = input.dataset.setting as 'light'|'accent'|'caseSize'|'density'|'animation'; (settings as Record<string,unknown>)[key] = key === 'accent' ? input.value : Number(input.value); input.parentElement?.querySelector('output')?.replaceChildren(document.createTextNode(`${input.value}%`)); applySettings(); layoutShelves(); saveSettings(); }
 });
@@ -841,7 +866,7 @@ function pollGamepad(): void {
       else if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
-    else if(index===1){if(dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
+    else if(index===1){if(closeLibraryPanel()||dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
     else if(index===2){const active=document.activeElement as HTMLElement;if(active?.dataset.resume)activateMedia(active);else if(active?.dataset.open){openTitle(active.dataset.open);launch();}}
   }
   previousButtons=pressed;

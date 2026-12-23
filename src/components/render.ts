@@ -197,7 +197,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${artworkDetails(item)}
       </article>
     </div>
-    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,undefined,permittedTitle).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this')}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,undefined,permittedTitle).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
   </main>`;
 }
 
