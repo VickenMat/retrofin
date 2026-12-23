@@ -46,6 +46,7 @@ export interface ArtworkRecord {
   bytes: number;
   crop?: Crop;
   cropConfidence?: number;
+  cropMethod?: 'manual' | 'edge_detection' | 'proportional_estimate';
   pinned: boolean;
   derivatives: Record<string, { path: string; bytes: number; width: number; height: number }>;
   processingMs: number;

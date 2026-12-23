@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
-import { defaultLimits, derivative, estimateCrop, inspectImage, segmentWrap, validateCrop, type ImageLimits } from './image.ts';
+import { defaultLimits, derivative, detectCrop, inspectImage, segmentWrap, validateCrop, type ImageLimits } from './image.ts';
 import type { ArtworkKind, ArtworkRecord, Authenticity, Crop } from './types.ts';
 
 export interface ImportRequest {
@@ -24,7 +24,8 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   const existing = store.findDuplicate(request.mediaItemId, meta.hash, request.kind);
   if (existing) return existing;
   const originalPath = await store.putFile(meta.hash, `original.${meta.format === 'jpeg' ? 'jpg' : meta.format}`, request.data);
-  const chosenCrop = request.kind === 'full_wrap' ? (request.crop ? validateCrop(request.crop, meta.width) : estimateCrop(meta.width, meta.height, request.caseFormat).crop) : undefined;
+  const detection = request.kind === 'full_wrap' ? (request.crop ? { crop: validateCrop(request.crop, meta.width), confidence: 1, method: 'manual' as const } : await detectCrop(request.data, request.caseFormat, meta)) : undefined;
+  const chosenCrop = detection?.crop;
   const outputHash = createHash('sha256').update(`${meta.hash}:${request.kind}:${JSON.stringify(chosenCrop)}`).digest('hex');
   const outputs: Record<string, { path: string; bytes: number; width: number; height: number }> = {};
   const add = async (label: string, data: Buffer) => {
@@ -42,8 +43,8 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   let cropConfidence: number | undefined;
   if (request.kind === 'full_wrap') {
     crop = chosenCrop;
-    cropConfidence = request.crop ? 1 : 0.4;
-    const segments = await segmentWrap(request.data, crop!, limits.maxPixels);
+    cropConfidence = detection!.confidence;
+    const segments = await segmentWrap(request.data, crop!, limits.maxPixels, meta);
     await add('back', segments.back);
     await add('spine', segments.spine);
     await add('front', segments.front);
@@ -59,7 +60,7 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
     id: crypto.randomUUID(), mediaItemId: request.mediaItemId, provider: request.provider ?? 'local', kind: request.kind,
     authenticity: request.authenticity ?? 'user_supplied', sourceUrl: request.sourceUrl, acquiredAt: new Date().toISOString(),
     hash: meta.hash, width: meta.width, height: meta.height, format: meta.format, bytes: meta.bytes,
-    crop, cropConfidence, pinned: request.pinned ?? false,
+    crop, cropConfidence, cropMethod: detection?.method, pinned: request.pinned ?? false,
     derivatives: { original: { path: originalPath, bytes: meta.bytes, width: meta.width, height: meta.height }, ...outputs },
     processingMs: Math.round(performance.now() - start)
   };
@@ -74,7 +75,7 @@ export async function correctCrop(store: ArtworkStore, id: string, crop: Crop) {
   if (record.kind !== 'full_wrap') throw new Error('Artwork is not a full wrap');
   validateCrop(crop, record.width);
   const original = await store.readFile(record.derivatives.original.path);
-  const segments = await segmentWrap(original, crop);
+  const segments = await segmentWrap(original, crop, defaultLimits.maxPixels, record);
   const outputHash = createHash('sha256').update(`${record.hash}:${record.kind}:${JSON.stringify(crop)}`).digest('hex');
   for (const [label, data] of Object.entries(segments)) {
     const path = await store.putFile(outputHash, `${label}.png`, data);
@@ -89,6 +90,7 @@ export async function correctCrop(store: ArtworkStore, id: string, crop: Crop) {
   }
   record.crop = crop;
   record.cropConfidence = 1;
+  record.cropMethod = 'manual';
   store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(record), id);
   return record;
 }

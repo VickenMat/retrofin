@@ -34,11 +34,46 @@ export function estimateCrop(width: number, height: number, format: 'dvd' | 'blu
   return { crop, confidence: 0.4, method: 'proportional_estimate' as const };
 }
 
-export async function segmentWrap(data: Buffer, crop: Crop, maxPixels = defaultLimits.maxPixels) {
-  const { width, height } = await inspectImage(data, { ...defaultLimits, maxPixels });
+export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd', dimensions?: { width: number; height: number }) {
+  const meta = dimensions ?? await inspectImage(data);
+  const estimate = estimateCrop(meta.width, meta.height, format);
+  const resized = await sharp(data).resize({ width: Math.min(meta.width, 1024), height: 320, fit: 'fill' }).grayscale().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = resized.info;
+  const profile = new Float64Array(width);
+  for (let x = 1; x < width; x++) {
+    let sum = 0;
+    for (let y = 0; y < height; y++) sum += Math.abs(resized.data[y * width + x] - resized.data[y * width + x - 1]);
+    profile[x] = sum / height;
+  }
+  const find = (expected: number) => {
+    const center = Math.round(expected * width / meta.width);
+    const radius = Math.max(5, Math.round(width * 0.035));
+    const values: number[] = [];
+    let best = center;
+    for (let x = Math.max(1, center - radius); x <= Math.min(width - 1, center + radius); x++) {
+      values.push(profile[x]!);
+      if (profile[x]! > profile[best]!) best = x;
+    }
+    values.sort((a, b) => a - b);
+    const median = values[Math.floor(values.length / 2)] ?? 1;
+    return { x: Math.round(best * meta.width / width), ratio: profile[best]! / Math.max(1, median) };
+  };
+  const left = find(estimate.crop.backEnd);
+  const right = find(estimate.crop.spineEnd);
+  const plausible = right.x > left.x && right.x - left.x >= meta.width * 0.02 && right.x - left.x <= meta.width * 0.14;
+  const strength = Math.min(left.ratio, right.ratio);
+  if (!plausible || strength < 2) return { ...estimate, method: 'proportional_estimate' as const };
+  const crop = validateCrop({ backEnd: left.x, spineEnd: right.x }, meta.width);
+  return { crop, confidence: Math.min(0.9, 0.5 + (strength - 2) * 0.12), method: 'edge_detection' as const };
+}
+
+export async function segmentWrap(data: Buffer, crop: Crop, maxPixels = defaultLimits.maxPixels, dimensions?: { width: number; height: number }) {
+  const { width, height } = dimensions ?? await inspectImage(data, { ...defaultLimits, maxPixels });
   validateCrop(crop, width);
   const part = (left: number, partWidth: number) => sharp(data, { limitInputPixels: maxPixels }).extract({ left, top: 0, width: partWidth, height }).png().toBuffer();
-  const [back, spine, front] = await Promise.all([part(0, crop.backEnd), part(crop.backEnd, crop.spineEnd - crop.backEnd), part(crop.spineEnd, width - crop.spineEnd)]);
+  const back = await part(0, crop.backEnd);
+  const spine = await part(crop.backEnd, crop.spineEnd - crop.backEnd);
+  const front = await part(crop.spineEnd, width - crop.spineEnd);
   return { back, spine, front };
 }
 

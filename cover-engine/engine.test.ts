@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
 import { importArtwork, correctCrop } from './processor.ts';
-import { inspectImage, estimateCrop, segmentWrap } from './image.ts';
+import { inspectImage, estimateCrop, detectCrop, segmentWrap } from './image.ts';
 import { scoreCandidate, selectArtwork } from './matching.ts';
 import { LocalProvider, MockProvider, searchProviders } from './providers.ts';
 import { JobQueue } from './queue.ts';
@@ -56,6 +56,10 @@ test('crop geometry accepts varying spine widths and DVD/Blu-ray estimates', asy
   await assert.rejects(segmentWrap(data, { backEnd: 500, spineEnd: 450 }));
   assert.notDeepEqual(estimateCrop(3000, 2000, 'dvd').crop, estimateCrop(3000, 2000, 'bluray').crop);
   assert.equal(estimateCrop(3000, 2000).confidence < 0.6, true);
+  const detected = await detectCrop(data);
+  assert.equal(detected.method, 'edge_detection');
+  assert.ok(Math.abs(detected.crop.backEnd - 420) <= 2);
+  assert.ok(Math.abs(detected.crop.spineEnd - 480) <= 2);
 });
 test('matching gates wrong title, year, season and identifiers; uncertain matches require review', () => {
   assert.equal(scoreCandidate(media, candidate).action, 'apply');

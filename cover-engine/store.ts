@@ -13,13 +13,31 @@ export class ArtworkStore {
     this.db.exec(`PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS artwork (id TEXT PRIMARY KEY, media_id TEXT NOT NULL, hash TEXT NOT NULL, kind TEXT NOT NULL, pinned INTEGER NOT NULL, record TEXT NOT NULL, UNIQUE(media_id, hash, kind));
       CREATE INDEX IF NOT EXISTS artwork_media ON artwork(media_id);
+      CREATE TABLE IF NOT EXISTS selections (media_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL, PRIMARY KEY(media_id,kind));
       CREATE TABLE IF NOT EXISTS reviews (media_id TEXT NOT NULL, candidate_id TEXT NOT NULL, score REAL NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(media_id,candidate_id));
       CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, media_id TEXT NOT NULL, status TEXT NOT NULL, attempts INTEGER NOT NULL, next_at INTEGER NOT NULL, error TEXT, UNIQUE(media_id,status));`);
+    if (!this.db.prepare('PRAGMA table_info(selections)').all().some(row => row.name === 'kind')) {
+      this.db.exec(`BEGIN;
+        ALTER TABLE selections RENAME TO selections_legacy;
+        CREATE TABLE selections (media_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL, PRIMARY KEY(media_id,kind));
+        INSERT INTO selections(media_id,kind,artwork_id) SELECT s.media_id,a.kind,s.artwork_id FROM selections_legacy s JOIN artwork a ON a.id=s.artwork_id;
+        DROP TABLE selections_legacy;
+        COMMIT;`);
+    }
   }
   static async open(root: string) { await mkdir(root, { recursive: true, mode: 0o700 }); return new ArtworkStore(root); }
   close() { this.db.close(); }
   list(mediaId: string): ArtworkRecord[] {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
+  }
+  selected(mediaId: string, kind: string): ArtworkRecord | undefined {
+    const row = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=? AND s.kind=?').get(mediaId, kind);
+    return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
+  }
+  select(mediaId: string, artworkId: string) {
+    const row = this.db.prepare('SELECT kind FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
+    if (!row) throw new Error('Artwork does not belong to media item');
+    this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, String(row.kind), artworkId);
   }
   findDuplicate(mediaId: string, hash: string, kind: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);
