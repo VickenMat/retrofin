@@ -66,6 +66,7 @@ test('matching gates wrong title, year, season and identifiers; uncertain matche
   assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, title: 'Wrong Title' } }).action, 'reject');
   assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, year: 1990 } }).action, 'reject');
   assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, ids: { tmdb: '999' } } }).action, 'reject');
+  assert.equal(scoreCandidate({ ...media, upcEan: '123456789012' }, { ...candidate, media: { ...candidate.media, upcEan: '000000000000' } }).action, 'reject');
   const season = { ...media, kind: 'season' as const, seasonNumber: 2 };
   assert.equal(scoreCandidate(season, { ...candidate, media: { ...candidate.media, kind: 'season', seasonNumber: 3 } }).action, 'reject');
   assert.notEqual(scoreCandidate({ ...media, year: undefined, ids: undefined }, { ...candidate, media: { ...candidate.media, year: undefined, ids: undefined } }).action, 'apply');
@@ -74,6 +75,7 @@ test('pinned artwork takes priority', async () => withStore(async store => {
   const a = await importArtwork(store, { mediaItemId: media.itemId, kind: 'front', data: await fixture(200, 300), pinned: true });
   const b = await importArtwork(store, { mediaItemId: media.itemId, kind: 'full_wrap', data: await fixture(), authenticity: 'verified_retail' });
   assert.equal(selectArtwork([b, a])?.id, a.id);
+  assert.equal(selectArtwork([{ ...b, provider: 'external' }, b])?.id, b.id);
 }));
 test('provider failure is isolated and review queue records uncertain candidate', async () => withStore(async store => {
   const uncertain = { ...candidate, media: { ...candidate.media, ids: undefined }, authenticity: 'community' as const, width: 500, height: 400 };

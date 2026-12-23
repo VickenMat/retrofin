@@ -19,4 +19,25 @@ The `version: 1` manifest contains `mediaId`, `suggestedCase`, `availability` (`
 
 The derivative suffix `_192`, `_400`, `_640` or `_1280` means maximum **longest edge in pixels**. The server never upscales. A missing texture is `null`. A consumer should time out or catch failed manifest/image requests and use its existing Jellyfin image and basic CSS case fallback. Browsing must not start provider searches. [Ready](../../cover-engine/fixtures/sample-ready-manifest.json) and [missing](../../cover-engine/fixtures/sample-missing-manifest.json) fictional examples are checked into the repo; their IDs and URLs are illustrative and do not reference real art.
 
-The current token and fixed catalog are development controls, not Jellyfin permission enforcement. Before any non-loopback deployment, replace them with authenticated users and per-item authorization, including checks on each image route. Keep provider credentials server-side. Future administrative endpoints for rescan, candidate review and cache management are not implemented.
+The current token and fixed catalog are development controls, not Jellyfin permission enforcement. Before any non-loopback deployment, replace them with authenticated users and per-item authorization, including checks on each image route. Keep provider credentials server-side. CE-4 adds local rescan and candidate review routes below; automated cache eviction is not implemented.
+
+## CE-4 additive admin routes
+
+All routes below require the existing session cookie; mutations also require same-origin `Origin` and `X-Cover-Admin: 1`. The v1 media manifest shape and existing routes remain compatible. Import roots are shown by opaque ID and label; raw paths and job source paths are not returned.
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /v1/admin/overview` | Actual artwork, job, review, catalog-missing and tracked cache counts; scan times. |
+| `GET /v1/admin/import-directories` | Configured directory labels and scan state. |
+| `POST /v1/admin/import-directories` | Add root with `{ "path": "/absolute/path", "intervalMs": 300000, "autoApply": false }`. |
+| `POST /v1/admin/import-directories/{id}/scan` | Manual reconciliation. |
+| `POST /v1/admin/import-directories/{id}/disable` | Stop watching/scanning a root. |
+| `GET /v1/admin/jobs` | Import jobs without source paths. |
+| `GET /v1/admin/library` | Safe metadata for imported artwork candidates and selections. |
+| `POST /v1/admin/jobs/{id}/retry` | Retry a failed/cancelled job. |
+| `POST /v1/admin/jobs/{id}/cancel` | Cancel a pending job. |
+| `POST /v1/admin/jobs/{id}/approve` | `{ "mediaId": "...", "pin": false }` approves a review candidate. |
+| `GET /v1/admin/wanted` | Missing kinds and authentic-art status for fixture catalog. |
+| `GET /v1/admin/providers` | Local provider state and disabled external-provider placeholders. |
+
+The optional `provenanceNote`, `rightsNotes` and `release` fields extend record and manifest provenance. Consumers that only read CE-3 fields continue to work. The `wanted` endpoint uses only the mock catalog until a permission-aware Jellyfin catalog adapter exists.

@@ -8,6 +8,7 @@ import { artworkManifest, mockCatalog } from './manifest.ts';
 import { importArtwork, correctCrop } from './processor.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
+import { WatchedArtwork } from './watched.ts';
 
 const json = (res: ServerResponse, status: number, value: unknown) => {
   const body = JSON.stringify(value);
@@ -31,13 +32,16 @@ async function jsonBody(req: IncomingMessage) {
   catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
 }
 class HttpError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
-const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
+const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
 export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string }) {
   sharp.cache(false);
   sharp.concurrency(2);
   const store = await ArtworkStore.open(options.dataDirectory);
+  const watched = new WatchedArtwork(store, mockCatalog);
+  await watched.scan();
+  watched.start();
   const token = options.token ?? randomBytes(32).toString('hex');
   const adminHtml = await readFile(fileURLToPath(new URL('./admin.html', import.meta.url)));
   let processing: Promise<unknown> = Promise.resolve();
@@ -69,6 +73,42 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (!url.pathname.startsWith('/v1/')) throw new HttpError(404, 'Not found');
       if (!new RegExp(`(?:^|;\\s*)rf_cover=${token}(?:;|$)`).test(req.headers.cookie ?? '')) throw new HttpError(401, 'Authentication required');
       if (method !== 'GET') checkMutation(req, host, true);
+      if (method === 'GET' && url.pathname === '/v1/admin/overview') {
+        const files = new Map<string, number>();
+        for (const media of Object.values(mockCatalog)) for (const record of store.list(media.itemId)) for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
+        const missingArtwork = Object.values(mockCatalog).filter(media => artworkManifest(store, media).availability === 'missing').length;
+        return json(res, 200, { ...watched.overview(), missingArtwork, trackedCacheBytes: [...files.values()].reduce((a, b) => a + b, 0) });
+      }
+      if (method === 'GET' && url.pathname === '/v1/admin/import-directories') return json(res, 200, watched.directories().map(({ path, ...root }) => ({ ...root, label: path.split('/').at(-1) })));
+      if (method === 'POST' && url.pathname === '/v1/admin/import-directories') {
+        const input = await jsonBody(req);
+        if (typeof input.path !== 'string' || typeof input.intervalMs !== 'number' && input.intervalMs !== undefined || typeof input.autoApply !== 'boolean' && input.autoApply !== undefined) throw new HttpError(400, 'Invalid directory configuration');
+        const root = await watched.addDirectory(input.path, input.intervalMs as number | undefined, input.autoApply as boolean | undefined);
+        const { path: _path, ...safe } = root;
+        return json(res, 201, { ...safe, label: root.path.split('/').at(-1) });
+      }
+      const directoryRoute = url.pathname.match(/^\/v1\/admin\/import-directories\/([a-f0-9-]{36})\/(scan|disable)$/);
+      if (method === 'POST' && directoryRoute) {
+        if (directoryRoute[2] === 'disable') { watched.disable(directoryRoute[1]!); return json(res, 200, { disabled: true }); }
+        return json(res, 200, await watched.scan(directoryRoute[1]!));
+      }
+      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
+      if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, Object.values(mockCatalog).flatMap(media => store.list(media.itemId).map(record => ({ id: record.id, mediaId: media.itemId, title: media.title, kind: record.kind, authenticity: record.authenticity, provider: record.provider, width: record.width, height: record.height, pinned: record.pinned, selected: store.selected(media.itemId, record.kind)?.id === record.id }))));
+      const jobRoute = url.pathname.match(/^\/v1\/admin\/jobs\/([a-f0-9-]{36})\/(retry|cancel|approve)$/);
+      if (method === 'POST' && jobRoute) {
+        if (jobRoute[2] === 'retry') { watched.retry(jobRoute[1]!); return json(res, 200, { retried: true }); }
+        if (jobRoute[2] === 'cancel') { watched.cancel(jobRoute[1]!); return json(res, 200, { cancelled: true }); }
+        const input = await jsonBody(req);
+        if (typeof input.mediaId !== 'string') throw new HttpError(400, 'Media ID required');
+        const { source: _source, ...job } = watched.approve(jobRoute[1]!, input.mediaId, input.pin === true);
+        return json(res, 200, job);
+      }
+      if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, Object.values(mockCatalog).map(media => {
+        const manifest = artworkManifest(store, media);
+        const missing = (['full_wrap','front','back','spine','disc','interior'] as const).filter(kind => kind === 'full_wrap' ? !manifest.textures.original : kind === 'interior' ? !store.selected(media.itemId, 'interior') : !manifest.textures[kind]);
+        return { mediaId: media.itemId, title: media.title, mediaType: media.kind, caseFormat: manifest.suggestedCase, availability: manifest.availability, reviewStatus: watched.listJobs().some(job => job.media_id === media.itemId && job.status === 'needs_review') ? 'needs_review' : 'none', missing, missingAuthentic: !store.list(media.itemId).some(record => record.authenticity === 'verified_retail' && (record.kind === 'full_wrap' || record.kind === 'front')) };
+      }));
+      if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'User-authorized local files only' }, ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 3, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Pending authorized access and image-use review' }))]);
       const mediaRoute = url.pathname.match(/^\/v1\/media\/([a-z0-9_-]+)\/(manifest|artwork)$/);
       if (mediaRoute) {
         const media = mockCatalog[mediaRoute[1]!];
@@ -119,7 +159,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(options.port ?? 0, '127.0.0.1', resolve); });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
-  return { server, store, token, url: `http://127.0.0.1:${address.port}`, close: async () => { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); store.close(); } };
+  return { server, store, watched, token, url: `http://127.0.0.1:${address.port}`, close: async () => { watched.close(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); store.close(); } };
 }
 function checkMutation(req: IncomingMessage, host: string, header: boolean) {
   const origin = req.headers.origin;
