@@ -4,16 +4,16 @@ import { join } from 'node:path';
 
 const shots = join(process.cwd(),'test-artifacts','screenshots',process.env.RETROFIN_BROWSER || '');
 mkdirSync(shots,{recursive:true});
-const shot = (page: import('@playwright/test').Page, name: string) => page.screenshot({path:join(shots,`${name}.png`),animations:'disabled'});
+const shot = (page: import('@playwright/test').Page, name: string) => page.screenshot({path:join(shots,`${name}.png`),animations:'allow'});
 
 test('home sections follow the required order and use distinct card types', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
   await expect(page.locator('.browse-row')).toHaveCount(5);
-  await expect(page.locator('.browse-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-shelf')))).resolves.toEqual(['continue','movies','series','collections','live']);
+  await expect(page.locator('.browse-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-shelf')))).resolves.toEqual(['libraries','continue','movies','series','live']);
   await expect(page.locator('.continue-card')).toHaveCount(3);
-  await expect(page.locator('.channel-card')).toHaveCount(4);
-  await expect(page.locator('.live-section .case-shell')).toHaveCount(0);
+  await expect(page.locator('.channel-case')).toHaveCount(4);
+  await expect(page.locator('[data-shelf=live] .case-shell')).toHaveCount(4);
   await shot(page,'homepage-1920');
   await page.locator('[data-view="cover"]').click();
   await shot(page,'cover-view');
@@ -26,7 +26,7 @@ test('home sections follow the required order and use distinct card types', asyn
 test('directional focus moves by shelf and returns from details', async ({page}) => {
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
-  const first=page.locator('.browse-target[tabindex="0"]');
+  const first=page.locator('[data-shelf=movies] .browse-target').first();
   await first.focus();
   const start=await first.getAttribute('data-focus-key');
   await page.keyboard.press('ArrowRight');
@@ -34,7 +34,7 @@ test('directional focus moves by shelf and returns from details', async ({page})
   expect(right).not.toBe(start);
   await page.keyboard.press('ArrowDown');
   const down=await page.locator('.browse-target:focus').getAttribute('data-focus-key');
-  expect(down?.startsWith('movies:')).toBeTruthy();
+  expect(down?.startsWith('series:')).toBeTruthy();
   await shot(page,'remote-focus');
   await page.keyboard.press('Enter');
   await expect(page.locator('.detail')).toBeVisible();

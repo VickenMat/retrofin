@@ -65,7 +65,7 @@ test('shelf controls sit above the track, scroll complete cases, and hide when u
   })).toBeTruthy();
   await next.click();
   await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(5);
-  await shelf.getByRole('button',{name:/View all Movies/}).click();
+  await shelf.getByRole('button',{name:/View all New Releases \(Movies\)/}).click();
   await expect(page.getByRole('heading',{name:/Movies/}).first()).toBeVisible();
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.setViewportSize({width:2600,height:1080});
@@ -109,13 +109,13 @@ test('one viewport-contained spine preview follows hover and directional focus',
   const before=await position();
   await first.hover();
   const popup=page.getByRole('tooltip');
-  await expect(popup).toContainText('Night Drive');
+  await expect(popup).toContainText((await first.getAttribute('aria-label'))!.replace(/^View (.*), \d+$/,'$1'));
   await expect(popup.locator('.cover-image')).toBeVisible();
   expect(await position()).toEqual(before);
   await first.focus();
   await page.keyboard.press('ArrowRight');
   await expect(second).toBeFocused();
-  await expect(popup).toContainText('The Moon Garden');
+  await expect(popup).toContainText((await second.getAttribute('aria-label'))!.replace(/^View (.*), \d+$/,'$1'));
   await expect(popup).toHaveCount(1);
   const bounds=(await popup.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(0);
@@ -159,6 +159,12 @@ test('header search opens on demand and profile actions remain navigable',async(
   await expect(page.getByRole('menuitem',{name:'Profile',exact:true})).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem',{name:'Settings',exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem',{name:'Favorites',exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem',{name:'Continue Watching',exact:true})).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem',{name:'Surprise Me',exact:true})).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem',{name:/Dashboard/})).toBeFocused();
   await expect(page.getByRole('menuitem',{name:/Metadata Manager/})).toBeVisible();

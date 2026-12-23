@@ -24,6 +24,9 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
       <div id="profile-menu" class="more-menu" ${menuOpen?'':'hidden'} role="menu" aria-label="Profile menu">
         ${menuButton('Profile','profile','data-section="settings" data-profile')}
         ${menuButton('Settings','settings','data-section="settings"')}
+        <button role="menuitem" data-section="favorites">Favorites</button>
+        <button role="menuitem" data-section="continue">Continue Watching</button>
+        <button role="menuitem" data-surprise>Surprise Me</button>
         <div role="separator"></div>
         ${menuButton('Dashboard','dashboard','data-account="Dashboard"',true)}
         ${menuButton('Metadata Manager','metadata','data-account="Metadata Manager"',true)}

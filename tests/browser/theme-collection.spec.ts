@@ -50,7 +50,7 @@ for(const theme of ['store','collector','theater']){
     await page.locator('[data-view="spine"]').click();
     await track.locator('.media-card').first().focus();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByRole('tooltip')).toContainText('The Moon Garden');
+    await expect(page.getByRole('tooltip')).toContainText((await track.locator('.media-card:focus').getAttribute('aria-label'))!.replace(/^View (.*), \d+$/,'$1'));
     await page.keyboard.press('Escape');
     await page.locator('[data-view="showcase"]').click();
     await expect(track).toHaveClass(/view-showcase/);
@@ -66,6 +66,7 @@ for(const theme of ['store','collector','theater']){
     await page.getByRole('button',{name:'Skip animation'}).click();
     await expect(page.getByText('Simulated resume · A Room for Rain · 10:42')).toBeVisible();
     await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
+    await page.locator('[data-library-group]').selectOption('genre');
     await page.locator('[data-group-value="Adventure"]').click();
     await expect(page.locator('.wall-track').first()).toBeVisible();
     await page.setViewportSize({width:390,height:844});

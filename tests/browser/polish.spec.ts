@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const pictures=join(process.cwd(),'test-artifacts','visual-polish',process.env.RETROFIN_BROWSER || 'chrome');
 mkdirSync(pictures,{recursive:true});
-const screenshot=(page:Page,name:string)=>page.screenshot({path:join(pictures,`${name}.png`),animations:'disabled'});
+const screenshot=(page:Page,name:string)=>page.screenshot({path:join(pictures,`${name}.png`),animations:'allow'});
 
 test('hover and remote focus lift a case without changing neighboring layout',async ({page})=>{
   await page.setViewportSize({width:1010,height:920});
@@ -14,11 +14,13 @@ test('hover and remote focus lift a case without changing neighboring layout',as
   const shell=first.locator('.case-shell');
   const neighbor=track.locator('.media-card').nth(1);
   const original=await shell.evaluate(el=>getComputedStyle(el).transform);
-  const box=await neighbor.boundingBox();
+  const position=()=>neighbor.evaluate(el=>[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight]);
+  await expect(neighbor).toBeVisible();
+  const box=await position();
   await first.hover();
   await expect(shell).not.toHaveCSS('transform',original);
   await expect(first.locator('.card-meta')).toHaveCSS('opacity','1');
-  expect(await neighbor.boundingBox()).toEqual(box);
+  expect(await position()).toEqual(box);
   await page.mouse.move(2,2);
   await first.focus();
   await page.keyboard.press('ArrowRight');
@@ -73,7 +75,7 @@ test('episode rows update without remounting the case and launch the selected ep
   await screenshot(page,'television-details');
   await page.locator('[data-season-card="2"]').click();
   await expect(page.locator('.episode')).toHaveCount(2);
-  await expect(page.getByText('Rooms We Leave Behind',{exact:true})).toBeVisible();
+  await expect(page.locator('.episode-list').getByText('Rooms We Leave Behind',{exact:true})).toBeVisible();
   await expect(viewer).toHaveAttribute('data-render-instance','initial');
   await page.getByRole('button',{name:/Play The Seventh Door demo/}).click();
   const dialog=page.getByRole('dialog',{name:'Disc Launch demo'});

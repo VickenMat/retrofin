@@ -8,10 +8,11 @@ import './styles/polish.css';
 import './styles/interaction.css';
 import './styles/themes.css';
 import './styles/physical.css';
+import './styles/collectionWall.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
-import { detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
+import { caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
@@ -20,12 +21,12 @@ import { betaSettings } from './components/betaSettings.ts';
 import { headerControls } from './components/header.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
-import { caseDisplayRatio, initialCaseAngle } from './components/caseGeometry.ts';
+import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
-import { normalizeHomeOrder, settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
-import { homeSectionOrder, type HomeSection } from './data/browse.ts';
+import { settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
+import { accessibleLibraries, canBrowseTitle, demoLibraries, homeSectionLabels, homeSectionOrder, homePreferences, type HomeSection, type LibraryDestination } from './data/home.ts';
 import type { ArtworkManifest } from '../cover-engine/manifest.ts';
 
 type Section = BrowseSection | 'settings';
@@ -34,12 +35,13 @@ const artworkClient = new ArtworkClient();
 const configuredServerName = String(import.meta.env.VITE_JELLYFIN_SERVER_NAME ?? 'Jellyfin');
 let caseMotion: CaseMotion | undefined;
 const shelfArtwork = new Map<string,ArtworkManifest>();
-let wallCapacity = 1;
+let wallCapacity = 6;
+let libraries=accessibleLibraries(demoLibraries);
 let shelfPositions: number[] = [];
 let savedBrowse: HTMLElement | undefined;
-const initialPose = (): CasePose => ({angle:initialCaseAngle, open:false, manual:false});
+const initialPose = (): CasePose => ({angle:0,open:false,manual:false,remaining:360,revealed:false});
 let detailArtworkRequest: AbortController | null = null;
-const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined };
+const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined, chapters:undefined, premiereDate:undefined };
 app.addEventListener('load',event=>{
   const image=event.target as HTMLElement;
   if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');
@@ -69,7 +71,7 @@ async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'
 const shelfSize = (): ArtworkSize => settings.preset==='performance'?192:settings.preset==='showcase'?640:400;
 async function loadShelfArtwork(): Promise<void> {
   try {
-    const manifests=await artworkClient.getShelfManifests(shelfSize(),new Set(titles.map(item=>item.id)));
+    const manifests=await artworkClient.getShelfManifests(shelfSize(),new Set(titles.filter(item=>canBrowseTitle(item,libraries)).map(item=>item.id)));
     for (const manifest of manifests) {
       shelfArtwork.set(manifest.mediaId,manifest);
       if (state.selected !== manifest.mediaId || !getArtwork(manifest.mediaId)) setArtwork(manifest.mediaId,manifest);
@@ -84,10 +86,11 @@ async function loadShelfArtwork(): Promise<void> {
 
 async function loadLocalReference(): Promise<void> {
   try {
+    if(!canBrowseTitle(localReference,libraries))return;
     const manifest=await artworkClient.getManifest('local-reference',shelfSize());
     if(manifest.availability!=='ready' || !publicTextureUrl(manifest.textures.front)) return;
     const decoded=await decodedManifest(manifest,['front']);
-    if(!decoded.textures.front) return;
+    if(!decoded.textures.front || !canBrowseTitle(localReference,libraries)) return;
     const shelf={...decoded,textures:{...decoded.textures,spine:manifest.textures.spine}};
     shelfArtwork.set(localReference.id,shelf);
     setArtwork(localReference.id,shelf);
@@ -126,6 +129,10 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const validView = (value: string | null): value is View => ['cover','spine','showcase'].includes(value || '');
 const saved = (() => { try { return JSON.parse(localStorage.getItem('retrofin:settings') || '{}') as Record<string, unknown>; } catch { return {}; } })();
 const clamp = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+const homeKey='retrofin:home:'+JSON.stringify(['local','demo']);
+const storedHome=(()=>{try{return JSON.parse(localStorage.getItem(homeKey)??'null') as unknown;}catch{return null;}})();
+const storedLibraries={movies:saved.moviesPrefs,series:saved.seriesPrefs,...(saved.libraryPrefs && typeof saved.libraryPrefs==='object' ? saved.libraryPrefs : {})} as Record<string,unknown>;
+const libraryPrefs=new Map<string,LibraryPrefs>();
 const settings = {
   material: ['theme','walnut','oak','black','metal'].includes(String(saved.material)) ? String(saved.material) : 'theme',
   light: clamp(saved.light, 0, 100, 60), accent: /^#[0-9a-fA-F]{6}$/.test(String(saved.accent)) ? String(saved.accent) : '',
@@ -151,9 +158,8 @@ const state = {
   staticView: motionQuery.matches || settings.staticView, scrollY: 0, favorite: new Set<string>(), watched: new Set<string>(),
   wrapTitle: null as string | null, wrapUrl: null as string | null, overrideTitle: '',
   focusedKey: null as string | null, collectionId: null as string | null, menuOpen: false, searchOpen:false,
-  homeOrder: normalizeHomeOrder(saved.homeOrder), hiddenHome: Array.isArray(saved.hiddenHome)?saved.hiddenHome.filter((item):item is HomeSection=>homeSectionOrder.includes(item)):[] as HomeSection[],
-  libraryPrefs: {movies:normalizePrefs(saved.moviesPrefs),series:normalizePrefs(saved.seriesPrefs)} as Record<'movies'|'series',LibraryPrefs>,
-  filterOpen:false, wallLimit:48, groupPage:0, settingsCategory:'RetroFin appearance' as SettingsCategory
+  libraryId:null as string|null, homeOrder:homePreferences(storedHome,saved.homeOrder,saved.hiddenHome),
+  filterOpen:false, wallStart:0, wallLimit:48, groupPage:0, settingsCategory:'RetroFin appearance' as SettingsCategory
 };
 app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
 const spinePreview = new SpinePreview(app,state.watched);
@@ -162,8 +168,21 @@ let activeLaunch: (() => void) | undefined;
 let launchOverlay: HTMLDialogElement | undefined;
 let launchArtworkRequest: AbortController | undefined;
 
-function saveSettings(): void { localStorage.setItem('retrofin:settings', JSON.stringify({...settings,homeOrder:state.homeOrder,hiddenHome:state.hiddenHome,moviesPrefs:state.libraryPrefs.movies,seriesPrefs:state.libraryPrefs.series})); }
-function currentPrefs():LibraryPrefs { return state.libraryPrefs[state.section==='series'?'series':'movies']; }
+function saveSettings(): void {
+  localStorage.setItem('retrofin:settings',JSON.stringify({...settings,libraryPrefs:{...storedLibraries,...Object.fromEntries(libraryPrefs)}}));
+}
+function saveHome():void { localStorage.setItem(homeKey,JSON.stringify({version:2,sections:state.homeOrder})); }
+if(storedHome===null&&(Array.isArray(saved.homeOrder)||Array.isArray(saved.hiddenHome)))saveHome();
+function currentLibrary():LibraryDestination|undefined { return libraries.find(entry=>entry.id===state.libraryId); }
+function currentPrefs():LibraryPrefs {
+  const id=state.collectionId?`collection:${state.collectionId}`:currentLibrary()?.id??state.section;
+  let prefs=libraryPrefs.get(id);
+  if(!prefs){
+    prefs=normalizePrefs(Object.hasOwn(storedLibraries,id)?storedLibraries[id]:id==='movies'?saved.moviesPrefs:id==='series'?saved.seriesPrefs:undefined);
+    libraryPrefs.set(id,prefs);
+  }
+  return prefs;
+}
 const updateFocusAttributes = ['data-library-sort','data-library-group','data-shelf-capacity','data-sort-order','data-filter-toggle','data-view','data-library-filter','data-settings-category'];
 function renderControlChange(fallback?: string): void {
   const active = document.activeElement as HTMLElement | null;
@@ -178,7 +197,7 @@ function renderControlChange(fallback?: string): void {
 }
 function updateLibrary():void {
   saveSettings();
-  state.wallLimit=48;
+  state.wallStart=0;state.wallLimit=48;
   state.groupPage=0;
   renderControlChange('.library-toolbar [data-filter-toggle]');
 }
@@ -187,6 +206,8 @@ function applySettings(): void {
   app.dataset.theme = settings.theme;
   document.documentElement.dataset.theme = settings.theme;
   document.title = brandName(settings.brand, configuredServerName);
+  const logo=app.querySelector<HTMLImageElement>('.brand picture img');
+  if(logo)logo.src=brandLogo();
   app.dataset.preset = settings.preset;
   app.dataset.mode = settings.mode;
   if (settings.accent) app.style.setProperty('--accent', settings.accent);
@@ -198,11 +219,16 @@ function applySettings(): void {
   app.style.setProperty('--motion-duration', `${Math.round(settings.animation * 2)}ms`);
   app.style.setProperty('--open-duration', `${Math.round(settings.animation * 5)}ms`);
 }
-function navButton(section: Section, icon: string, label: string): string {
-  return `<button data-section="${section}" class="${state.section === section && !state.selected ? 'active' : ''}" ${state.section === section && !state.selected ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${icon}</span><span>${label}</span></button>`;
+function navButton(section:Section,label:string,library?:LibraryDestination):string {
+  const current=state.section===section && (!library || state.libraryId===library.id) && !state.selected;
+  return `<button data-section="${section}" ${library?`data-library="${escapeHtml(library.id)}"`:''} ${current?'class="active" aria-current="page"':''}>${escapeHtml(label)}</button>`;
 }
-function shell(): string {
-  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${escapeHtml(document.title)} home"><span class="brand-icon">▣</span><span>${document.title==='RetroFin'?'Retro<span>Fin</span>':escapeHtml(document.title)}</span></button><nav class="top-nav" aria-label="Primary">${navButton('home','','Home')}${navButton('movies','','Movies')}${navButton('series','','TV Shows')}${navButton('collections','','Collections')}${navButton('live','','Live TV')}</nav>${headerControls(state.query,state.searchOpen,state.menuOpen)}</header><div id="content"></div><footer class="site-footer"><span>RETROFIN · A PERSONAL VIDEO STORE</span><span>FICTIONAL DEMO COLLECTION</span></footer></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
+function brandLogo():string { return settings.theme==='collector'?'/art/studio/retrofin-ink.svg':'/art/studio/retrofin.svg'; }
+function shell():string {
+  const brand=escapeHtml(document.title);
+  const wordmark=document.title==='RetroFin'?`<picture><source media="(max-width:590px)" srcset="/art/studio/mark.svg"><img src="${brandLogo()}" alt=""></picture>`:`<img class="server-mark" src="/art/studio/mark.svg" alt=""><span>${brand}</span>`;
+  const navigation=libraries.map(library=>navButton(library.kind,library.id==='series'?'TV Shows':library.name,library)).join('');
+  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${brand} home">${wordmark}</button><nav class="top-nav" aria-label="Primary">${navButton('home','Home')}${navigation}</nav>${headerControls(state.query,state.searchOpen,state.menuOpen)}</header><div id="content"></div><footer class="site-footer"><span>RETROFIN</span><span>FICTIONAL DEMO COLLECTION</span></footer></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
 }
 function render(preserveFocus = false): void {
   spinePreview.close();
@@ -222,20 +248,20 @@ function renderContent(): void {
     layoutShelves();
     return;
   }
-  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front))
+  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),titles.filter(item=>canBrowseTitle(item,libraries)))
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
-      ${refinementSettings(state.settingsCategory,state.homeOrder,state.hiddenHome,settings.preset)}
+      ${refinementSettings(state.settingsCategory,state.homeOrder,settings.preset)}
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
       ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
-    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder.filter(item=>!state.hiddenHome.includes(item)),libraryPrefs:state.libraryPrefs,filterOpen:state.filterOpen,wallLimit:state.wallLimit,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
+    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),filterOpen:state.filterOpen,wallLimit:state.wallLimit,wallStart:state.wallStart,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
-      enabled:settings.autoRotate&&!launchOverlay, staticView:state.staticView, seconds:settings.revolution
+      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay, staticView:state.staticView, seconds:settings.revolution
     }));
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
@@ -253,8 +279,15 @@ function layoutShelves(): void {
   const wall = content.querySelector<HTMLElement>('.wall-track');
   const card = wall?.querySelector<HTMLElement>('.media-card');
   if (wall && card) {
+    const wallTop=wall.getBoundingClientRect().top+window.scrollY;
+    const roomy=window.innerWidth>=1000 && window.innerHeight>=680;
+    const faceWidth=roomy?Math.max(92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-56)/caseDisplayRatio))):undefined;
+    const dimension=faceWidth?`${faceWidth}px`:'';
+    if(app.style.getPropertyValue('--fitted-wall-face')!==dimension)app.style.setProperty('--fitted-wall-face',dimension);
     const gap = parseFloat(getComputedStyle(wall).columnGap) || 0;
-    const capacity = shelfCapacity(wall.clientWidth-shelfInsets(wall),(parseFloat(getComputedStyle(card).width)||card.offsetWidth),gap,currentPrefs().casesPerShelf);
+    const width=parseFloat(getComputedStyle(card).width)||card.offsetWidth;
+    if(!width||!wall.clientWidth)return;
+    const capacity = shelfCapacity(wall.clientWidth-shelfInsets(wall),width,gap,currentPrefs().casesPerShelf||Infinity);
     if (capacity !== wallCapacity) {
       const active = (document.activeElement as HTMLElement)?.dataset.focusKey;
       const y = window.scrollY;
@@ -299,6 +332,8 @@ function selectSeason(number: number): void {
   if (select) select.value=String(number);
   list.innerHTML=episodeRows(item,number);
   list.setAttribute('aria-label',`Season ${number} episodes`);
+  const liner=app.querySelector('.lid-liner');
+  if(liner)liner.innerHTML=caseInsert(item,number);
   announce(`Season ${number} selected.`);
 }
 
@@ -322,7 +357,7 @@ function leaveCase(): void {
   state.pose=initialPose();
 }
 function openTitle(id: string): void {
-  if (!titles.some(item => item.id === id)) return;
+  if (!titles.some(item => item.id === id && canBrowseTitle(item,libraries))) return;
   if (!state.selected) {
     state.scrollY = window.scrollY;
     shelfPositions = [...app.querySelectorAll<HTMLElement>('.shelf-track')].map(track=>track.scrollLeft);
@@ -408,7 +443,7 @@ function launch(episodeIndex?:number):void {
 
 function activateMedia(button:HTMLElement):void {
   const item=titles.find(entry=>entry.id===(button.dataset.resume ?? button.dataset.open));
-  if (!item) return;
+  if (!item || !canBrowseTitle(item,libraries)) return;
   if (button.hasAttribute('data-resume')) {
     const resume=resumeEntry(item);
     if(resume)launchFor(item,resume.request,true,resume.season);
@@ -452,7 +487,20 @@ function moveCast(active:HTMLElement,direction:Direction):boolean {
   return true;
 }
 
-function chooseSection(section: Section): void { savedBrowse=undefined;leaveCase();state.section = section; state.selected = null; state.query = ''; state.collectionId = null; state.focusedKey = null; state.menuOpen = false; state.searchOpen = false; state.filterOpen=false; state.wallLimit=48; state.groupPage=0; history.pushState({}, '', location.pathname + location.search); render(); window.scrollTo(0,0); }
+function chooseSection(section:Section,libraryId?:string):void {
+  const library=libraries.find(entry=>libraryId?entry.id===libraryId:entry.kind===section);
+  if(libraryId&&!library)return;
+  if(!library&&['movies','series','collections','live'].includes(section))return;
+  savedBrowse=undefined;
+  leaveCase();
+  state.section=library?.kind??section;
+  state.libraryId=library?.id??null;
+  state.query='';state.collectionId=null;state.focusedKey=null;state.menuOpen=false;state.searchOpen=false;
+  state.filterOpen=false;state.wallStart=0;state.wallLimit=48;state.groupPage=0;
+  history.pushState({},'',location.pathname+location.search);
+  render();
+  window.scrollTo(0,0);
+}
 app.addEventListener('click', event => {
   const target = event.target as HTMLElement;
   const button = target.closest<HTMLElement>('button');
@@ -470,8 +518,18 @@ app.addEventListener('click', event => {
     if (track) stepShelf(track,Number(button.dataset.shelfStep),!motionQuery.matches);
     return;
   }
+  if (button.dataset.library) {
+    chooseSection('home',button.dataset.library);
+    app.querySelector<HTMLElement>(`[data-library="${CSS.escape(button.dataset.library)}"][aria-current="page"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if (button.hasAttribute('data-live-guide')) {
+    const guide=app.querySelector<HTMLDetailsElement>('.live-guide');
+    if(guide){guide.open=!guide.open;guide.querySelector('summary')?.focus();}
+    return;
+  }
   if (button.dataset.open || button.dataset.resume) { activateMedia(button); return; }
-  if (button.dataset.collection) { state.section='collections'; state.collectionId=button.dataset.collection; state.focusedKey=null; render(); window.scrollTo(0,0); return; }
+  if (button.dataset.collection) { savedBrowse=undefined; state.section='collections'; state.collectionId=button.dataset.collection; state.focusedKey=null; state.wallStart=0;state.wallLimit=48;render(); window.scrollTo(0,0); return; }
   if (button.dataset.channel) { announce('Live TV is mock data in this prototype.'); showToast('Mock channel — live playback is not connected.'); return; }
   if (button.hasAttribute('data-more')) { if(state.searchOpen)toggleSearch(false);toggleProfile(!state.menuOpen,true);return; }
   if (button.dataset.account) { toggleProfile(false,true);showToast(`${button.dataset.account} requires a connected Jellyfin account.`);return; }
@@ -484,7 +542,22 @@ app.addEventListener('click', event => {
     return;
   }
   if (button.dataset.settingsCategory) { state.settingsCategory=button.dataset.settingsCategory as SettingsCategory; renderControlChange(); return; }
-  if (button.dataset.homeMove) { const index=state.homeOrder.indexOf(button.dataset.homeMove as HomeSection);const next=index+(button.dataset.direction==='up'?-1:1);if(index>=0&&next>=0&&next<state.homeOrder.length){[state.homeOrder[index],state.homeOrder[next]]=[state.homeOrder[next],state.homeOrder[index]];saveSettings();renderContent();}return; }
+  const homeSection=button.dataset.homeMove??button.dataset.homeRemove??button.dataset.homeAdd;
+  if(homeSection && Object.hasOwn(homeSectionLabels,homeSection)){
+    const section=homeSection as HomeSection;
+    const index=state.homeOrder.indexOf(section);
+    if(button.dataset.homeMove){
+      const next=index+(button.dataset.direction==='up'?-1:1);
+      if(index<0||next<0||next>=state.homeOrder.length)return;
+      [state.homeOrder[index],state.homeOrder[next]]=[state.homeOrder[next],state.homeOrder[index]];
+    }else if(button.dataset.homeRemove&&index>=0)state.homeOrder.splice(index,1);
+    else if(button.dataset.homeAdd&&index<0)state.homeOrder.push(section);
+    saveHome();renderContent();
+    const selector=button.dataset.homeMove?'data-home-move':button.dataset.homeRemove?'data-home-add':'data-home-remove';
+    app.querySelector<HTMLElement>(`[${selector}="${section}"]:not(:disabled), [data-home-reset]`)?.focus({preventScroll:true});
+    return;
+  }
+  if(button.hasAttribute('data-home-reset')){state.homeOrder=[...homeSectionOrder];saveHome();renderContent();app.querySelector<HTMLElement>('[data-home-reset]')?.focus();return;}
   if (button.hasAttribute('data-filter-toggle')) { state.filterOpen=!state.filterOpen;renderControlChange('.library-toolbar [data-filter-toggle]');return; }
   if (button.dataset.groupValue) { currentPrefs().groupValue=button.dataset.groupValue;updateLibrary();window.scrollTo(0,0);return; }
   if (button.hasAttribute('data-clear-alpha')) { currentPrefs().alpha='';updateLibrary();return; }
@@ -493,14 +566,23 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-reset-filters')) { currentPrefs().filters={};currentPrefs().genre='';currentPrefs().groupValue='';currentPrefs().alpha='';updateLibrary();return; }
   if (button.dataset.removeFilter) { const key=button.dataset.removeFilter as FilterKey;currentPrefs().filters[key]=(currentPrefs().filters[key]||[]).filter(value=>value!==button.dataset.filterValue);updateLibrary();return; }
   if (button.hasAttribute('data-sort-order')) { currentPrefs().descending=!currentPrefs().descending;updateLibrary();return; }
-  if (button.hasAttribute('data-load-more')) { const oldLimit=state.wallLimit;state.wallLimit+=48;renderContent();const next=app.querySelectorAll<HTMLElement>('.wall-track .browse-target')[oldLimit];if(next)focusTarget(next);return; }
+  if(button.hasAttribute('data-load-more')||button.hasAttribute('data-wall-previous')){
+    const forward=button.hasAttribute('data-load-more');
+    const focusIndex=forward?state.wallLimit:Math.max(0,state.wallStart-48);
+    state.wallLimit+=forward?48:-48;
+    state.wallStart=Math.max(0,state.wallLimit-144);
+    renderContent();
+    const next=app.querySelectorAll<HTMLElement>('.wall-track .browse-target')[focusIndex-state.wallStart];
+    if(next)focusTarget(next);
+    return;
+  }
   if (button.dataset.alpha) { currentPrefs().alpha=button.dataset.alpha;updateLibrary();window.scrollTo(0,0);return; }
   if (button.hasAttribute('data-play-all')||button.hasAttribute('data-shuffle')) { showToast('Playback is simulated in this demo.');return; }
   if (button.hasAttribute('data-home')) { chooseSection('home'); return; }
   if (button.hasAttribute('data-back')) { goHome(); return; }
   if (button.hasAttribute('data-search')) { toggleSearch(!state.searchOpen); return; }
-  if (button.hasAttribute('data-surprise')) { if (titles.length) openTitle(titles[Math.floor(Math.random()*titles.length)].id); return; }
-  if (button.dataset.view) { if(state.section==='movies'||state.section==='series'){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
+  if (button.hasAttribute('data-surprise')) { state.menuOpen=false;const available=titles.filter(item=>canBrowseTitle(item,libraries));if(available.length)openTitle(available[Math.floor(Math.random()*available.length)].id); return; }
+  if (button.dataset.view) { if(currentLibrary()||state.collectionId){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
   if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
   if (button.hasAttribute('data-launch')) { launch(); return; }
@@ -600,12 +682,12 @@ app.addEventListener('input', event => {
     if(state.selected)history.pushState({},'',location.pathname+location.search);
     leaveCase();
     state.section='home';
+    state.libraryId=null;
     state.collectionId=null;
     state.focusedKey=null;
     renderContent();
     return;
   }
-  if (input.matches('[data-home-visible]')) { const section=input.dataset.homeVisible as HomeSection;state.hiddenHome=input.checked?state.hiddenHome.filter(item=>item!==section):[...state.hiddenHome,section];saveSettings();return; }
   if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();state.filterOpen=true;return; }
   if (input.matches('[data-static]')) { settings.staticView=input.checked;state.staticView=motionQuery.matches||settings.staticView;saveSettings(); caseMotion?.refresh(); return; }
   if (input.matches('[data-setting]')) { const key = input.dataset.setting as 'light'|'accent'|'caseSize'|'density'|'animation'; (settings as Record<string,unknown>)[key] = key === 'accent' ? input.value : Number(input.value); input.parentElement?.querySelector('output')?.replaceChildren(document.createTextNode(`${input.value}%`)); applySettings(); layoutShelves(); saveSettings(); }
@@ -718,7 +800,7 @@ window.addEventListener('popstate', () => {
   state.searchOpen=false;
   state.menuOpen=false;
   leaveCase();
-  state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;
+  state.selected=titles.find(item=>`#${item.id}`===location.hash&&canBrowseTitle(item,libraries))?.id||null;
   render();
   if(state.selected) void loadDetailArtwork(state.selected);
   else {
@@ -760,13 +842,13 @@ function pollGamepad(): void {
 }
 window.addEventListener('gamepadconnected',()=>{if(!gamepadTimer)gamepadTimer=window.setInterval(pollGamepad,120);if(!saved.mode){settings.mode='tenfoot';applySettings();}});
 window.addEventListener('gamepaddisconnected',()=>{if(!navigator.getGamepads?.().some(Boolean)){window.clearInterval(gamepadTimer);gamepadTimer=0;previousButtons.clear();}});
-state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;render();void loadLocalReference();void loadShelfArtwork();
+state.selected=titles.find(item=>`#${item.id}`===location.hash&&canBrowseTitle(item,libraries))?.id||null;render();void loadLocalReference();void loadShelfArtwork();
 
 if(import.meta.env.DEV){
-  (window as Window & {__retrofinBenchmark?:{setSyntheticCount:(count:number)=>number}}).__retrofinBenchmark={setSyntheticCount(count:number){
+  (window as Window & {__retrofinBenchmark?:{setSyntheticCount:(count:number, grouped?:boolean)=>number; setLibraries:(value:LibraryDestination[])=>void}}).__retrofinBenchmark={setSyntheticCount(count:number,grouped=false){
     const base=titles[0]!;titles.splice(0,titles.length);
     for(let i=0;i<count;i++)titles.push({...base,id:`synthetic-${i}`,name:`Case ${String(i).padStart(5,'0')}`,year:1980+i%45,genre:['Drama','Action','Comedy','Mystery'][i%4],genres:i%10===0?['Adventure']:[],progress:undefined});
-    state.section='movies';state.selected=null;state.focusedKey=null;state.libraryPrefs.movies=defaultLibraryPrefs();
+    state.section='movies';state.libraryId='movies';state.selected=null;state.focusedKey=null;state.wallStart=0;state.wallLimit=48;libraryPrefs.set('movies',{...defaultLibraryPrefs(),groupBy:grouped?'genre':'none'});
     const before=performance.now();render();return performance.now()-before;
-  }};
+  },setLibraries(value){libraries=accessibleLibraries(value);chooseSection('home');}};
 }

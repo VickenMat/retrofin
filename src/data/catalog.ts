@@ -7,7 +7,7 @@ export type SortBy = 'name'|'random'|'communityRating'|'criticRating'|'dateAdded
 export type FilterKey = 'watched'|'unwatched'|'inProgress'|'favorites'|'status'|'feature'|'videoType'|'genre'|'rating'|'tag'|'year'|'resolution'|'hdr'|'audio'|'subtitle'|'caseType'|'artwork'|'authenticity';
 export type Filters = Partial<Record<FilterKey,string[]>>;
 export interface LibraryPrefs { groupBy:GroupBy; sortBy:SortBy; descending:boolean; view:View; casesPerShelf:number; filters:Filters; genre:string; groupValue:string; alpha:string; }
-export const defaultLibraryPrefs = ():LibraryPrefs => ({groupBy:'genre',sortBy:'name',descending:false,view:'cover',casesPerShelf:5,filters:{},genre:'',groupValue:'',alpha:''});
+export const defaultLibraryPrefs = ():LibraryPrefs => ({groupBy:'none',sortBy:'name',descending:false,view:'cover',casesPerShelf:0,filters:{},genre:'',groupValue:'',alpha:''});
 export const filterLabels:Record<FilterKey,string>={watched:'Watched',unwatched:'Unwatched',inProgress:'In progress',favorites:'Favorites',status:'Series status',feature:'Features',videoType:'Video type',genre:'Genres',rating:'Parental rating',tag:'Tags',year:'Release year',resolution:'Resolution',hdr:'Dynamic range',audio:'Audio language',subtitle:'Subtitle language',caseType:'Case type',artwork:'Artwork availability',authenticity:'Artwork authenticity'};
 export const filterKeys=Object.keys(filterLabels) as FilterKey[];
 export const nativeFilters=new Set<FilterKey>(['watched','unwatched','inProgress','favorites','status','feature','videoType','genre','rating','tag','year','resolution','hdr','audio','subtitle']);
@@ -55,17 +55,18 @@ export function filterCatalog(items:readonly Title[],filters:Filters,context:Que
   });
 }
 export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=false,context:QueryContext={favorites:new Set(),watched:new Set()}):Title[] {
+  if(sortBy==='name')return [...items].sort((a,b)=>(descending?-1:1)*alpha(a.name,b.name) || alpha(a.id,b.id));
   const key = sortBy === 'releaseDate' ? 'year' : sortBy;
   // Name is the default path. Avoid constructing metadata for every item in a large library.
   const entries = items.map((item, index) => ({
     item, index,
-    value: key === 'name' ? item.name : key === 'random' ? seeded(item.id) : metadata(item, context)[key]
+    value: key === 'random' ? seeded(item.id) : metadata(item, context)[key]
   }));
   entries.sort((a, b) => {
     const comparison = typeof a.value === 'number' && typeof b.value === 'number'
       ? a.value - b.value
       : alpha(String(a.value), String(b.value));
-    return (descending ? -comparison : comparison) || a.index - b.index;
+    return (descending ? -comparison : comparison) || alpha(a.item.id,b.item.id) || a.index - b.index;
   });
   return entries.map(entry => entry.item);
 }
@@ -88,5 +89,5 @@ export function normalizePrefs(value:unknown):LibraryPrefs {
  const groupBy=['genre','decade','year','studio','director','franchise','none'].includes(String(raw.groupBy))?raw.groupBy as GroupBy:fallback.groupBy;
  const sortBy=['name','random','communityRating','criticRating','dateAdded','dateShowAdded','dateEpisodeAdded','datePlayed','parentalRating','releaseDate','runtime'].includes(String(raw.sortBy))?raw.sortBy as SortBy:fallback.sortBy;
  const filters:Filters={};if(raw.filters&&typeof raw.filters==='object')for(const key of filterKeys){const values=(raw.filters as Record<string,unknown>)[key];if(Array.isArray(values))filters[key]=values.filter((v):v is string=>typeof v==='string').slice(0,30);}
- return {groupBy,sortBy,descending:raw.descending===true,view:['cover','spine','showcase'].includes(String(raw.view))?raw.view as View:'cover',casesPerShelf:typeof raw.casesPerShelf==='number'?Math.max(2,Math.min(8,Math.round(raw.casesPerShelf))):5,filters,genre:typeof raw.genre==='string'?raw.genre:'',groupValue:typeof raw.groupValue==='string'?raw.groupValue:'',alpha:typeof raw.alpha==='string'&&/^[A-Z]$/.test(raw.alpha)?raw.alpha:''};
+ return {groupBy,sortBy,descending:raw.descending===true,view:['cover','spine','showcase'].includes(String(raw.view))?raw.view as View:'cover',casesPerShelf:typeof raw.casesPerShelf==='number'?raw.casesPerShelf===0?0:Math.max(2,Math.min(8,Math.round(raw.casesPerShelf))):fallback.casesPerShelf,filters,genre:typeof raw.genre==='string'?raw.genre:'',groupValue:typeof raw.groupValue==='string'?raw.groupValue:'',alpha:typeof raw.alpha==='string'&&/^[A-Z]$/.test(raw.alpha)?raw.alpha:''};
 }

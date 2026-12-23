@@ -7,6 +7,7 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
  await page.setViewportSize({width:1920,height:1080});await page.goto('/');
  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
+ await page.locator('[data-library-group]').selectOption('genre');
  await expect(page.locator('.shelf-section[data-shelf="Adventure"]')).toBeVisible();
  await expect(page.locator('[data-library-sort]')).toHaveValue('name');
  await page.locator('[data-alpha="N"]').click();await expect(page.locator('.wall-mode')).toBeVisible();await expect(page.locator('.active-filters')).toContainText('Letter: N');await page.locator('[data-clear-alpha]').click();
@@ -32,32 +33,33 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
 test('home order and performance preset persist',async({page})=>{
  await page.goto('/');await page.getByRole('button',{name:'Settings',exact:true}).click();
  await page.locator('[data-settings-category="Home"]').click();await page.locator('[data-home-move="live"][data-direction="up"]').click();
- await page.locator('[data-home-visible="collections"]').uncheck();
+ await page.locator('[data-home-remove="libraries"]').click();
  await page.locator('[data-settings-category="Performance"]').click();await page.locator('[data-performance-preset]').selectOption('performance');
  await page.reload();await expect(page.locator('#app')).toHaveAttribute('data-preset','performance');
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Home'}).click();
- await expect(page.locator('.browse-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-shelf')))).resolves.toEqual(['continue','movies','series','live']);
+ await expect(page.locator('.browse-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-shelf')))).resolves.toEqual(['continue','movies','live','series']);
 });
 
 const benchmarkThemes = process.env.RETROFIN_PERF_TEST==='1' ? ['store','collector','theater'] : ['store'];
-for(const theme of benchmarkThemes)for(const count of [100,1000,10000])test(`${theme} synthetic catalog ${count} items stays bounded`,async({page})=>{
+const benchmarkLayouts=process.env.RETROFIN_PERF_TEST==='1'?[false,true]:[false];
+for(const theme of benchmarkThemes)for(const grouped of benchmarkLayouts)for(const count of [100,1000,10000])test(`${theme} synthetic catalog ${count} items stays bounded (${grouped?'grouped':'wall'})`,async({page})=>{
  await page.addInitScript(theme=>localStorage.setItem('retrofin:settings',JSON.stringify({theme})),theme);
  await page.setViewportSize({width:1920,height:1080});
  await page.goto('/');
  await expect(page.locator('#app')).toHaveAttribute('data-theme',theme);
- const result=await page.evaluate(async count=>{
-  const renderMs=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(count:number)=>number}}).__retrofinBenchmark.setSyntheticCount(count);
+ const result=await page.evaluate(async ({count,grouped})=>{
+  const renderMs=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(count:number,grouped:boolean)=>number}}).__retrofinBenchmark.setSyntheticCount(count,grouped);
   let longTasks=0;const observer=new PerformanceObserver(list=>{longTasks+=list.getEntries().length;});try{observer.observe({type:'longtask',buffered:true});}catch{}
   const nodes=document.querySelectorAll('*').length,cards=document.querySelectorAll('.media-card').length;
   const first=document.querySelector('.browse-target') as HTMLElement;first?.focus();const focusStart=performance.now();first?.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));const focusMs=performance.now()-focusStart;
   const frames:number[]=[];let previous=performance.now();for(let i=0;i<60;i++)await new Promise<void>(resolve=>requestAnimationFrame(now=>{frames.push(now-previous);previous=now;window.scrollBy({top:10,behavior:'instant'});resolve();}));
   const heap=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize||null;
   observer.disconnect();return {count,renderMs,nodes,cards,focusMs,frames,droppedFrames:frames.filter(value=>value>20).length,longTasks,heap};
- },count);
+ },{count,grouped});
  const sorted=[...result.frames].sort((a,b)=>a-b);const p95=sorted[Math.floor(sorted.length*.95)];
- const output=join(process.cwd(),'test-artifacts','physical-realism','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+ const output=join(process.cwd(),'test-artifacts','collection-wall','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
  mkdirSync(output,{recursive:true});
- writeFileSync(join(output,`synthetic-${count}.json`),JSON.stringify({...result,p95},null,2));
+ writeFileSync(join(output,`synthetic-${count}-${grouped?'grouped':'wall'}.json`),JSON.stringify({...result,p95},null,2));
  expect(result.cards).toBeLessThan(250);expect(result.nodes).toBeLessThan(10000);
 });
 
@@ -79,7 +81,7 @@ test('selected case interaction timing, reduced motion and request activity',asy
  writeFileSync(join(artifactDir,'selected-case.json'),JSON.stringify(metrics,null,2));
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/#night-drive');
  await expect(page.locator('.viewer-stage')).toHaveClass(/case-static/);
- await page.screenshot({path:join(artifactDir,'case-reduced-motion.png'),animations:'disabled'});
+ await page.screenshot({path:join(artifactDir,'case-reduced-motion.png'),animations:'allow'});
 });
 
 test('mobile filtered wall fits complete cases without page overflow',async({page})=>{

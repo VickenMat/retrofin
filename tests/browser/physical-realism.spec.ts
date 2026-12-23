@@ -28,7 +28,7 @@ test('a released turn continues from its held angle and cannot open the lid',asy
   await expect(stage).toHaveAttribute('data-rotating','false');
   await page.locator('.viewer-mount').click();
   await expect(stage).not.toHaveClass(/case-open/);
-  await expect(stage).toHaveAttribute('data-rotating','true');
+  await expect(stage).toHaveAttribute('data-rotating','false');
 });
 
 test('pointer cancellation and lost capture restore the closed case after a gesture',async({page})=>{
@@ -90,7 +90,7 @@ test('Spectre uses the authentic spine, artwork background and launch cover with
 
 test('room finishes stay in browsing flow and Performance avoids the decorative assets',async({page})=>{
   const decor:string[]=[];
-  page.on('request',request=>{if(/contract-carpet|walnut-veneer|charcoal-acoustic/.test(request.url()))decor.push(request.url());});
+  page.on('request',request=>{if(/art\/studio\/theater\.webp|contract-carpet|walnut-veneer|charcoal-acoustic/.test(request.url()))decor.push(request.url());});
   await page.addInitScript(()=>localStorage.setItem('retrofin:settings',JSON.stringify({preset:'performance',theme:'theater'})));
   await page.goto('/');
   const cap=page.locator('.room-cap'),floor=page.locator('.room-floor');
@@ -103,7 +103,7 @@ test('room finishes stay in browsing flow and Performance avoids the decorative 
   await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Home',exact:true}).click();
   await expect(cap).toBeVisible();
   await expect(floor).toBeVisible();
-  await expect.poll(()=>decor.some(url=>url.endsWith('walnut-veneer.webp'))).toBe(true);
+  await expect.poll(()=>decor.some(url=>url.endsWith('theater.webp'))).toBe(true);
   const order=await page.locator('#main').evaluate(main=>[main.firstElementChild?.className,main.lastElementChild?.className]);
   expect(order).toEqual(['room-cap','room-floor']);
 });

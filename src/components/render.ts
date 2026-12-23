@@ -1,4 +1,4 @@
-import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
+import { relatedTitles, shelves, titles, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
@@ -99,7 +99,15 @@ function artworkDetails(item: Title): string {
   </details>`;
 }
 
-function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number}): string {
+export function caseInsert(item:Title,seasonNumber:number):string {
+  const season=item.seasons?.find(entry=>entry.number===seasonNumber);
+  const entries=item.kind==='series'?season?.episodes.map(episode=>episode.title):item.chapters;
+  const art=caseArt(item,season).front??mediaBackdrops(item)[0];
+  const heading=entries?.length?item.kind==='series'?`Season ${seasonNumber} episode guide`:'Chapter guide':'Liner notes';
+  return `<div class="case-insert"><small>${escapeHtml(heading)}</small><strong>${escapeHtml(item.name)}</strong>${art?`<img src="${escapeHtml(art)}" alt="" draggable="false" loading="lazy" decoding="async">`:''}${entries?.length?`<ol>${entries.slice(0,8).map(entry=>`<li>${escapeHtml(entry)}</li>`).join('')}</ol>`:`<p>${escapeHtml(item.synopsis)}</p>`}</div>`;
+}
+
+function caseViewer(item: Title, format: Format, seasonNumber:number, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number}): string {
   const geometry = caseGeometry(format);
   const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
   const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
@@ -124,7 +132,7 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
               <div class="disc" style="${artPosition(item)}">${disc ? `<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
             </div>
-            <div class="case-lid"><div class="lid-liner"></div><div class="viewer-cover">
+            <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO'}</div>
               ${cover(item,front)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
             </div></div>
@@ -139,7 +147,7 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
   </section>`;
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitles=titles): string {
   const format = displayFormat(item,override);
   const info = demoDetails(item);
   const actual = item.id === 'local-reference';
@@ -150,7 +158,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
     <div class="detail-background" aria-hidden="true">${backdrop ? `<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" loading="lazy" decoding="async"/>` : ''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
-      ${caseViewer(item,format,angle,isOpen,staticView,wrapUrl,cropBounds)}
+      ${caseViewer(item,format,seasonNumber,angle,isOpen,staticView,wrapUrl,cropBounds)}
       <article class="detail-info">
         <p class="detail-overline">${escapeHtml(genres)}</p>
         <h1>${item.logo ? `<img class="detail-logo" src="${escapeHtml(item.logo)}" alt="${escapeHtml(item.name)}"/>` : escapeHtml(item.name)}</h1>
@@ -189,7 +197,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${artworkDetails(item)}
       </article>
     </div>
-    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item,permittedTitles).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
   </main>`;
 }
 

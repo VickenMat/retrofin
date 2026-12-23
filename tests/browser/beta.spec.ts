@@ -81,7 +81,7 @@ test('closed spin pauses offscreen and for interaction, lid opens and closes wit
   await page.keyboard.press('Escape');
   await expect(page.locator('[data-open-case]')).toBeFocused();
   await page.locator('[data-open-case]').focus();
-  await expect(stage).toHaveAttribute('data-rotating','true');
+  await expect(stage).toHaveAttribute('data-rotating','false');
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(stage).toHaveAttribute('data-rotating','false');
   await expect(stage).toHaveClass(/case-static/);

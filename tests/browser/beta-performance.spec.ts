@@ -9,9 +9,9 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-theme',theme);
   const result = await page.evaluate(async()=>{
-    const benchmark=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(n:number)=>number}}).__retrofinBenchmark;
+    const benchmark=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(n:number, grouped:boolean)=>number}}).__retrofinBenchmark;
     const started=performance.now();
-    const renderMs=benchmark.setSyntheticCount(10000);
+    const renderMs=benchmark.setSyntheticCount(10000,true);
     let longTasks=0;
     const observer=new PerformanceObserver(list=>{longTasks+=list.getEntries().filter(entry=>entry.startTime>=started).length;});
     if(PerformanceObserver.supportedEntryTypes.includes('longtask')) observer.observe({type:'longtask',buffered:true});
@@ -75,6 +75,7 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
   });
   await page.goto('/');
   const track=page.locator('[data-shelf=movies] .media-card');
+  await track.first().scrollIntoViewIfNeeded();
   const targets=await Promise.all([track.first().boundingBox(),track.nth(1).boundingBox()]);
   const [hover] = await Promise.all([
     page.evaluate(()=>new Promise<{
@@ -100,7 +101,7 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','physical-realism','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+  const output=join(process.cwd(),'test-artifacts','collection-wall','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,'active-metrics.json'),JSON.stringify({...result,hover},null,2));
 });

@@ -1,9 +1,13 @@
-import { initialCaseAngle } from './caseGeometry.ts';
-
-export interface CasePose { angle: number; open: boolean; manual: boolean }
+export interface CasePose {
+  angle:number;
+  open:boolean;
+  manual:boolean;
+  remaining:number;
+  revealed:boolean;
+}
 
 export class CaseMotion {
-  private animation?: Animation;
+  private animation?: {motion:Animation; start:number; delta:number; align:boolean};
   private observer: IntersectionObserver;
   private visible = false;
   private pointer?: {id: number; x: number; y: number; start: number; moved: boolean};
@@ -28,36 +32,57 @@ export class CaseMotion {
     this.paint();
   }
 
-  private get duration(): number { return this.options().seconds * 1000; }
-
-  private stop(): void {
-    if (!this.animation) return;
-    const duration = Number(this.animation.effect?.getTiming().duration) || this.duration;
-    const elapsed = Number(this.animation.currentTime ?? 0) % duration;
-    this.pose.angle = (this.pose.angle + 360 * elapsed / duration) % 360;
-    this.animation.cancel();
-    this.animation = undefined;
+  private stop():void {
+    const turn=this.animation;
+    if(!turn)return;
+    this.animation=undefined;
+    const elapsed=turn.motion.effect?.getComputedTiming().progress??0;
+    this.pose.angle=turn.start+turn.delta*elapsed;
+    if(!turn.align)this.pose.remaining=Math.max(0,this.pose.remaining-turn.delta*elapsed);
+    turn.motion.cancel();
   }
 
-  readonly refresh = (): void => {
-    const {enabled, staticView} = this.options();
-    const spin = enabled && !staticView && !this.pose.open && !this.pose.manual && !this.pointer && this.visible && !document.hidden;
-    if (spin && !this.animation) {
-      this.paint();
-      this.animation = this.rotator.animate(
-        [{transform:`rotateY(${this.pose.angle}deg)`}, {transform:`rotateY(${this.pose.angle + 360}deg)`}],
-        {duration: this.duration, iterations: Infinity}
-      );
-    } else if (!spin) {
+  readonly refresh=():void=>{
+    const {enabled,staticView,seconds}=this.options();
+    const spin=enabled&&!staticView&&!this.pose.revealed&&!this.pose.open&&!this.pose.manual&&!this.pointer&&this.visible&&!document.hidden;
+    if(!spin){
       this.stop();
       this.paint();
+      return;
     }
-    this.stage.dataset.rotating = String(Boolean(this.animation));
+    if(this.animation)return;
+
+    const start=this.pose.angle;
+    const align=this.pose.remaining<.01;
+    const delta=align?Math.round(start/360)*360-start:this.pose.remaining;
+    if(align&&Math.abs(delta)<.01){
+      this.pose.angle=0;
+      this.pose.revealed=true;
+      this.pose.open=true;
+      this.paint();
+      return;
+    }
+
+    const duration=align?Math.min(480,Math.max(180,Math.abs(delta)*3)):seconds*1000*delta/360;
+    const motion=this.rotator.animate(
+      [{transform:`rotateY(${start}deg)`},{transform:`rotateY(${start+delta}deg)`}],
+      {duration,fill:'both',easing:align?'ease-in-out':'linear'}
+    );
+    this.animation={motion,start,delta,align};
+    this.stage.dataset.rotating='true';
+    this.stage.dataset.reveal=align?'align':'turn';
+    motion.onfinish=()=>{
+      if(this.animation?.motion!==motion)return;
+      this.stop();
+      this.refresh();
+    };
   };
 
   private paint(): void {
     const staticView = this.options().staticView;
-    this.rotator.style.setProperty('--angle', `${this.pose.open ? -14 : this.pose.angle}deg`);
+    this.rotator.style.setProperty('--angle', `${this.pose.angle}deg`);
+    this.stage.dataset.rotating=String(Boolean(this.animation));
+    this.stage.dataset.reveal=this.pose.revealed?'done':'pending';
     this.stage.classList.toggle('case-static', staticView);
     this.stage.classList.toggle('case-open', this.pose.open);
     this.rotator.classList.toggle('is-open', this.pose.open);
@@ -81,9 +106,10 @@ export class CaseMotion {
   }
 
   toggle(): void {
-    this.pause();
-    this.pose.open = !this.pose.open;
-    if(!this.pose.open) this.pose.angle = initialCaseAngle;
+    this.stop();
+    this.pose.revealed=true;
+    this.pose.open=!this.pose.open;
+    this.pose.angle=0;
     this.refresh();
   }
 

@@ -110,3 +110,13 @@ The three supplied photographs were used to study layout, construction and light
 These generated surfaces are supplied as original RetroFin materials. They use no photographic input from the references. Existing project wall and shelf swatches retain the provenance documented above.
 
 The scene models a browsing shelf and its finishes in two dimensions. Depth comes from the shelf front edges, contact shadows and case projection. Any absent authentic packaging surface keeps its existing local fallback. See the ignored `test-artifacts/physical-realism/review/` captures for desktop, touch-size and television layouts.
+
+## Collection Wall
+
+The supplied Studio package contributes the RetroFin wordmarks, compact brand mark, three room WebPs and four category sleeves. The README identifies the room images as original generated compositions and the sleeves as original illustrations. The preview code, font, sample film posters and owner reference photographs remain in the ignored local reference directory. The frontend uses its existing system fonts.
+
+The ceiling and floor are aligned crops of the active room image. A separate wall crop places the provided room finishes and furnishings behind the upper part of the collection and blends into the extended wall finish on longer pages. Cases, raised lettering, rack supports, wire lips, and wall shelves are live elements. Video Store uses warm yellow plaster and deep blue text, Modern Collector retains the daylight window and console, and Private Theater retains the wood sides and seating. Mobile cropping prioritizes the room center and complete cases.
+
+Your Collection shows physical library sleeves first. Continue Watching follows, then newest movie and series releases and the sample Live section when allowed. Category cases open a full library. Home settings offer reordering, removal, restoration, optional shelves and a reset. The header keeps the server-name option and exposes Favorites, Continue Watching and Surprise Me in the profile menu.
+
+The closed details case starts facing front, makes one visible turn and opens. The left lid carries a paper chapter guide, season episode guide or liner notes behind the molded clips. It can be opened or closed manually and remains closed after a manual close. The existing right tray and Disc Launch use their existing local packaging sources. Playback and Live TV are simulated.

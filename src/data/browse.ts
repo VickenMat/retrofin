@@ -1,9 +1,6 @@
 import { titles, type Title } from './media.ts';
 import { resumeEntry } from './playback.ts';
 
-export const homeSectionOrder = ['continue', 'movies', 'series', 'collections', 'live'] as const;
-export type HomeSection = typeof homeSectionOrder[number];
-
 export interface Collection {
   id: string;
   name: string;

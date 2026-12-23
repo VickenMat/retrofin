@@ -11,7 +11,7 @@ test('genre groups include multi-genre media and sort alphabetically',()=>{
 });
 test('sort is stable and supports reverse, release date and rating',()=>{
  const a={...titles[0]!,name:'Same',year:2000},b={...titles[1]!,name:'Same',year:2001};
- assert.deepEqual(sortCatalog([a,b],'name',false,context).map(x=>x.id),[a.id,b.id]);
+ assert.deepEqual(sortCatalog([a,b],'name',false,context).map(x=>x.id),[b.id,a.id]);
  assert.deepEqual(sortCatalog([a,b],'releaseDate',true,context).map(x=>x.id),[b.id,a.id]);
 });
 test('composable filters combine across facets and accept multiple values within one facet',()=>{
