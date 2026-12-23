@@ -137,8 +137,8 @@
   box-shadow:var(--case-lift-shadow);
 }
 @media (hover:hover) {
-  #app :is(.shelf-track,.wall-track) .media-card:hover .case-shell {
-    transform:var(--case-lift);
+  #app :is(.shelf-track,.wall-track) .media-card:hover:not(:focus-visible) .case-shell {
+    transform:translateY(var(--pointer-clearance,0px)) var(--case-lift);
     box-shadow:var(--case-lift-shadow);
   }
 }

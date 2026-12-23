@@ -100,7 +100,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   --case-width:var(--fitted-wall-face,clamp(91px,12vw,154px));
   --shelf-front-offset:28px;
 }
-#app .wall-track .media-card { height:calc(var(--art-height) + 30px); }
+#app .wall-track .media-card { height:calc(var(--art-height) + 30px); scroll-margin-block-start:24px; }
 #app .wall-track .card-meta { height:23px; }
 #app .wall-track.view-showcase { --item-width:var(--fitted-wall-face,clamp(108px,16vw,188px)); }
 #app :is(.shelf-track,.wall-track).view-spine { --item-width:calc(41.25px * var(--case-scale)); }
@@ -211,7 +211,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .feature-slot[data-feature-position^="-"] .case-shell { transform:perspective(650px) rotateY(12deg); }
 #app .feature-slot[data-feature-position="0"] .case-shell { transform:perspective(650px) translateY(-3px) rotateY(-2deg); }
 #app .feature-slot .card-meta { opacity:0; }
-#app .feature-slot .media-card:is(:hover,:focus-visible) .case-shell { transform:var(--case-lift); z-index:3; }
+#app .feature-slot .media-card:is(:hover,:focus-visible) .case-shell { z-index:3; }
 .feature-note {
   position:relative; z-index:2; width:min(100%,465px); margin:-16px auto 20px;
   display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;

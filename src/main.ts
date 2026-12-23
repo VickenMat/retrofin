@@ -355,6 +355,42 @@ const appResize = new ResizeObserver(() => {
 });
 appResize.observe(app);
 
+let pointerCase: HTMLElement | undefined;
+let pointerClearanceFrame = 0;
+function clearPointerLift(): void {
+  pointerCase?.style.removeProperty('--pointer-clearance');
+  pointerCase=undefined;
+}
+function updatePointerLift(): void {
+  if (!pointerCase?.isConnected) { clearPointerLift(); return; }
+  const face=pointerCase.querySelector<HTMLElement>('.case-shell');
+  const header=app.querySelector<HTMLElement>('.site-header');
+  if(!face||!header)return;
+  const restingTop=pointerCase.getBoundingClientRect().top;
+  const raisedTop=restingTop-13-face.offsetHeight*.043;
+  const clearance=Math.max(0,Math.min(34,header.getBoundingClientRect().bottom+9-raisedTop));
+  if(clearance)pointerCase.style.setProperty('--pointer-clearance',`${clearance}px`);
+  else pointerCase.style.removeProperty('--pointer-clearance');
+}
+app.addEventListener('pointerover',event=>{
+  if(event.pointerType!=='mouse')return;
+  const card=(event.target as Element).closest<HTMLElement>('.room-wall .media-card');
+  if(!card||card===pointerCase||card.closest('.view-spine'))return;
+  clearPointerLift();
+  pointerCase=card;
+  updatePointerLift();
+});
+app.addEventListener('pointerout',event=>{
+  if(pointerCase?.contains(event.target as Node)&&!pointerCase.contains(event.relatedTarget as Node|null))clearPointerLift();
+});
+window.addEventListener('scroll',()=>{
+  if(!pointerCase||pointerClearanceFrame)return;
+  pointerClearanceFrame=requestAnimationFrame(()=>{
+    pointerClearanceFrame=0;
+    updatePointerLift();
+  });
+},{passive:true});
+
 function announce(message: string): void { const region = app.querySelector('#announcer'); if (region) region.textContent = message; }
 function exitInspection(): void {
   app.querySelector<HTMLButtonElement>('[data-open-case]')?.focus({preventScroll:true});
