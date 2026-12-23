@@ -152,3 +152,13 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 #wrap-scroll[data-zoom="150%"] #wrap-box { max-width: none; width: 150%; }
 #wrap-scroll[data-zoom="200%"] #wrap-box { max-width: none; width: 200%; }
 #wrap-scroll[data-zoom="150%"] img, #wrap-scroll[data-zoom="200%"] img { width: 100%; max-height: none; }
+
+.library-search input { width: min(100%, 28rem); }
+.library-filters { margin: .65rem 0; }
+.library-filters summary { color: var(--accent); cursor: pointer; width: max-content; max-width: 100%; }
+#page-heading:focus { outline: none; }
+@media (max-width: 520px) {
+  #library-list.artwork-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  #library-list .card-body { padding: .55rem; }
+  #library-list .card-body h3 { font-size: .91rem; }
+}

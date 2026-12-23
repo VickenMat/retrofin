@@ -30,7 +30,8 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
     const imported = new Set<string>();
     const reviews = new Set<string>();
     let importedArtwork = 0;
-    for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AND r.artwork_id IS NULL AS candidate
+    for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AND r.artwork_id IS NULL AND NOT EXISTS
+        (SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) AS candidate
       FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`).iterate()) {
       const record = JSON.parse(String(row.record)) as ArtworkRecord;
       if (!catalog.entries.has(record.mediaItemId)) continue;
@@ -84,13 +85,14 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
 }
 
 const jobs = `SELECT j.id, j.media_id, NULL AS source, 'generation' AS type, j.status, j.attempts, j.error,
-    COALESCE(a.updated,0) AS updated, a.started, a.finished, COALESCE(a.priority,0) AS priority
+    COALESCE(a.updated,0) AS updated, a.started, a.finished, COALESCE(a.priority,0) AS priority, a.progress, a.total, a.cancel_requested
   FROM jobs j JOIN generation_requests r ON r.job_id=j.id LEFT JOIN job_activity a ON a.id=j.id
   UNION ALL
   SELECT j.id,j.media_id,j.source,'import',
     CASE j.status WHEN 'pending' THEN 'queued' WHEN 'validating' THEN 'running' WHEN 'matching' THEN 'running'
       WHEN 'processing' THEN 'running' WHEN 'completed' THEN 'complete' WHEN 'duplicate' THEN 'complete' ELSE j.status END,
-    j.attempts,j.error,j.updated_at,a.started,a.finished,COALESCE(a.priority,0)
+    j.attempts,j.error,j.updated_at,a.started,a.finished,COALESCE(a.priority,0),
+    CASE j.status WHEN 'matching' THEN 1 WHEN 'processing' THEN 2 WHEN 'completed' THEN 3 WHEN 'needs_review' THEN 3 ELSE 0 END, 3, a.cancel_requested
   FROM import_jobs j LEFT JOIN job_activity a ON a.id=j.id`;
 
 export function activityReader(store: ArtworkStore, catalog: CoverCatalog) {

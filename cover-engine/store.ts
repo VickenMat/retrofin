@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ArtworkRecord, Crop } from './types.ts';
@@ -7,7 +8,10 @@ import type { ArtworkRecord, Crop } from './types.ts';
 export class ArtworkStore {
   readonly db: DatabaseSync;
   readonly root: string;
-  constructor(root: string) {
+  private readonly derivativeLimit?: number;
+  private readonly writing = new Map<string, Promise<string>>();
+  constructor(root: string, derivativeLimit?: number) {
+    this.derivativeLimit = derivativeLimit;
     this.root = resolve(root);
     this.db = new DatabaseSync(join(this.root, 'cover.sqlite'));
     this.db.exec(`PRAGMA journal_mode=WAL;
@@ -32,6 +36,7 @@ export class ArtworkStore {
         id INTEGER PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL,
         artwork_id TEXT NOT NULL, replaced_at INTEGER NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS artwork_history_candidate ON artwork_history(artwork_id);
       CREATE INDEX IF NOT EXISTS artwork_history_media ON artwork_history(media_id,kind,id DESC);`);
     for (const table of ['artwork', 'selections', 'artwork_rejected']) {
       for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
@@ -48,8 +53,26 @@ export class ArtworkStore {
         COMMIT;`);
     }
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_active ON jobs(media_id) WHERE status IN ('queued','running','retry')");
+    this.db.exec(`CREATE TABLE IF NOT EXISTS cache_files (path TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS cache_accounting (id INTEGER PRIMARY KEY CHECK(id=1), bytes INTEGER NOT NULL, seeded INTEGER NOT NULL);
+      INSERT OR IGNORE INTO cache_accounting VALUES(1,0,0);
+      CREATE TRIGGER IF NOT EXISTS count_cache_insert AFTER INSERT ON cache_files
+        BEGIN UPDATE cache_accounting SET bytes=bytes+NEW.bytes WHERE id=1; END;
+      CREATE TRIGGER IF NOT EXISTS count_cache_delete AFTER DELETE ON cache_files
+        BEGIN UPDATE cache_accounting SET bytes=bytes-OLD.bytes WHERE id=1; END;
+      CREATE TRIGGER IF NOT EXISTS count_cache_update AFTER UPDATE ON cache_files
+        BEGIN UPDATE cache_accounting SET bytes=bytes+NEW.bytes-OLD.bytes WHERE id=1; END;
+      INSERT OR IGNORE INTO cache_files
+        SELECT d.value ->> '$.path', d.value ->> '$.bytes' FROM artwork a, json_each(a.record,'$.derivatives') d
+        WHERE d.key <> 'original' AND (SELECT seeded FROM cache_accounting WHERE id=1)=0;
+      UPDATE cache_accounting SET seeded=1 WHERE id=1 AND seeded=0;`);
   }
-  static async open(root: string) { await mkdir(root, { recursive: true, mode: 0o700 }); return new ArtworkStore(root); }
+  static async open(root: string, derivativeLimit?: number) {
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    return new ArtworkStore(root, derivativeLimit);
+  }
+  cacheBytes() { return Number(this.db.prepare('SELECT bytes FROM cache_accounting WHERE id=1').get()?.bytes ?? 0); }
+  releaseDerivative(path: string) { this.db.prepare('DELETE FROM cache_files WHERE path=?').run(path); }
   close() { this.db.close(); }
   artworkRevision() { return Number(this.db.prepare('SELECT version FROM artwork_revision WHERE id=1').get()?.version); }
   list(mediaId: string): ArtworkRecord[] {
@@ -133,17 +156,69 @@ export class ArtworkStore {
   reviews(mediaId: string) { return this.db.prepare('SELECT * FROM reviews WHERE media_id=?').all(mediaId); }
   async putFile(hash: string, name: string, data: Buffer) {
     if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9_-]+\.(png|webp|jpg|jpeg|avif|tiff)$/.test(name)) throw new Error('Invalid storage key');
-    const dir = join(this.root, 'objects', hash.slice(0, 2), hash);
-    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const key = join(this.root, 'objects', hash.slice(0, 2), hash, name);
+    const existing = this.writing.get(key);
+    if (existing) return existing;
+    const task = this.writeObject(key, hash, name, data).finally(() => this.writing.delete(key));
+    this.writing.set(key, task);
+    return task;
+  }
+  private async writeObject(key: string, hash: string, name: string, data: Buffer) {
+    const counted = !name.startsWith('original.');
+    const before = counted ? this.db.prepare('SELECT bytes FROM cache_files WHERE path=?').get(key)?.bytes : undefined;
+    if (counted) {
+      const additional = data.length - Number(before ?? 0);
+      if (this.derivativeLimit !== undefined && additional > 0 && this.cacheBytes() + additional > this.derivativeLimit) {
+        throw new Error('Derivative storage limit reached. Reclaim unused derivatives or increase the configured limit.');
+      }
+      this.db.prepare('INSERT INTO cache_files VALUES(?,?) ON CONFLICT(path) DO UPDATE SET bytes=excluded.bytes').run(key, data.length);
+    }
+    try { await this.writeBytes(hash, name, data); }
+    catch (error) {
+      if (counted) {
+        if (before === undefined) this.releaseDerivative(key);
+        else this.db.prepare('UPDATE cache_files SET bytes=? WHERE path=?').run(before, key);
+      }
+      throw error;
+    }
+    return key;
+  }
+  private async writeBytes(hash: string, name: string, data: Buffer) {
+    const root = await realpath(this.root);
+    let dir = root;
+    for (const part of ['objects', hash.slice(0, 2), hash]) {
+      dir = join(dir, part);
+      await mkdir(dir, { recursive: true, mode: 0o700 });
+      if (await realpath(dir) !== dir) throw new Error('Invalid storage directory');
+    }
     const destination = join(dir, name);
     const temp = join(dir, `.${randomUUID()}.tmp`);
-    await writeFile(temp, data, { flag: 'wx', mode: 0o600 });
-    await rename(temp, destination);
-    return destination;
+    try {
+      await writeFile(temp, data, { flag: 'wx', mode: 0o600 });
+      await rename(temp, destination);
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+  }
+  async openFile(path: string) {
+    const full = resolve(path);
+    const objects = join(this.root, 'objects');
+    const canonical = await realpath(full).catch(() => undefined);
+    if (!full.startsWith(objects + '/') || canonical !== join(await realpath(this.root), full.slice(this.root.length + 1))) {
+      throw new Error('Invalid storage path');
+    }
+    const handle = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      .catch(() => { throw new Error('Cannot open storage object'); });
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) throw new Error('Invalid storage object');
+      return { handle, size: info.size };
+    } catch (error) { await handle.close(); throw error; }
   }
   async readFile(path: string) {
-    const full = resolve(path);
-    if (!full.startsWith(join(this.root, 'objects') + '/')) throw new Error('Invalid storage path');
-    return readFile(full);
+    const { handle } = await this.openFile(path);
+    try { return await handle.readFile(); }
+    finally { await handle.close(); }
   }
 }

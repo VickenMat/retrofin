@@ -1,6 +1,6 @@
-import { type ProcessingBudget, paused } from './processing.ts';
+import { type ProcessingBudget, paused, cancellationRequested, requestCancellation, clearCancellation } from './processing.ts';
 import { constants, watch, type FSWatcher, type Stats } from 'node:fs';
-import { lstat, open, readdir, realpath } from 'node:fs/promises';
+import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { ArtworkStore } from './store.ts';
@@ -89,8 +89,10 @@ export class WatchedArtwork {
   private closed = false;
   private retryTimer?: NodeJS.Timeout;
   private readonly budget?: ProcessingBudget;
-  constructor(store: ArtworkStore, catalog: Record<string, MediaIdentity>, options: WatchedOptions = {}, budget?: ProcessingBudget) {
+  private readonly allowedRoot?: string;
+  constructor(store: ArtworkStore, catalog: Record<string, MediaIdentity>, options: WatchedOptions = {}, budget?: ProcessingBudget, allowedRoot?: string) {
     this.budget = budget;
+    this.allowedRoot = allowedRoot;
     this.store = store; this.catalog = catalog;
     this.options = { concurrency: options.concurrency ?? 1, retryLimit: options.retryLimit ?? 3, stableMs: options.stableMs ?? 800, names: options.names ?? {} };
     if (!Number.isInteger(this.options.concurrency) || this.options.concurrency < 1 || this.options.concurrency > 4 || !Number.isInteger(this.options.retryLimit) || this.options.retryLimit < 1 || this.options.retryLimit > 10) throw new Error('Invalid import queue settings');
@@ -107,6 +109,7 @@ export class WatchedArtwork {
   async addDirectory(path: string, intervalMs = 300_000, autoApply = false) {
     if (!isAbsolute(path) || !Number.isInteger(intervalMs) || intervalMs < 10_000) throw new Error('Absolute directory and interval >= 10000 ms required');
     const canonical = await realpath(path);
+    if (!this.rootAllowed(canonical)) throw new Error('Choose a directory within the mounted import root');
     if (!(await lstat(canonical)).isDirectory()) throw new Error('Import root is not a directory');
     if (canonical === this.store.root || inside(canonical, this.store.root) || inside(this.store.root, canonical)) throw new Error('Import root must be separate from cache');
     const id = randomUUID();
@@ -118,8 +121,14 @@ export class WatchedArtwork {
   disable(id: string) { this.store.db.prepare('UPDATE import_roots SET enabled=0 WHERE id=?').run(id); this.stopWatch(id); }
   listJobs(limit = 100): ImportJob[] { return this.store.db.prepare('SELECT * FROM import_jobs ORDER BY updated_at DESC LIMIT ?').all(Math.min(Math.max(limit, 1), 500)) as unknown as ImportJob[]; }
   getJob(id: string): ImportJob | undefined { return this.store.db.prepare('SELECT * FROM import_jobs WHERE id=?').get(id) as unknown as ImportJob | undefined; }
-  retry(id: string) { this.store.db.prepare("UPDATE import_jobs SET status='pending',attempts=0,next_at=?,error=NULL,updated_at=? WHERE id=? AND status IN ('failed','cancelled')").run(Date.now(), Date.now(), id); void this.drain(); }
-  cancel(id: string) { this.store.db.prepare("UPDATE import_jobs SET status='cancelled',updated_at=? WHERE id=? AND status IN ('pending','failed','needs_review')").run(Date.now(), id); }
+  retry(id: string) { if (this.budget) clearCancellation(this.store, id); this.store.db.prepare("UPDATE import_jobs SET status='pending',attempts=0,next_at=?,error=NULL,updated_at=? WHERE id=? AND status IN ('failed','cancelled')").run(Date.now(), Date.now(), id); void this.drain(); }
+  cancel(id: string) {
+    const job = this.getJob(id);
+    if (job && this.budget && ['validating','matching','processing'].includes(job.status)) {
+      requestCancellation(this.store, id);
+      return;
+    }
+    this.store.db.prepare("UPDATE import_jobs SET status='cancelled',updated_at=? WHERE id=? AND status IN ('pending','failed','needs_review')").run(Date.now(), id); }
   approve(id: string, mediaId: string, pin = false) {
     const job = this.getJob(id); if (!job || job.status !== 'needs_review' || !job.artwork_id || job.media_id !== mediaId) throw new Error('Review job not found');
     this.store.select(mediaId, job.artwork_id, pin);
@@ -130,19 +139,24 @@ export class WatchedArtwork {
     this.scanTail = scan.catch(() => {});
     return scan;
   }
+  private rootAllowed(directory: string) {
+    return !this.allowedRoot || directory === this.allowedRoot || inside(this.allowedRoot, directory);
+  }
   private async scanDirectories(id?: string) {
     if (this.closed) return { discovered: 0 };
-    const roots = this.directories().filter(x => x.enabled && (!id || x.id === id));
+    const roots = this.directories().filter(x => x.enabled && this.rootAllowed(x.path) && (!id || x.id === id));
     if (id && !roots.length) throw new Error('Import directory not found');
     let discovered = 0;
+    let capacity = 2000 - Number(this.store.db.prepare(`SELECT COUNT(*) AS n FROM import_jobs
+      WHERE status IN ('pending','validating','matching','processing')`).get()?.n);
     for (const root of roots) {
       const now = Date.now();
       try {
+        let deferred = false;
         const walk = async (dir: string, depth: number): Promise<void> => {
           if (depth > 8) return;
           if (await realpath(dir) !== dir) return;
-          const entries = await readdir(dir, { withFileTypes: true });
-          for (const entry of entries) {
+          for await (const entry of await opendir(dir)) {
             if (entry.isSymbolicLink()) continue;
             const path = join(dir, entry.name);
             if (entry.isDirectory()) await walk(path, depth + 1);
@@ -151,10 +165,17 @@ export class WatchedArtwork {
               if (!stat.isFile() || stat.size > defaultLimits.maxBytes || stat.size === 0) continue;
               const signature = await this.signature(path, stat);
               const previous = this.store.db.prepare('SELECT signature FROM import_files WHERE root_id=? AND source=?').get(root.id, path);
+              if (previous?.signature !== signature && capacity <= 0) {
+                this.store.db.prepare('UPDATE import_files SET seen_at=? WHERE root_id=? AND source=?').run(now, root.id, path);
+                deferred = true;
+                continue;
+              }
               this.store.db.prepare('INSERT INTO import_files VALUES(?,?,?,?) ON CONFLICT(root_id,source) DO UPDATE SET signature=excluded.signature,seen_at=excluded.seen_at').run(root.id, path, signature, now);
               if (previous?.signature !== signature) {
                 const result = this.store.db.prepare('INSERT OR IGNORE INTO import_jobs VALUES(?,?,?,?,\'pending\',0,?,NULL,NULL,NULL,NULL,?)').run(randomUUID(), root.id, path, signature, now, now);
-                discovered += Number(result.changes);
+                const added = Number(result.changes);
+                discovered += added;
+                capacity -= added;
               }
             }
           }
@@ -162,7 +183,7 @@ export class WatchedArtwork {
         await walk(root.path, 0);
         this.store.db.prepare('UPDATE import_jobs SET status=\'superseded\',updated_at=? WHERE root_id=? AND status IN (\'pending\',\'failed\') AND source IN (SELECT source FROM import_files WHERE root_id=? AND seen_at<?)').run(now, root.id, root.id, now);
         this.store.db.prepare('DELETE FROM import_files WHERE root_id=? AND seen_at<?').run(root.id, now);
-        this.store.db.prepare('UPDATE import_roots SET last_scan=?,last_error=NULL WHERE id=?').run(now, root.id);
+        this.store.db.prepare('UPDATE import_roots SET last_scan=?,last_error=? WHERE id=?').run(now, deferred ? 'Import queue is full. Remaining files will be picked up on the next scan.' : null, root.id);
       } catch (error) { this.store.db.prepare('UPDATE import_roots SET last_error=? WHERE id=?').run(errorText(error), root.id); }
     }
     await this.drain();
@@ -191,6 +212,7 @@ export class WatchedArtwork {
         if (!job) break;
         this.store.db.prepare("UPDATE import_jobs SET status='validating',attempts=attempts+1,updated_at=? WHERE id=? AND status='pending'").run(Date.now(), job.id);
         try { if (this.budget) await this.budget.run(() => this.process(job)); else await this.process(job); } catch (error) {
+          if (this.budget && cancellationRequested(this.store, job.id)) { this.setJob(job.id, 'cancelled'); continue; }
           if (error instanceof SourceChanged || (error as NodeJS.ErrnoException)?.code === 'ENOENT') {
             this.setJob(job.id, 'superseded');
             continue;
@@ -209,8 +231,10 @@ export class WatchedArtwork {
     }
   }
   private async process(job: ImportJob) {
+    const cancelled = () => this.budget && cancellationRequested(this.store, job.id);
+    if (cancelled()) return this.setJob(job.id, 'cancelled');
     const root = this.directories().find(x => x.id === job.root_id);
-    if (!root?.enabled) return this.setJob(job.id, 'cancelled');
+    if (!root?.enabled || !this.rootAllowed(root.path)) return this.setJob(job.id, 'cancelled');
     if (!inside(root.path, job.source) || await realpath(job.source) !== job.source) throw new Error('Unsafe source path');
     const before = await lstat(job.source);
     if (await this.signature(job.source, before) !== job.signature) return this.setJob(job.id, 'superseded');
@@ -241,14 +265,15 @@ export class WatchedArtwork {
     if (!matched) throw new Error('No catalog match');
     const competing = matches[1] && matches[0] && matches[0].result.score - matches[1].result.score < 0.1;
     const score = matches.find(x => x.media.itemId === matched.itemId)?.result.score ?? 1;
+    if (cancelled()) return this.setJob(job.id, 'cancelled');
     const data = await readStableFile(root.path, job.source, before, defaultLimits.maxBytes);
     if (await this.signature(job.source, before) !== job.signature) return this.setJob(job.id, 'superseded');
     const hash = createHash('sha256').update(data).digest('hex');
     const duplicate = this.store.findDuplicate(matched.itemId, hash, kind);
     if (duplicate) return this.setJob(job.id, 'duplicate', { artworkId: duplicate.id, mediaId: matched.itemId, score });
-    this.setJob(job.id, 'processing');
+    this.setJob(job.id, 'processing', { mediaId: matched.itemId, score });
     const record = await importArtwork(this.store, { mediaItemId: matched.itemId, data, kind, provider: 'watched_local', authenticity: sidecar?.authenticity ?? 'user_supplied', provenanceNote: sidecar?.provenance, rightsNotes: sidecar?.rightsNotes, release: sidecar ? { upcEan: sidecar.upcEan, physicalFormat: sidecar.physicalFormat, region: sidecar.region, language: sidecar.language, edition: sidecar.edition, packageType: sidecar.packageType } : undefined, crop: kind === 'full_wrap' ? sidecar?.crop : undefined, caseFormat: sidecar?.physicalFormat === 'dvd' ? 'dvd' : sidecar?.physicalFormat ? 'bluray' : undefined });
-    if (!this.catalog[matched.itemId]) return this.setJob(job.id, 'cancelled');
+    if (cancelled() || !this.catalog[matched.itemId]) return this.setJob(job.id, 'cancelled');
     const exact = Boolean(explicitId && matched.itemId === explicitId) || matches[0]?.result.action === 'apply';
     const editionConflict = Boolean((matched.upcEan && sidecar?.upcEan && matched.upcEan !== sidecar.upcEan) || (matched.physicalFormat && sidecar?.physicalFormat && matched.physicalFormat !== sidecar.physicalFormat) || (matched.region && sidecar?.region && normalized(matched.region) !== normalized(sidecar.region)) || (matched.edition && sidecar?.edition && normalized(matched.edition) !== normalized(sidecar.edition)));
     const apply = root.autoApply && exact && (matched.versionCount ?? 0) <= 1 && !competing && !editionConflict && !this.store.surface(matched.itemId, kind);
@@ -262,7 +287,7 @@ export class WatchedArtwork {
     return this.scan();
   }
   start() {
-    for (const root of this.directories().filter(x => x.enabled)) {
+    for (const root of this.directories().filter(x => x.enabled && this.rootAllowed(x.path))) {
       if (!this.timers.has(root.id)) this.timers.set(root.id, setInterval(() => void this.scan(root.id).catch(() => {}), root.intervalMs));
       if (!this.watchers.has(root.id)) {
         try { const watcher = watch(root.path, { recursive: true }, () => {

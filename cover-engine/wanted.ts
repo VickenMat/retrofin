@@ -6,6 +6,9 @@ export const warnings = ['full_wrap', 'front', 'back', 'spine', 'disc', 'interio
 type Warning = typeof warnings[number];
 type Scope = 'authentic' | 'usable';
 const wholeItem = 'item';
+const issueNames = ['generated', 'resolution', 'aspect', 'edition', 'unconfirmed', 'failed'] as const;
+type Issue = typeof issueNames[number];
+const noIssues: Partial<Record<Issue, string[]>> = {};
 const scopes: Scope[] = ['authentic', 'usable'];
 
 export class WantedArtwork {
@@ -23,7 +26,7 @@ export class WantedArtwork {
 
   updateIgnored(ids: unknown, warning: unknown, scope: unknown, ignored: unknown) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => typeof id !== 'string' || !this.catalog.entries.has(id))
-      || (warning !== wholeItem && !warnings.includes(warning as Warning)) || !scopes.includes(scope as Scope) || typeof ignored !== 'boolean') {
+      || (warning !== wholeItem && !warnings.includes(warning as Warning)) || (!scopes.includes(scope as Scope) && !issueNames.includes(scope as Issue)) || typeof ignored !== 'boolean') {
       throw new Error('Invalid warning selection');
     }
     const statement = this.store.db.prepare(ignored
@@ -47,10 +50,10 @@ export class WantedArtwork {
       if (!ignored.has(key)) ignored.set(key, new Set());
       ignored.get(key)!.add(`${row.scope}:${row.warning}`);
     }
-    type Record = import('./types.ts').ArtworkRecord;
-    const selections = new Map<string, Record[]>();
+    type PhysicalArtwork = import('./types.ts').ArtworkRecord;
+    const selections = new Map<string, PhysicalArtwork[]>();
     for (const row of db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id').iterate()) {
-      const record = JSON.parse(String(row.record)) as Record;
+      const record = JSON.parse(String(row.record)) as PhysicalArtwork;
       const selected = selections.get(record.mediaItemId);
       if (selected) selected.push(record);
       else selections.set(record.mediaItemId, [record]);
@@ -62,8 +65,11 @@ export class WantedArtwork {
     const candidates = new Map(db.prepare(`SELECT a.media_id, a.id FROM artwork a JOIN (
       SELECT a.media_id, MAX(a.rowid) AS latest FROM artwork a
       WHERE NOT EXISTS (SELECT 1 FROM selections s WHERE s.artwork_id=a.id)
-        AND NOT EXISTS (SELECT 1 FROM artwork_rejected r WHERE r.artwork_id=a.id) GROUP BY a.media_id
+        AND NOT EXISTS (SELECT 1 FROM artwork_rejected r WHERE r.artwork_id=a.id)
+        AND NOT EXISTS (SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) GROUP BY a.media_id
     ) c ON c.latest=a.rowid`).all().map(row => [String(row.media_id), row.id]));
+    const failedImports = new Set(db.prepare("SELECT DISTINCT media_id FROM import_jobs WHERE status='failed' AND media_id IS NOT NULL")
+      .all().map(row => String(row.media_id)));
     const editionIssues = new Set(db.prepare(`SELECT DISTINCT media_id FROM import_jobs
       WHERE media_id IS NOT NULL AND status='needs_review' AND error='Edition needs confirmation'`).all().map(row => String(row.media_id)));
     const generations = new Map(db.prepare(`SELECT j.media_id, j.id, j.status FROM jobs j JOIN (
@@ -89,7 +95,7 @@ export class WantedArtwork {
       const missingVerified = missing('authentic');
       const basic = hasBasicArtwork(this.catalog, mediaId);
       const wrap = records.find(record => record.kind === 'full_wrap');
-      const rank = (record?: Record) => !record ? 5 : record.pinned ? 0 : record.authenticity === 'verified_retail' ? 1 : record.authenticity === 'generated' ? 4 : 2;
+      const rank = (record?: PhysicalArtwork) => !record ? 5 : record.pinned ? 0 : record.authenticity === 'verified_retail' ? 1 : record.authenticity === 'generated' ? 4 : 2;
       const physical = ['front', 'back', 'spine', 'disc', 'interior'] as const;
       const chosen = physical.map(kind => {
         const direct = records.find(record => record.kind === kind);
@@ -118,13 +124,25 @@ export class WantedArtwork {
       const reviewJobId = reviews.get(mediaId);
       const candidateId = candidates.get(mediaId);
       const job = generations.get(mediaId);
-      const suppressed = (scope: Scope, kind: string) => dismissed?.has(`${scope}:${kind}`) || dismissed?.has(`${scope}:${wholeItem}`);
+      const suppressed = (scope: Scope | Issue, kind: string) => dismissed?.has(`${scope}:${kind}`) || dismissed?.has(`${scope}:${wholeItem}`);
       const selectWarnings = (values: Warning[], scope: Scope) => values.filter(kind => !suppressed(scope, kind));
+      const problems: Record<Issue, string[]> = {
+        generated, resolution: lowResolution, aspect: incorrectAspect, edition: editionIssues.has(mediaId) ? ['item'] : [],
+        unconfirmed: candidateId ? ['item'] : [], failed: job?.status === 'failed' || failedImports.has(mediaId) ? ['item'] : []
+      };
+      let visibleIssues: Partial<Record<Issue, string[]>> | undefined;
+      let ignoredIssues: Partial<Record<Issue, string[]>> | undefined;
+      for (const issue of issueNames) {
+        for (const kind of problems[issue]) {
+          const target = suppressed(issue, kind) ? (ignoredIssues ??= {}) : (visibleIssues ??= {});
+          (target[issue] ??= []).push(kind);
+        }
+      }
       return {
         mediaId, title: media.title, year: media.year, mediaType: media.kind,
         seasonNumber: media.seasonNumber, edition: selectedRelease?.edition ?? media.edition, region: selectedRelease?.region ?? media.region,
         primaryGenre: entry.primaryGenre, libraryIds: entry.libraryIds, preview, pinned: records.some(record => record.pinned),
-        updated, provenance, lowResolution, incorrectAspect, generated, editionIssue: editionIssues.has(mediaId),
+        updated, provenance, lowResolution, incorrectAspect, generated, issues: visibleIssues ?? noIssues, ignoredIssues: ignoredIssues ?? noIssues,
         complete: !missingUsable.some(kind => kind === 'front' || kind === 'back' || kind === 'spine' || kind === 'disc'),
         caseFormat: suggestedCase(media), basicArtwork: hasBasicArtwork(this.catalog, mediaId),
         availability: records.length || basic ? 'ready' : candidateId ? 'pending_review' : 'missing',
@@ -186,23 +204,21 @@ export class WantedArtwork {
     const counts = { usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
       authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) };
     for (const row of rows) for (const key of scopes) for (const kind of row[key]) counts[key][kind]++;
-    const issue = params.get('issue');
+    const issue = params.get('issue') as Issue | null;
+    const rowWarnings = (row: typeof rows[number]) => issue && issueNames.includes(issue)
+      ? (ignored ? row.ignoredIssues : row.issues)[issue] ?? [] : row[field];
     const filtered = rows.filter(row => {
       const searchable = q ? [row.title, row.mediaId, row.year, row.edition, row.primaryGenre,
         row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase() : '';
-      const issueSurfaces: string[] | undefined = issue === 'generated' ? row.generated
-        : issue === 'resolution' ? row.lowResolution : issue === 'aspect' ? row.incorrectAspect : undefined;
-      const match = issueSurfaces ? Boolean(filter ? issueSurfaces.includes(filter) : issueSurfaces.length)
-        : issue === 'edition' ? row.editionIssue : issue === 'unconfirmed' ? Boolean(row.candidateId)
-        : issue === 'failed' ? row.generationStatus === 'failed' : row[field].length > 0 && (!filter || row[field].includes(filter as Warning));
-      return (!q || searchable.includes(q)) && match
+      const problems = rowWarnings(row);
+      return (!q || searchable.includes(q)) && problems.length > 0 && (!filter || problems.includes(filter as Warning))
         && selectedFacets.every(([key, value]) => row[key] === value);
     });
     const byTitle = (a: typeof rows[number], b: typeof rows[number]) =>
       a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId);
     const sort = params.get('sort');
     filtered.sort((a, b) => {
-      if (sort === 'missing') return b[field].length - a[field].length || byTitle(a, b);
+      if (sort === 'missing') return rowWarnings(b).length - rowWarnings(a).length || byTitle(a, b);
       if (sort === 'title_desc') return byTitle(b, a);
       if (sort === 'year') return (b.year ?? 0) - (a.year ?? 0) || byTitle(a, b);
       return byTitle(a, b);

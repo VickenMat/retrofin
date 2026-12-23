@@ -19,6 +19,7 @@ let compareVersion = 0;
 let currentCase;
 let jellyfinTimer;
 let jellyfinFormRevision;
+let candidatePage = 1;
 let queuePage = 1;
 let queueVersion = 0;
 let queuePaused = false;
@@ -55,6 +56,9 @@ const phone = matchMedia('(max-width: 760px)');
 const syncSidebar = () => applySidebar((preference('compact') ?? String(phone.matches)) === 'true');
 syncSidebar();
 phone.addEventListener('change', syncSidebar);
+const applyFilterLayout = () => { $('library-filters').open = !phone.matches; };
+applyFilterLayout();
+phone.addEventListener('change', applyFilterLayout);
 $('sidebar-toggle').addEventListener('click', () => {
   preference('compact', String(document.documentElement.dataset.compact !== 'true'));
   syncSidebar();
@@ -248,6 +252,9 @@ function show(record) {
   $('preview-original').href = record.variants.original.url;
   $('reject').disabled = false;
   $('pin').checked = record.pinned;
+  $('release-form').hidden = false;
+  $('release-edition').value = record.release?.edition ?? '';
+  $('release-region').value = record.release?.region ?? '';
   $('details').textContent = JSON.stringify(record, null, 2);
   $('reprocess').disabled = !$('back-end').value || record.kind !== 'full_wrap';
   $('confirm').disabled = false;
@@ -262,7 +269,11 @@ function show(record) {
 }
 
 async function inspect(id) {
-  show(await get(`/v1/artwork/${encodeURIComponent(id)}`));
+  const record = await get(`/v1/artwork/${encodeURIComponent(id)}`);
+  show(record);
+  const manifest = await get(`/v1/media/${encodeURIComponent(record.mediaItemId)}/manifest`);
+  if (current?.id === id) $('known-editions').replaceChildren(...(manifest.catalog?.versions ?? [])
+    .filter(version => version.name).map(version => new Option(version.name, version.name)));
   await refresh();
 }
 
@@ -417,11 +428,15 @@ async function renderWanted() {
   $('wanted-prev').disabled = result.page <= 1;
   $('wanted-next').disabled = result.page >= result.pages;
   $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
-  $('wanted-ignore').disabled = !$('wanted-kind').value;
+  $('wanted-ignore').disabled = !$('wanted-kind').value && !params.has('issue');
   $('wanted-bulk').disabled = !result.total;
   table('wanted-list', ['Title', 'Type', 'Case', 'Warnings', 'Actions'],
-    result.items.map(row => ({ row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat), (params.get('issue') === 'generated' ? row.generated : params.get('issue') === 'resolution' ? row.lowResolution :
-      params.get('issue') === 'aspect' ? row.incorrectAspect : params.has('issue') ? [params.get('issue')] : row[field]).map(label).join(', ')] })),
+    result.items.map(row => {
+      const issue = params.get('issue');
+      const warnings = issue ? (ignored ? row.ignoredIssues : row.issues)[issue] : row[field];
+      return { row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat),
+        warnings.map(warning => label(warning === 'item' ? issue : warning)).join(', ')] };
+    }),
     'No artwork warnings match these filters.', (row, td) => {
       const checkbox = element('input');
       checkbox.type = 'checkbox';
@@ -457,14 +472,15 @@ async function requestGeneration(mediaIds, kinds, explicit = false, batch = fals
   await post(`/v1/admin/generation${bulk ? '/bulk' : ''}`, {
     ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, review: true, template: $('template').value || undefined
   });
-  if (!batch) { status('Generation requested. Check Queue for progress.'); await refresh(); }
+  if (!batch) { status('Generation requested. Track progress in Queue, then approve candidates in Review.'); await refresh(); }
 }
 
 async function bulkGeneration(ids) {
   if (!ids.length) throw new Error('Select at least one title.');
+  if (ids.length > 2000) throw new Error('Narrow the selection to at most 2,000 titles per request.');
   if (!await confirmAction(`Request artwork generation for ${ids.length.toLocaleString()} titles?`)) return;
   for (let i = 0; i < ids.length; i += 100) await requestGeneration(ids.slice(i, i + 100), undefined, false, true);
-  status(`Generation requested for ${ids.length} titles. Check Queue for progress.`);
+  status(`Generation requested for ${ids.length} titles. Track progress in Queue, then approve candidates in Review.`);
   await refresh();
 }
 
@@ -492,7 +508,7 @@ async function renderOverview() {
     ? `${connection.ready ? 'Catalog connected' : 'Catalog unavailable'} · Last sync ${date(connection.lastSync)} · Next sync ${date(connection.nextSync)}`
     : 'No Jellyfin server configured.';
   $('overview-resources').replaceChildren(...[
-    ['Tracked artwork', size(data.trackedCacheBytes)], ['Cached derivatives', size(data.derivativeBytes)],
+    ['Tracked artwork', size(data.trackedCacheBytes)], ['Cached derivatives', size(data.cacheBytes)], ['SQLite data', size(data.resources.databaseBytes)],
     ['Process memory', size(data.resources.rss)], ['Process CPU', data.resources.cpuPercent === null ? 'Awaiting sample' : `${data.resources.cpuPercent}%`],
     ['Uptime', seconds(data.resources.uptimeMs)], ['Processing profile', `${data.resources.profile} · ${data.resources.workers} worker(s)`]
   ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
@@ -517,7 +533,11 @@ async function renderDirectories() {
 }
 
 async function renderReview() {
-  const [jobs, candidates] = await Promise.all([get('/v1/admin/jobs'), get('/v1/admin/library?status=candidate&page=1&pageSize=25')]);
+  const [jobs, candidates] = await Promise.all([get('/v1/admin/jobs'), get(`/v1/admin/library?status=candidate&page=${candidatePage}&pageSize=25`)]);
+  candidatePage = candidates.page;
+  $('candidates-prev').disabled = candidatePage <= 1;
+  $('candidates-next').disabled = candidatePage >= candidates.pages;
+  $('candidate-count').textContent = `${candidates.total} candidates · Page ${candidatePage} of ${candidates.pages}`;
   table('candidate-list', ['Title', 'Surface', 'Source', 'Dimensions', 'Actions'], candidates.items.map(row => ({
     row, values: [row.title, label(row.kind), label(row.authenticity), `${row.width} × ${row.height}`]
   })), 'No artwork candidates are waiting for approval.', (row, host) => button(host, 'Inspect', action(() => inspect(row.id))));
@@ -550,9 +570,9 @@ async function renderQueue() {
   $('queue-prev').disabled = data.page <= 1;
   $('queue-next').disabled = !data.hasNext;
   $('queue-retry').disabled = selectedJobs.size === 0;
-  table('job-list', ['Title or file', 'Job', 'Status', 'Attempts', 'Duration', 'Priority', 'Details', 'Actions'], data.items.map(row => ({
-    row, values: [row.title ?? row.filename ?? row.media_id, label(row.type), label(row.status), row.attempts,
-      seconds(row.durationMs), row.priority ? 'High' : 'Normal', row.error]
+  table('job-list', ['Title or file', 'Job', 'Status', 'Attempts', 'Progress', 'Duration', 'Priority', 'Details', 'Actions'], data.items.map(row => ({
+    row, values: [row.title ?? row.filename ?? row.media_id, label(row.type), row.cancel_requested && row.status === 'running' ? 'Cancelling' : label(row.status), row.attempts,
+      row.total ? `${row.progress ?? 0}/${row.total}` : '—', seconds(row.durationMs), row.priority ? 'High' : 'Normal', row.error]
   })), 'No jobs match this view.', (row, td) => {
     if (row.status === 'failed') {
       const input = element('input');
@@ -568,10 +588,10 @@ async function renderQueue() {
     }
     if (['queued', 'retry'].includes(row.status)) {
       button(td, row.priority ? 'Normal priority' : 'High priority', action(() => queueAction({ priority: row.priority ? 0 : 1, ids: [row.id] })));
-      button(td, 'Cancel', action(async () => {
-        if (await confirmAction('Cancel this queued job?')) await queueAction({ action: 'cancel', ids: [row.id] });
-      }));
     }
+    if (['queued', 'retry', 'running'].includes(row.status) && !row.cancel_requested) button(td, 'Cancel', action(async () => {
+      if (await confirmAction('Cancel this job?')) await queueAction({ action: 'cancel', ids: [row.id] });
+    }));
   });
   if ($('template').options.length === 1) {
     const templates = await get('/v1/admin/generation/templates');
@@ -589,8 +609,12 @@ async function renderJellyfin() {
     : data.error || (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
       : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.');
   $('jellyfin-details').textContent = data.serverVersion
-    ? `Jellyfin Server ${data.serverVersion} · Last successful synchronization ${date(data.lastSync)}`
+    ? `${data.serverName || 'Jellyfin Server'} · Version ${data.serverVersion}`
     : 'Configure the trusted server and a scoped credential file at launch.';
+  $('jellyfin-diagnostics').replaceChildren(...[
+    ['Server URL', data.serverUrl ?? 'Unconfigured'], ['Last successful sync', date(data.lastSync)],
+    ['Next scheduled sync', date(data.nextSync)], ['Scoped item query', data.capabilities?.scopedInventory ? 'Verified' : 'Unavailable']
+  ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
   $('jellyfin-sync').disabled = !data.configured || !!data.operation || !data.settings?.selected.length;
   $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
   $('jellyfin-test').disabled = !!data.operation;
@@ -684,14 +708,15 @@ const refresh = action(async () => {
     }
     case 'jellyfin': await renderJellyfin(); break;
     case 'settings': {
-      const catalog = await get('/v1/admin/catalog?pageSize=1');
+      const [catalog, overview] = await Promise.all([get('/v1/admin/catalog?pageSize=1'), get('/v1/admin/overview')]);
+      $('storage-budget').textContent = `${size(overview.cacheBytes)} tracked derivative files of ${size(overview.derivativeLimitBytes)} configured limit`;
       $('catalog-settings').textContent = `${catalog.total} titles in the current catalog. Import a version 1 snapshot at launch.`;
       break;
     }
   }
   } finally {
     pendingRefresh--;
-    $('loading').hidden = pendingRefresh > 0;
+    $('loading').hidden = pendingRefresh === 0;
   }
 });
 
@@ -705,7 +730,16 @@ function debounced(input, handler) {
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(handler, 180); });
 }
 
+for (const [control, remove] of [['cache-preview', false], ['cache-prune', true]]) {
+  $(control).addEventListener('click', action(async () => {
+    if (remove && !await confirmAction('Remove derivatives that are no longer referenced by any artwork record?')) return;
+    const result = await (await post('/v1/admin/cache', { remove })).json();
+    status(`${numeric(result.files)} unused derivatives ${remove ? 'removed' : 'found'} · ${size(result.bytes)}`);
+  }));
+}
 $('refresh').addEventListener('click', refresh);
+$('candidates-prev').addEventListener('click', action(async () => { candidatePage--; await renderReview(); }));
+$('candidates-next').addEventListener('click', action(async () => { candidatePage++; await renderReview(); }));
 $('queue-pause').addEventListener('click', action(() => queueAction({ paused: !queuePaused })));
 $('queue-prev').addEventListener('click', action(async () => { queuePage--; await renderQueue(); }));
 $('queue-next').addEventListener('click', action(async () => { queuePage++; await renderQueue(); }));
@@ -747,10 +781,10 @@ $('wanted-bulk').addEventListener('click', action(async () => {
 $('wanted-ignore').addEventListener('click', action(async () => {
   const params = wantedParams();
   const ids = [...wantedSelection];
-  const kind = $('wanted-kind').value;
+  const kind = $('wanted-kind').value || (params.has('issue') ? 'item' : '');
   if (!ids.length || !kind) throw new Error('Choose a warning type and select titles.');
   for (let i = 0; i < ids.length; i += 100) await post('/v1/admin/wanted/ignore', {
-    mediaIds: ids.slice(i, i + 100), kind, scope: params.get('scope'), ignored: !params.has('ignored')
+    mediaIds: ids.slice(i, i + 100), kind, scope: params.get('issue') || params.get('scope'), ignored: !params.has('ignored')
   });
   wantedSelection.clear();
   await renderWanted();
@@ -830,6 +864,16 @@ $('apply-orientation').addEventListener('click', action(async () => {
   show(await result.json());
   status('Orientation updated. Original retained.');
 }));
+$('release-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void action(async () => {
+    if (!current) return;
+    const response = await call(`/v1/artwork/${current.id}/release`, { method: 'PUT', headers: jsonHeaders,
+      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value }) });
+    show(await response.json());
+    status('Edition details saved.');
+  })();
+});
 $('reject').addEventListener('click', action(async () => {
   if (!current || !await confirmAction('Reject this artwork candidate? Its original will be retained.')) return;
   await post(`/v1/artwork/${current.id}/reject`);

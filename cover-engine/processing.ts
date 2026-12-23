@@ -7,7 +7,7 @@ export class ProcessingBudget {
   readonly profile: ProcessingProfile;
   readonly workers: number;
   private available: number;
-  private readonly waiting: Array<() => void> = [];
+  private readonly waiting: Array<{ slots: number; resolve: () => void }> = [];
 
   constructor(profile: ProcessingProfile = 'eco', workers: number = processingProfiles[profile]) {
     if (!Object.hasOwn(processingProfiles, profile) || !Number.isInteger(workers) || workers < 1 || workers > processingProfiles[profile]) {
@@ -17,15 +17,24 @@ export class ProcessingBudget {
     this.available = this.workers = workers;
   }
 
-  async run<T>(task: () => Promise<T>): Promise<T> {
-    if (this.available) this.available--;
-    else await new Promise<void>(resolve => this.waiting.push(resolve));
-    try {
-      return await task();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.available++;
+  private dispatch() {
+    while (this.waiting[0] && this.waiting[0].slots <= this.available) {
+      const next = this.waiting.shift()!;
+      this.available -= next.slots;
+      next.resolve();
+    }
+  }
+
+  async run<T>(task: () => Promise<T>, exclusive = false): Promise<T> {
+    const slots = exclusive ? this.workers : 1;
+    await new Promise<void>(resolve => {
+      this.waiting.push({ slots, resolve });
+      this.dispatch();
+    });
+    try { return await task(); }
+    finally {
+      this.available += slots;
+      this.dispatch();
     }
   }
 }
@@ -34,12 +43,20 @@ export function installActivity(store: ArtworkStore) {
   store.db.exec(`CREATE TABLE IF NOT EXISTS processing_settings (id INTEGER PRIMARY KEY CHECK (id=1), paused INTEGER NOT NULL);
     INSERT OR IGNORE INTO processing_settings VALUES(1,0);
     CREATE TABLE IF NOT EXISTS job_activity (
-      id TEXT PRIMARY KEY, priority INTEGER NOT NULL DEFAULT 0, started INTEGER, finished INTEGER, updated INTEGER NOT NULL
+      id TEXT PRIMARY KEY, priority INTEGER NOT NULL DEFAULT 0, started INTEGER, finished INTEGER, updated INTEGER NOT NULL,
+      progress INTEGER NOT NULL DEFAULT 0, total INTEGER, cancel_requested INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS job_activity_recent ON job_activity(updated DESC);
     CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,next_at);
     CREATE INDEX IF NOT EXISTS import_jobs_recent ON import_jobs(updated_at DESC);
-    CREATE INDEX IF NOT EXISTS artwork_by_title_kind ON artwork(media_id,kind);`);
+    CREATE INDEX IF NOT EXISTS artwork_by_title_kind ON artwork(media_id,kind);
+    CREATE INDEX IF NOT EXISTS jobs_media_history ON jobs(media_id,next_at DESC);`);
+  for (const [name, declaration] of [['progress', 'INTEGER NOT NULL DEFAULT 0'], ['total', 'INTEGER'],
+    ['cancel_requested', 'INTEGER NOT NULL DEFAULT 0']]) {
+    if (!store.db.prepare('PRAGMA table_info(job_activity)').all().some(row => row.name === name)) {
+      store.db.exec(`ALTER TABLE job_activity ADD COLUMN ${name} ${declaration}`);
+    }
+  }
   for (const [table, running, terminal, now] of [
     ['jobs', "'running'", "'complete','not_found','failed','cancelled'", "CAST(unixepoch('subsec') * 1000 AS INTEGER)"],
     ['import_jobs', "'validating','matching','processing'", "'completed','duplicate','superseded','failed','cancelled','needs_review'", 'NEW.updated_at']
@@ -63,4 +80,29 @@ export function paused(store: ArtworkStore) {
 
 export function setPaused(store: ArtworkStore, value: boolean) {
   store.db.prepare('UPDATE processing_settings SET paused=? WHERE id=1').run(Number(value));
+}
+
+export function cancellationRequested(store: ArtworkStore, id: string) {
+  return Boolean(store.db.prepare('SELECT cancel_requested FROM job_activity WHERE id=?').get(id)?.cancel_requested);
+}
+
+export function requestCancellation(store: ArtworkStore, id: string) {
+  store.db.prepare(`INSERT INTO job_activity(id,updated,cancel_requested) VALUES(?,?,1)
+    ON CONFLICT(id) DO UPDATE SET cancel_requested=1`).run(id, Date.now());
+}
+
+export function clearCancellation(store: ArtworkStore, id: string) {
+  store.db.prepare('UPDATE job_activity SET cancel_requested=0, progress=0 WHERE id=?').run(id);
+}
+
+export function retainJobHistory(store: ArtworkStore) {
+  store.db.exec(`SAVEPOINT job_retention;
+    DELETE FROM jobs WHERE id IN (SELECT id FROM jobs WHERE status IN ('complete','failed','cancelled','not_found')
+      ORDER BY rowid DESC LIMIT -1 OFFSET 10000);
+    DELETE FROM import_jobs WHERE id IN (SELECT id FROM import_jobs WHERE status IN ('completed','duplicate','superseded','failed','cancelled')
+      ORDER BY updated_at DESC LIMIT -1 OFFSET 10000);
+    DELETE FROM generation_requests WHERE NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=job_id);
+    DELETE FROM job_activity WHERE NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=job_activity.id)
+      AND NOT EXISTS (SELECT 1 FROM import_jobs i WHERE i.id=job_activity.id);
+    RELEASE job_retention;`);
 }

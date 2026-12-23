@@ -33,15 +33,20 @@ export class JellyfinSync {
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS jf_settings (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jf_binding (id INTEGER PRIMARY KEY CHECK(id=1), server TEXT NOT NULL, principal TEXT NOT NULL);
-      CREATE TABLE IF NOT EXISTS jf_items (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS jf_items (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT NOT NULL, library_id TEXT);
+      CREATE TABLE IF NOT EXISTS jf_membership (id TEXT NOT NULL, library_id TEXT NOT NULL, PRIMARY KEY(id,library_id));
+      CREATE TEMP TABLE IF NOT EXISTS jf_stage_membership (id TEXT NOT NULL, library_id TEXT NOT NULL, PRIMARY KEY(id,library_id));
       CREATE TABLE IF NOT EXISTS jf_cases (id TEXT PRIMARY KEY, case_type TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jf_runs (
         id INTEGER PRIMARY KEY, started INTEGER NOT NULL, finished INTEGER, state TEXT NOT NULL,
         full INTEGER NOT NULL, counts TEXT, error TEXT
       );
-      CREATE TEMP TABLE IF NOT EXISTS jf_stage (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT);
+      CREATE TEMP TABLE IF NOT EXISTS jf_stage (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT, library_id TEXT);
       UPDATE jf_runs SET state='interrupted', finished=unixepoch()*1000 WHERE state='running';
     `);
+    if (!store.db.prepare('PRAGMA table_info(jf_items)').all().some(row => row.name === 'library_id')) {
+      store.db.exec('ALTER TABLE jf_items ADD COLUMN library_id TEXT');
+    }
     const row = store.db.prepare('SELECT settings FROM jf_settings WHERE id=1').get();
     this.settings = row ? JSON.parse(String(row.settings)) as Settings : { ...defaults };
   }
@@ -54,7 +59,7 @@ export class JellyfinSync {
   }
 
   private publish() {
-    const rows = this.store.db.prepare('SELECT record FROM jf_items').iterate();
+    const rows = this.store.db.prepare('SELECT record,library_id FROM jf_items').iterate();
     const overrides = new Map(this.store.db.prepare('SELECT id,case_type FROM jf_cases').all().map(row => [String(row.id), row.case_type as CaseType]));
     const episodes = new Map<string, CatalogEpisode[]>();
     const episodeCounts = new Map<string, number>();
@@ -71,10 +76,15 @@ export class JellyfinSync {
       if ('entry' in item) {
         const entry = item.entry;
         const identity = entry.metadata.identity;
+        if (typeof row.library_id === 'string') entry.libraryIds = [row.library_id];
         identity.caseOverride = overrides.get(identity.itemId);
         this.entries.set(identity.itemId, entry);
         this.identities[identity.itemId] = identity;
       }
+    }
+    for (const row of this.store.db.prepare('SELECT id,library_id FROM jf_membership').iterate()) {
+      const entry = this.entries.get(String(row.id));
+      if (entry) (entry.libraryIds ??= []).push(String(row.library_id));
     }
     for (const entry of this.entries.values()) {
       if (!entry.seriesId) continue;
@@ -125,7 +135,7 @@ export class JellyfinSync {
         state: String(row.state), error: typeof row.error === 'string' ? row.error : null,
         full: Boolean(row.full), counts: row.counts ? JSON.parse(String(row.counts)) as RunCounts : null }));
     return { configured: true, ready: this.ready, operation: this.active?.kind ?? null, error: this.lastError ?? null,
-      serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
+      serverName: this.connection?.serverName ?? null, serverUrl: this.client.location, serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
       libraries: this.connection?.libraries ?? [], settings: this.settings, lastSync: last, nextSync: this.scheduledAt, history, catalogSize: this.entries.size };
   }
 
@@ -186,12 +196,13 @@ export class JellyfinSync {
     const latestFull = Number(db.prepare("SELECT MAX(finished) AS ts FROM jf_runs WHERE state='completed' AND full=1").get()?.ts ?? 0);
     const full = force || Date.now() - latestFull >= 24 * 60 * 60 * 1000;
     const run = db.prepare("INSERT INTO jf_runs(started,state,full) VALUES(?,'running',?)").run(Date.now(), Number(full)).lastInsertRowid;
-    db.exec('DELETE FROM jf_stage');
+    db.exec('DELETE FROM jf_stage; DELETE FROM jf_stage_membership');
     try {
       const connection = await this.verify(signal);
-      const stage = db.prepare('INSERT OR IGNORE INTO jf_stage VALUES(?,?,?)');
-      const copy = db.prepare('INSERT OR IGNORE INTO jf_stage SELECT id,revision,NULL FROM jf_items WHERE id=? AND revision=?');
-      const present = db.prepare('SELECT 1 FROM jf_stage WHERE id=?');
+      const stage = db.prepare('INSERT OR IGNORE INTO jf_stage VALUES(?,?,?,?)');
+      const copy = db.prepare('INSERT OR IGNORE INTO jf_stage SELECT id,revision,NULL,? FROM jf_items WHERE id=? AND revision=?');
+      const membership = db.prepare('INSERT OR IGNORE INTO jf_stage_membership VALUES(?,?)');
+      const present = db.prepare('SELECT library_id FROM jf_stage WHERE id=?');
       let detailed = 0;
       let observed = 0;
       const ids = [...this.settings.selected];
@@ -205,11 +216,17 @@ export class JellyfinSync {
           for (const item of page) {
             const id = itemId(item.Id)!;
             const revision = revisionOf(item);
-            if (present.get(id)) continue;
+            const primary = item.Type === 'Episode' ? null : libraryId;
+            if (!full && revision && copy.run(primary, id, revision).changes) continue;
+            const previous = present.get(id);
+            if (previous) {
+              if (primary && previous.library_id !== primary) membership.run(id, primary);
+              continue;
+            }
             if (full) {
-              stage.run(id, revision, JSON.stringify(normalizeJellyfinItem(item)));
+              stage.run(id, revision, JSON.stringify(normalizeJellyfinItem(item)), primary);
               detailed++;
-            } else if (!revision || !copy.run(id, revision).changes) missing.set(id, revision);
+            } else missing.set(id, revision);
           }
           const requested = [...missing.keys()];
           for (let offset = 0; offset < requested.length; offset += 64) {
@@ -218,7 +235,7 @@ export class JellyfinSync {
             for (const [id, item] of rows) {
               const currentRevision = revisionOf(item);
               // Store only the revision of the fields actually fetched.
-              stage.run(id, currentRevision, JSON.stringify(normalizeJellyfinItem(item)));
+              stage.run(id, currentRevision, JSON.stringify(normalizeJellyfinItem(item)), item.Type === 'Episode' ? null : libraryId);
               detailed++;
             }
           }
@@ -235,15 +252,24 @@ export class JellyfinSync {
       const changed = scalar('SELECT COUNT(*) n FROM jf_stage s JOIN jf_items i ON s.id=i.id WHERE s.record<>i.record');
       const removed = scalar('SELECT COUNT(*) n FROM jf_items i WHERE NOT EXISTS (SELECT 1 FROM jf_stage s WHERE s.id=i.id)');
       const counts = { added, changed, removed, unchanged: scalar('SELECT COUNT(*) n FROM jf_stage') - added - changed, detailed };
+      const movedPrimary = !!scalar(`SELECT EXISTS(SELECT 1 FROM jf_stage s JOIN jf_items i ON s.id=i.id
+        WHERE s.library_id IS NOT i.library_id) AS n`);
+      const movedExtra = !!scalar(`SELECT
+        EXISTS(SELECT id,library_id FROM jf_stage_membership EXCEPT SELECT id,library_id FROM jf_membership) OR
+        EXISTS(SELECT id,library_id FROM jf_membership EXCEPT SELECT id,library_id FROM jf_stage_membership) AS n`);
       db.exec('BEGIN');
       try {
+        if (movedExtra) db.exec('DELETE FROM jf_membership; INSERT INTO jf_membership SELECT * FROM jf_stage_membership WHERE id IN (SELECT id FROM jf_stage);');
         db.exec(`DELETE FROM jf_items WHERE id NOT IN (SELECT id FROM jf_stage);
           INSERT INTO jf_items SELECT * FROM jf_stage WHERE record IS NOT NULL ON CONFLICT(id) DO UPDATE
-            SET revision=excluded.revision, record=excluded.record WHERE jf_items.revision<>excluded.revision OR jf_items.record<>excluded.record;`);
+            SET revision=excluded.revision, record=excluded.record, library_id=excluded.library_id
+            WHERE jf_items.revision<>excluded.revision OR jf_items.record<>excluded.record OR jf_items.library_id IS NOT excluded.library_id;`);
+        if (movedPrimary) db.exec(`UPDATE jf_items AS i SET library_id=s.library_id FROM jf_stage s
+          WHERE s.id=i.id AND s.library_id IS NOT i.library_id;`);
         db.prepare("UPDATE jf_runs SET finished=?,state='completed',counts=? WHERE id=?").run(Date.now(), JSON.stringify(counts), run);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
-      const publish = !this.ready || !!(added || changed || removed);
+      const publish = !this.ready || !!(added || changed || removed || movedPrimary || movedExtra);
       if (publish) this.publish();
       this.onPublished?.(publish);
       return counts;
@@ -253,7 +279,7 @@ export class JellyfinSync {
         state === 'cancelled' ? null : error instanceof JellyfinError ? error.message : 'Catalog synchronization failed.', run);
       throw error;
     } finally {
-      db.exec('DELETE FROM jf_stage; DELETE FROM jf_runs WHERE id NOT IN (SELECT id FROM jf_runs ORDER BY id DESC LIMIT 40);');
+      db.exec('DELETE FROM jf_stage; DELETE FROM jf_stage_membership; DELETE FROM jf_runs WHERE id NOT IN (SELECT id FROM jf_runs ORDER BY id DESC LIMIT 40);');
     }
   }
 

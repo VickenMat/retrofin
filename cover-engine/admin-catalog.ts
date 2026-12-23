@@ -46,14 +46,15 @@ export function catalogBrowser(catalog: CoverCatalog) {
 export function artworkLibrary(store: ArtworkStore, catalog: CoverCatalog, params: URLSearchParams) {
   const mediaId = params.get('mediaId');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
-  const prefix = `SELECT a.id, a.media_id, a.record, s.artwork_id IS NOT NULL AS selected, r.artwork_id IS NOT NULL AS rejected
+  const prefix = `SELECT a.id, a.media_id, a.record, s.artwork_id IS NOT NULL AS selected, r.artwork_id IS NOT NULL AS rejected,
+    EXISTS(SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) AS previous
     FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`;
   const results = mediaId
     ? store.db.prepare(prefix + ' WHERE a.media_id=? ORDER BY a.rowid').iterate(mediaId)
     : store.db.prepare(prefix + ' ORDER BY a.rowid').iterate();
   const rows = [];
   for (const row of results) {
-    if (params.get('status') === 'candidate' && (row.selected || row.rejected)) continue;
+    if (params.get('status') === 'candidate' && (row.selected || row.rejected || row.previous)) continue;
     const item = catalog.identities[String(row.media_id)];
     if (!item || (q && !item.title.toLocaleLowerCase().includes(q))) continue;
     const record = JSON.parse(String(row.record)) as ArtworkRecord;

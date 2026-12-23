@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { cancellationRequested } from './processing.ts';
 import type { ArtworkStore } from './store.ts';
 
 export type JobStatus = 'queued' | 'running' | 'retry' | 'complete' | 'failed' | 'cancelled' | 'not_found';
@@ -27,7 +28,7 @@ export class JobQueue {
   cancel(id: string) { this.store.db.prepare("UPDATE jobs SET status='cancelled' WHERE id=? AND status IN ('queued','retry')").run(id); }
   claim(now = Date.now(), scope?: 'generation') {
     const filter = scope === 'generation' ? ' AND id IN (SELECT job_id FROM generation_requests)' : '';
-    const activities = scope === 'generation' && this.store.db.prepare("SELECT 1 FROM sqlite_master WHERE name='job_activity'").get();
+    const activities = scope === 'generation' && this.hasActivity();
     if (activities && this.store.db.prepare('SELECT paused FROM processing_settings WHERE id=1').get()?.paused) return undefined;
     const priority = activities ? 'COALESCE((SELECT priority FROM job_activity WHERE id=jobs.id),0) DESC, ' : '';
     const row = this.store.db.prepare("SELECT * FROM jobs WHERE status IN ('queued','retry') AND next_at<=?" + filter + " ORDER BY " + priority + "next_at LIMIT 1").get(now) as Job | undefined;
@@ -45,13 +46,22 @@ export class JobQueue {
     const next = Date.now() + Math.min(3_600_000, this.backoffMs * 2 ** (job.attempts - 1));
     this.store.db.prepare('UPDATE jobs SET status=?,next_at=?,error=? WHERE id=?').run(status, next, String(error).slice(0, 500), id);
   }
+  private hasActivity() { return this.store.db.prepare("SELECT 1 FROM sqlite_master WHERE name='job_activity'").get(); }
+  private finishCancellation(id: string) { this.store.db.prepare("UPDATE jobs SET status='cancelled',error=NULL WHERE id=? AND status='running'").run(id); }
   async run(worker: (job: Job) => Promise<boolean>, concurrency = 1, signal?: AbortSignal, scope?: 'generation') {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) throw new Error('Invalid concurrency');
     const loop = async () => {
       while (!signal?.aborted) {
         const job = this.claim(Date.now(), scope);
         if (!job) break;
-        try { this.finish(job.id, await worker(job)); } catch (error) { this.fail(job.id, error); }
+        try {
+          const found = await worker(job);
+          if (scope === 'generation' && this.hasActivity() && cancellationRequested(this.store, job.id)) this.finishCancellation(job.id);
+          else this.finish(job.id, found);
+        } catch (error) {
+          if (scope === 'generation' && this.hasActivity() && cancellationRequested(this.store, job.id)) this.finishCancellation(job.id);
+          else this.fail(job.id, error);
+        }
       }
     };
     await Promise.all(Array.from({ length: concurrency }, loop));

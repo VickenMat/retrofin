@@ -24,7 +24,7 @@ export function isDirectLoopback(req: IncomingMessage) {
 export class AdminSessions {
   private readonly sessions = new Map<string, { mode: SessionMode; expires: number }>();
 
-  issue(res: ServerResponse, mode: SessionMode, port?: number) {
+  issue(res: ServerResponse, mode: SessionMode, port?: number, secure = false) {
     const now = Date.now();
     for (const [id, session] of this.sessions) if (session.expires <= now) this.sessions.delete(id);
     if (this.sessions.size >= 256) this.sessions.delete(this.sessions.keys().next().value!);
@@ -32,10 +32,12 @@ export class AdminSessions {
     const lifetime = mode === 'local-development' ? localLifetime : tokenLifetime;
     this.sessions.set(id, { mode, expires: now + lifetime * 1000 });
     const name = mode === 'local-development' ? `rf_cover_dev_${port}` : 'rf_cover';
-    res.setHeader('set-cookie', `${name}=${id}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=${lifetime}`);
+    res.setHeader('set-cookie', `${name}=${id}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=${lifetime}${secure ? '; Secure' : ''}`);
   }
 
   read(req: IncomingMessage): SessionMode | undefined {
+    const site = req.headers['sec-fetch-site'];
+    if (site === 'cross-site' || site === 'same-site') return undefined;
     const names = ['rf_cover', `rf_cover_dev_${req.socket.localPort}`];
     for (const pair of (req.headers.cookie ?? '').split(';')) {
       const [name, value] = pair.trim().split('=', 2);
@@ -43,8 +45,7 @@ export class AdminSessions {
       const session = this.sessions.get(value);
       if (!session || session.expires <= Date.now()) continue;
       if (session.mode === 'local-development') {
-        const site = req.headers['sec-fetch-site'];
-        if (name !== names[1] || !isDirectLoopback(req) || site === 'cross-site' || site === 'same-site') continue;
+        if (name !== names[1] || !isDirectLoopback(req)) continue;
       } else if (name !== names[0]) continue;
       return session.mode;
     }

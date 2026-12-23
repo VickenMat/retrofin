@@ -8,6 +8,7 @@ export type JellyfinItem = Record<string, unknown>;
 export interface JellyfinConnection {
   serverId: string;
   serverVersion: string;
+  serverName: string | null;
   userId: string;
   libraries: JellyfinLibrary[];
   capabilities: { scopedInventory: boolean; itemFields: boolean };
@@ -37,7 +38,7 @@ const detailFields = 'Etag,OriginalTitle,Genres,Overview,People,Studios,Provider
 const maxPage = 200;
 const maxDetails = 64;
 const responseLimit = 16 * 1024 * 1024;
-const acceptedViews = new Set(['movies', 'tvshows', 'boxsets', 'mixed', '']);
+const acceptedViews = new Set(['movies', 'tvshows', 'boxsets', 'mixed', 'folders', 'unknown', 'other', '']);
 
 function supportedVersion(version: string) {
   const match = /^(\d+)\.(\d+)(?:\.\d+){0,2}$/.exec(version);
@@ -60,6 +61,8 @@ export class JellyfinClient {
     this.config = config;
     this.token = 'token' in config ? config.token : undefined;
   }
+
+  get location() { return this.base.href; }
 
   private authHeader(token?: string) {
     const part = (name: string, value: string) => `${name}="${encodeURIComponent(value)}"`;
@@ -127,6 +130,7 @@ export class JellyfinClient {
   async connect(signal: AbortSignal): Promise<JellyfinConnection> {
     const info = await this.call('System/Info/Public', {}, signal, undefined, false);
     const serverId = itemId(info.Id);
+    const serverName = typeof info.ServerName === 'string' ? info.ServerName.trim().slice(0, 160) || null : null;
     const serverVersion = typeof info.Version === 'string' ? info.Version : '';
     if (!serverId || !supportedVersion(serverVersion)) throw new JellyfinError('Expected a supported Jellyfin server (10.11.x or 12.x).');
     if (!this.token && 'username' in this.config) {
@@ -143,7 +147,7 @@ export class JellyfinClient {
     }
     const libraries = await this.views(userId, signal);
     if (libraries.length) await this.page(userId, libraries[0]!.id, 0, true, signal, 1);
-    return { serverId, serverVersion, userId, libraries, capabilities: { scopedInventory: !!libraries.length, itemFields: !!libraries.length } };
+    return { serverId, serverVersion, serverName, userId, libraries, capabilities: { scopedInventory: !!libraries.length, itemFields: !!libraries.length } };
   }
 
   async views(userId: string, signal: AbortSignal): Promise<JellyfinLibrary[]> {

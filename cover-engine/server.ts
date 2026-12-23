@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
@@ -11,7 +12,8 @@ import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
 import { activityReader, coverageReader } from './operations.ts';
-import { installActivity, paused, ProcessingBudget, setPaused, type ProcessingProfile } from './processing.ts';
+import { installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
+import { pruneDerivatives } from './cache-maintenance.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
@@ -46,28 +48,39 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
+  const publicUrl = options.publicOrigin ? new URL(options.publicOrigin) : undefined;
+  if (publicUrl && (options.localDevelopment || publicUrl.protocol !== 'https:' ||
+    publicUrl.origin !== options.publicOrigin)) throw new Error('Set the public origin to an exact HTTPS origin used by the reverse proxy');
   const sessions = new AdminSessions();
+  const derivativeMiB = options.derivativeLimitMiB ?? 4096;
+  if (!Number.isInteger(derivativeMiB) || derivativeMiB < 1 || derivativeMiB > 1_000_000) throw new Error('Invalid derivative budget in MiB');
+  let cleaning = false;
   const workers = options.generationWorkers;
   const budget = new ProcessingBudget(options.processingProfile ?? (workers && workers > 1 ? 'balanced' : 'eco'), workers);
   sharp.cache(false);
   sharp.concurrency(budget.profile === 'eco' ? 1 : 2);
-  const store = await ArtworkStore.open(options.dataDirectory);
+  const store = await ArtworkStore.open(options.dataDirectory, derivativeMiB * 1024 * 1024);
   const sync = options.jellyfin && new JellyfinSync(store, options.jellyfin);
   const catalog = sync?.catalog ?? options.catalog ?? fixtureCatalog;
   const identities = catalog.identities;
   const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
-  const watched = new WatchedArtwork(store, identities, {}, budget);
+  const watched = new WatchedArtwork(store, identities, {}, budget, options.container ? '/imports' : undefined);
   const generation = new GenerationService(store, undefined, budget.workers, catalog, budget);
   installActivity(store);
+  retainJobHistory(store);
+  const maintenance = setInterval(() => retainJobHistory(store), 15 * 60_000);
+  maintenance.unref();
   const activity = activityReader(store, catalog);
   const coverage = coverageReader(store, catalog);
   const started = Date.now();
   let sampled = { at: process.hrtime.bigint(), cpu: process.cpuUsage(), percent: null as number | null };
+  const pages = store.db.prepare('PRAGMA page_count');
+  const pageBytes = Number(store.db.prepare('PRAGMA page_size').get()?.page_size ?? 0);
   const resources = () => {
     const at = process.hrtime.bigint();
     const elapsedMs = Number(at - sampled.at) / 1e6;
@@ -76,7 +89,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       sampled = { at, cpu, percent: Math.round((cpu.user + cpu.system - sampled.cpu.user - sampled.cpu.system) / elapsedMs) / 10 };
     }
     return { rss: process.memoryUsage.rss(), uptimeMs: Date.now() - started, cpuPercent: sampled.percent,
-      profile: budget.profile, workers: budget.workers };
+      databaseBytes: pageBytes * Number(pages.get()?.page_count ?? 0), profile: budget.profile, workers: budget.workers };
   };
   const wanted = new WantedArtwork(store, catalog);
   if (sync) sync.onPublished = changed => {
@@ -98,8 +111,16 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const server = createServer(async (req, res) => {
     try {
       const host = req.headers.host ?? '';
-      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) throw new HttpError(403, 'Invalid host');
-      const url = new URL(req.url ?? '/', `http://${host}`);
+      const listener = server.address();
+      const port = listener && typeof listener !== 'string' ? listener.port : -1;
+      const loopback = host === `127.0.0.1:${port}` || host === `localhost:${port}` ||
+        (port === 80 && (host === '127.0.0.1' || host === 'localhost'));
+      const proxy = publicUrl !== undefined && host === publicUrl.host;
+      if (!loopback && !proxy) throw new HttpError(403, 'Invalid host');
+      const requestOrigin = proxy ? publicUrl.origin : `http://${host}`;
+      const target = req.url ?? '/';
+      if (!target.startsWith('/') || target.startsWith('//') || target.includes('\\')) throw new HttpError(400, 'Invalid request target');
+      const url = new URL(target, requestOrigin);
       const method = req.method ?? 'GET';
       if (method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
       if (method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
@@ -118,10 +139,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return res.end(script ? adminJs : adminCss);
       }
       if (method === 'POST' && url.pathname === '/v1/session') {
-        checkMutation(req, host, false);
+        checkMutation(req, requestOrigin, false);
         const input = await jsonBody(req);
         if (!tokenMatches(input.token, token)) throw new HttpError(401, 'Invalid token');
-        sessions.issue(res, 'token');
+        sessions.issue(res, 'token', undefined, proxy);
         return json(res, 200, { authenticated: true });
       }
       if (method === 'POST' && url.pathname === '/v1/session/local') {
@@ -130,7 +151,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (!listener || typeof listener === 'string' || listener.address !== '127.0.0.1' || !isDirectLoopback(req)) {
           throw new HttpError(403, 'Open the admin page directly on 127.0.0.1 or localhost at the Cover Engine port');
         }
-        checkMutation(req, host, true, 'Local sign-in needs a matching browser Origin. Refresh the admin page at the same address');
+        checkMutation(req, requestOrigin, true, 'Local sign-in needs a matching browser Origin. Refresh the admin page at the same address');
         if (req.headers['sec-fetch-site'] !== 'same-origin') {
           throw new HttpError(403, 'Local sign-in needs same-origin browser request metadata. Open the admin page directly in a current browser');
         }
@@ -141,7 +162,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       const mode = sessions.read(req);
       if (!mode) throw new HttpError(401, 'Authentication required');
       if (method === 'GET' && url.pathname === '/v1/session') return json(res, 200, { authenticated: true, mode });
-      if (method !== 'GET') checkMutation(req, host, true);
+      if (method !== 'GET') checkMutation(req, requestOrigin, true);
       if (url.pathname.startsWith('/v1/admin/jellyfin')) {
         if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
           return json(res, 200, sync ? { ...sync.status(), artwork: coverage().summary } : { configured: false });
@@ -169,9 +190,17 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const data = coverage();
         const selectedSync = sync?.status();
         return json(res, 200, { ...data, jobs, pendingJobs: (jobs.queued ?? 0) + (jobs.running ?? 0) + (jobs.retry ?? 0),
-          failedJobs: jobs.failed ?? 0, resources: resources(),
+          failedJobs: jobs.failed ?? 0, cacheBytes: store.cacheBytes(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, resources: resources(),
           jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync, nextSync: selectedSync.nextSync } : null,
           recent: activity.list(new URLSearchParams({ limit: '6' })).items });
+      }
+      if (method === 'POST' && url.pathname === '/v1/admin/cache') {
+        const input = await jsonBody(req);
+        if (typeof input.remove !== 'boolean') throw new HttpError(400, 'Choose a cache operation');
+        if (cleaning) throw new HttpError(409, 'Cache maintenance is already running');
+        cleaning = true;
+        try { return json(res, 200, await budget.run(() => pruneDerivatives(store, input.remove === true), true)); }
+        finally { cleaning = false; }
       }
       if (url.pathname === '/v1/admin/activity') {
         if (method === 'GET') return json(res, 200, { ...activity.list(url.searchParams), paused: paused(store) });
@@ -224,7 +253,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
-        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review === true };
+        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false };
         if (url.pathname.endsWith('/bulk')) {
           if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !identities[x])) throw new HttpError(400, 'Invalid media IDs');
           return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
@@ -284,7 +313,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           return json(res, 201, safeRecord(record));
         }
       }
-      const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|confirm|reject|file\/([a-z0-9_]+)))?$/);
+      const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|release|confirm|reject|file\/([a-z0-9_]+)))?$/);
       if (artworkRoute) {
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkRoute[1]);
         if (!row) throw new HttpError(404, 'Artwork not found');
@@ -295,10 +324,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const variant = artworkRoute[3];
           const output = record.derivatives[variant];
           if (!output) throw new HttpError(404, 'Variant not found');
-          const bytes = await store.readFile(output.path);
+          const file = await store.openFile(output.path);
           const contentType = variant === 'original' ? ({ jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', tiff: 'image/tiff' } as Record<string, string>)[record.format] : variant.endsWith('.png') || ['front', 'back', 'spine'].includes(variant) ? 'image/png' : 'image/webp';
-          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': bytes.length, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
-          return res.end(bytes);
+          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+          return await pipeline(file.handle.createReadStream(), res);
         }
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
           const input = await jsonBody(req);
@@ -309,6 +338,15 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const input = await jsonBody(req);
           const updated = await serialize(() => correctOrientation(store, record.id, input.rotation, input.mirror));
           return json(res, 200, safeRecord(updated));
+        }
+        if (method === 'PUT' && artworkRoute[2] === 'release') {
+          const input = await jsonBody(req);
+          if ([input.edition, input.region].some(value => typeof value !== 'string' || value.length > 120 || /[\x00-\x1f\x7f]/.test(value))) {
+            throw new HttpError(400, 'Enter an edition and region of at most 120 characters each');
+          }
+          record.release = { ...record.release, edition: String(input.edition).trim() || undefined, region: String(input.region).trim() || undefined };
+          store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(record), record.id);
+          return json(res, 200, safeRecord(record));
         }
         if (method === 'POST' && artworkRoute[2] === 'reject') {
           store.reject(record.mediaItemId, record.id);
@@ -322,9 +360,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {
-      if (!res.headersSent) json(res, error instanceof HttpError ? error.status : error instanceof JellyfinError && error.status === 403 ? 403 : 400, { error: error instanceof Error ? error.message : 'Request failed' });
+      if (!res.headersSent && !res.destroyed) json(res, error instanceof HttpError ? error.status : error instanceof JellyfinError && error.status === 403 ? 403 : 400, { error: error instanceof Error ? error.message : 'Request failed' });
     }
   });
+  server.requestTimeout = 60_000;
+  server.headersTimeout = 15_000;
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(options.port ?? 0, options.container ? '0.0.0.0' : '127.0.0.1', resolve); });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
@@ -337,6 +377,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   return {
     server, store, watched, generation, sync, token, url: `http://127.0.0.1:${address.port}`,
     close: async () => {
+      clearInterval(maintenance);
       const imports = watched.close();
       generation.close();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
@@ -345,8 +386,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     }
   };
 }
-function checkMutation(req: IncomingMessage, host: string, header: boolean, originError = 'Invalid origin') {
+function checkMutation(req: IncomingMessage, expectedOrigin: string, header: boolean, originError = 'Invalid origin') {
   const origin = req.headers.origin;
-  if (origin !== `http://${host}`) throw new HttpError(403, originError);
+  if (origin !== expectedOrigin) throw new HttpError(403, originError);
   if (header && req.headers['x-cover-admin'] !== '1') throw new HttpError(403, 'Admin header required');
 }

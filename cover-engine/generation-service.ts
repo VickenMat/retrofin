@@ -4,7 +4,7 @@ import { importArtwork } from './processor.ts';
 import { validateMetadata, type MetadataCatalogAdapter, type NormalizedMediaMetadata } from './generation-metadata.ts';
 import { generationKey, renderSurface, suggestTemplate, templateVersion, templates, type GenerationArtwork, type TemplateId } from './generator.ts';
 import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
-import { type ProcessingBudget, paused } from './processing.ts';
+import { type ProcessingBudget, paused, cancellationRequested, requestCancellation, clearCancellation } from './processing.ts';
 import type { ArtworkRecord } from './types.ts';
 
 export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc' | 'interior';
@@ -88,9 +88,14 @@ export class GenerationService {
     const job = this.queue.get(id); if (!job || job.status !== 'failed') throw new Error('Failed job not found');
     const active = this.store.db.prepare("SELECT 1 FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(job.media_id);
     if (active) throw new Error('Another job is active for this title');
+    if (this.budget) clearCancellation(this.store, id);
     this.store.db.prepare("UPDATE jobs SET status='retry',attempts=0,next_at=?,error=NULL WHERE id=?").run(Date.now(), id); void this.drain();
   }
-  cancel(id: string) { this.queue.cancel(id); }
+  cancel(id: string) {
+    const job = this.queue.get(id);
+    if (job?.status === 'running' && this.budget) requestCancellation(this.store, id);
+    else this.queue.cancel(id);
+  }
   async drain() {
     if (this.work) return this.work;
     if (this.closed || (this.budget && paused(this.store))) return;
@@ -133,22 +138,31 @@ export class GenerationService {
     const request = JSON.parse(String(row.request)) as GenerationRequest;
     const meta = request.metadata;
     if (this.catalog.scoped && !this.catalog.entries.has(meta.identity.itemId)) throw new Error('Media item is outside the current authorized catalog');
+    const cancelled = () => this.budget && cancellationRequested(this.store, job.id);
+    if (cancelled()) return;
     const art = await this.artwork(meta);
-    for (const kind of request.kinds) {
+    for (let index = 0; index < request.kinds.length; index++) {
+      if (cancelled()) return;
+      const kind = request.kinds[index]!;
+      if (this.budget) this.store.db.prepare('UPDATE job_activity SET progress=?,total=? WHERE id=?').run(index, request.kinds.length, job.id);
       const basicFront = kind === 'front' && hasBasicArtwork(this.catalog, meta.identity.itemId);
       if ((basicFront || this.store.surface(meta.identity.itemId, kind)) && !request.explicit) continue;
       const count = kind === 'disc' ? Math.max(1, Math.min(12, meta.discCount ?? 1)) : 1;
       for (let discNumber = 1; discNumber <= count; discNumber++) {
+        if (cancelled()) return;
         const key = generationKey(meta, art, request.template, kind, discNumber);
         let record = this.cached(key);
         if (!record) {
           const output = await renderSurface(meta, art, request.template, kind, discNumber);
+          if (cancelled()) return;
           record = await importArtwork(this.store, { mediaItemId: meta.identity.itemId, kind, data: output.png, provider: 'generated', authenticity: 'generated', provenanceNote: `Deterministic ${templates[request.template].label} template v${templateVersion}`, generation: { template: request.template, templateVersion, cacheKey: key, discNumber: kind === 'disc' ? discNumber : undefined, sourceHashes: output.sourceHashes } });
           this.store.db.prepare('INSERT OR REPLACE INTO generation_cache VALUES(?,?,?,?,?,?)').run(key, meta.identity.itemId, kind, record.id, request.template, new Date().toISOString());
         }
+        if (cancelled()) return;
         if (!request.review && discNumber === 1 && !basicFront && (!this.catalog.scoped || this.catalog.entries.has(meta.identity.itemId)) && !this.store.surface(meta.identity.itemId, kind)) this.store.select(meta.identity.itemId, record.id);
       }
     }
+    if (this.budget) this.store.db.prepare('UPDATE job_activity SET progress=total WHERE id=?').run(job.id);
   }
   async generateNow(mediaId: string, options: GenerationOptions = {}) {
     const job = await this.enqueue(mediaId, options);
