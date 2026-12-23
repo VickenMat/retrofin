@@ -45,3 +45,16 @@ The watched-import benchmark on the same development machine scanned 1,000 direc
 Run `node --experimental-strip-types cover-engine/catalog-bench.ts` to build a synthetic administrative catalog with 30,000 titles (movies, series, seasons and collections), a 5.39 MB JSON snapshot and 3,000 artwork metadata records. On Darwin and Node 24.8.0, snapshot parsing and validation took 53 ms. The first paged Wanted response took 77.8 ms. Across seven samples, the median was 19.5 ms for an unfiltered page and 23.1 ms for an authentic season search. The same fixture on the CE-6 commit gave medians of 422.5 ms and 422.0 ms. The page response sizes matched at 12.2 KB and 13.2 KB. Process RSS after the catalog runs was 315 MB for CE-7 and 533 MB for CE-6. These are separate-process, fixture-only results. The CE-7 inventory is recalculated after database writes.
 
 A native 60-item CE-7 generation run with one worker took 50.0 seconds, with a 98 ms cache repeat. Sampled peak RSS was 284.5 MB, and RSS after the batch was 255.9 MB. The previous CE-6 one-worker run took 54.8 seconds and peaked at 262.1 MB. The separate runs do not isolate a performance change in the image pipeline. They exclude simultaneous real-library queries, NAS storage and container limits.
+
+## CE-8 Jellyfin catalog
+
+Run `node --experimental-strip-types cover-engine/jellyfin-bench.ts 1000 10000 30000 100000` with loopback binding available. Measurements below used separate Darwin/Node 24.8 processes per size. The process hosted both the isolated Jellyfin fixture and Cover Engine. Each library includes additional episode records. Incremental runs modify 1% of titles. Unchanged runs still enumerate the allowed inventory to detect removals. Disk includes SQLite, WAL and SHM while the store was open.
+
+| Titles | Initial | Incremental | Unchanged | Sampled peak RSS | Disk | Dashboard cold / warm median |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 103 ms | 53 ms | 31 ms | 161 MB | 1.3 MB | 6 / 1 ms |
+| 10,000 | 308 ms | 309 ms | 158 ms | 270 MB | 19.6 MB | 18 / 3 ms |
+| 30,000 | 1.01 s | 939 ms | 794 ms | 420 MB | 58.0 MB | 59 / 8 ms |
+| 100,000 | 3.02 s | 7.76 s | 5.93 s | 676 MB | 192.8 MB | 163 / 44 ms |
+
+At 100,000 titles, 1,000 item details were read in 20 batches during the changed run, versus zero detail batches on the unchanged run. All runs downloaded zero artwork images. The large initial sync received full rows in inventory pages; incremental runs also stage a lightweight inventory, compare SQLite revisions and fetch changed detail batches. The 100,000-title result limits assumptions about speed gains from deltas. Fixtures and Cover Engine shared memory in these runs, and they exclude real network latency, actual Jellyfin database scans, Docker limits and concurrent image jobs. Check the NAS memory and disk budget with real workloads before scheduling large libraries.

@@ -78,3 +78,20 @@ The v1 manifest and surface URLs retain their existing shape. Each of `front`, `
 - `GET /v1/admin/catalog` preserves the unpaged array. Query by `q`, `mediaType`, `seriesId`, or exact `id` and provide `page` and `pageSize` for a paged response. `view=ids` returns the catalog IDs for an administrator's bulk action.
 - `GET /v1/admin/library` retains the legacy array and accepts `mediaId` and title search `q`. Supply `page` for `items`, `total`, `page`, and `pages`. A record can include a derived `preview` URL.
 - `GET /v1/admin/wanted?view=ids` accepts existing Wanted filters and returns the full filtered set of IDs for a bulk action.
+
+## CE-8 Jellyfin integration and Project A
+
+The optional `catalog` object is additive within manifest version 1. The existing `suggestedCase`, `presentation`, `textures` and `surfaceProvenance` fields retain their meanings. In a Jellyfin-backed catalog, `catalog.source` is `jellyfin`. The object can contain `caseOverride`, `chapters` (`title`, `startMs`), `episodes` (Jellyfin ID, number, title and optional synopsis), `episodeCount`, `versions`, `imageTags`, `backdropTags` and `sync` (`lastSuccessfulAt` in epoch milliseconds and `syncing`). Movie, season and collection poster tags use the same representation. Chapters are data for a future insert layout. Backdrop tag array order is the image index. The object has no direct image URLs or credentials.
+
+Project A should resolve image tags with its own authorized Jellyfin client and check the viewer's permission before serving Cover Engine textures. A basic front and independently available back, spine, or disc can be rendered together. Missing, deleted, or inaccessible IDs may return 404; callers should clear stale metadata or art for those IDs. Existing development token and local-unlock sessions retain their CE-7 behavior.
+
+| Administrator route | Behavior |
+| --- | --- |
+| `GET /v1/admin/jellyfin` | Configuration state, tested capability and version, accessible libraries, settings, sync history, and artwork counts. |
+| `POST /v1/admin/jellyfin/test` | Verify the configured server, scoped login and library access. |
+| `POST /v1/admin/jellyfin/settings` | Save `selected` library IDs, `automatic` and `intervalMinutes` (5–1440). |
+| `POST /v1/admin/jellyfin/sync` | Queue reconciliation and return 202. A body with `full: true` requests fresh details. |
+| `POST /v1/admin/jellyfin/cancel` | Cancel an in-flight test or sync. |
+| `PUT /v1/admin/jellyfin/case/{id}` | Set `caseType` on a visible item. Use `null` to restore the automatic case. |
+
+Mutations require the existing Cover Engine session, exact Origin and admin request marker. Connection settings and credential files are configured server-side. [Setup and permission boundaries](CE-8.md)

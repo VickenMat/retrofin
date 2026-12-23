@@ -15,3 +15,5 @@ See [architecture](ARCHITECTURE.md), [providers](PROVIDERS.md), [matching](ARTWO
 See [CE-6 administration](CE-6.md) for the Wanted workflow, basic artwork policy, versioned catalog handoff and Docker prototype.
 
 For automatic local development sign-in, run `npm run cover:dev`. See [CE-7 administration](CE-7.md) for the session boundary, administration workflow, and catalog handoff.
+
+For the read-only Jellyfin catalog and the path to a future NAS deployment, see [CE-8](CE-8.md).
