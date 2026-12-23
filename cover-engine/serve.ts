@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { createCoverCatalog } from './catalog.ts';
 import { startCoverServer } from './server.ts';
 
+const localDevelopment = process.argv.includes('--local-admin');
 const catalogPath = process.env.COVER_ENGINE_CATALOG;
 let catalog;
 if (catalogPath) {
@@ -15,14 +16,16 @@ if (catalogPath) {
   }
 }
 const service = await startCoverServer({
-  dataDirectory: process.env.COVER_ENGINE_DATA ?? '.cover-engine-data',
+  dataDirectory: process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data'),
   port: Number(process.env.COVER_ENGINE_PORT ?? 3210),
   catalog,
+  localDevelopment,
   generationWorkers: Number(process.env.COVER_ENGINE_GENERATION_WORKERS ?? 1),
   container: process.env.COVER_ENGINE_CONTAINER === '1'
 });
 console.log(`Admin URL: ${service.url}/admin`);
-console.log(`Admin token: ${service.token}`);
+if (localDevelopment) console.log('Local development access enabled for this loopback listener.');
+else console.log(`Admin token: ${service.token}`);
 let stopping = false;
 async function stop() {
   if (stopping) return;

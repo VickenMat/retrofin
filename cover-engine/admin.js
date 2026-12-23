@@ -1,0 +1,517 @@
+'use strict';
+
+const $ = id => document.getElementById(id);
+const label = value => String(value ?? '').replaceAll('_', ' ');
+const itemLabel = row => [row.title, row.seasonNumber === undefined ? '' : `Season ${row.seasonNumber}`, row.edition].filter(Boolean).join(' · ');
+const date = millis => millis ? new Date(millis).toLocaleString() : '—';
+const status = message => { $('status').textContent = message; $('status').hidden = !message; };
+const wantedMessage = message => { $('wanted-message').textContent = message; };
+const jsonHeaders = { 'content-type': 'application/json' };
+let current = null;
+let activeView = 'overview';
+let libraryPage = 1;
+let wantedPage = 1;
+const wantedSelection = new Set();
+let wantedVersion = 0;
+let libraryVersion = 0;
+let caseVersion = 0;
+let compareVersion = 0;
+
+async function call(path, options = {}) {
+  const headers = new Headers(options.headers);
+  if (options.method && options.method !== 'GET') headers.set('x-cover-admin', '1');
+  const response = await fetch(path, { ...options, headers, mode: 'same-origin', credentials: 'same-origin' });
+  if (!response.ok) {
+    let message = response.statusText;
+    try { message = (await response.json()).error || message; } catch {}
+    if (response.status === 401 && !$('workspace').hidden) {
+      $('workspace').hidden = true;
+      $('login-section').hidden = false;
+      $('login-status').textContent = 'Session expired. Unlock to continue.';
+    }
+    throw new Error(message);
+  }
+  return response;
+}
+
+const get = async path => (await call(path)).json();
+const post = (path, data) => call(path, { method: 'POST', headers: jsonHeaders, body: JSON.stringify(data) });
+const action = (task, report = status) => async () => {
+  try { await task(); } catch (error) { report(error.message); }
+};
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(host, title, handler) {
+  const control = element('button', title);
+  control.type = 'button';
+  control.addEventListener('click', handler);
+  host.append(control);
+  return control;
+}
+
+function table(id, headers, rows, empty, actions) {
+  const host = $(id);
+  if (!rows.length) {
+    host.replaceChildren(element('p', empty, 'empty'));
+    return;
+  }
+  const grid = element('table');
+  const head = grid.createTHead().insertRow();
+  for (const header of headers) {
+    const cell = element('th', header);
+    cell.scope = 'col';
+    head.append(cell);
+  }
+  const body = grid.createTBody();
+  for (const { row, values } of rows) {
+    const line = body.insertRow();
+    for (const value of values) line.insertCell().textContent = String(value ?? '');
+    if (actions) {
+      const cell = line.insertCell();
+      cell.className = 'row-actions';
+      actions(row, cell);
+    }
+  }
+  host.replaceChildren(grid);
+}
+
+function preview(img, url) {
+  img.hidden = !url;
+  if (url) img.src = url;
+  else img.removeAttribute('src');
+}
+
+function card(title, detail, url, controls) {
+  const container = element('article', undefined, 'artwork-card');
+  if (url) {
+    const img = element('img', undefined, 'preview');
+    img.alt = title;
+    img.loading = 'lazy';
+    img.src = url;
+    container.append(img);
+  }
+  const body = element('div', undefined, 'card-body');
+  body.append(element('h3', title), element('p', detail, 'muted'));
+  if (controls) controls(body);
+  container.append(body);
+  return container;
+}
+
+const pages = {
+  overview: 'Overview', library: 'Artwork library', wanted: 'Wanted artwork', queue: 'Processing queue',
+  review: 'Review artwork', 'import-media': 'Import artwork', providers: 'Providers', settings: 'Settings'
+};
+function displayPage(view) {
+  const aliases = { directories: 'import-media', inspection: 'review', generation: 'queue' };
+  activeView = Object.hasOwn(pages, view) ? view : Object.hasOwn(aliases, view) ? aliases[view] : 'overview';
+  $('page-heading').textContent = pages[activeView];
+  for (const section of document.querySelectorAll('[data-view]')) section.hidden = section.dataset.view !== activeView;
+  for (const link of document.querySelectorAll('nav a')) {
+    if (link.hash === `#${activeView}`) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+function navigate(view) {
+  if (location.hash !== `#${view}`) history.pushState(null, '', `#${view}`);
+  status('');
+  displayPage(view);
+  $('page-heading').focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', () => {
+  if ($('workspace').hidden) return;
+  navigate(location.hash.slice(1));
+  void refresh();
+});
+
+function cuts() {
+  for (const [id, input] of [['back-cut', 'back-end'], ['spine-cut', 'spine-end']]) {
+    $(id).hidden = !current?.crop;
+    if (current?.crop) $(id).style.left = `${Number($(input).value) / current.width * 100}%`;
+  }
+}
+
+function show(record) {
+  current = record;
+  navigate('review');
+  $('preview-empty').hidden = true;
+  $('back-end').value = record.crop?.backEnd ?? '';
+  $('spine-end').value = record.crop?.spineEnd ?? '';
+  $('back-end').max = record.width - 2;
+  $('spine-end').max = record.width - 1;
+  $('pin').checked = record.pinned;
+  $('details').textContent = JSON.stringify(record, null, 2);
+  $('reprocess').disabled = !$('back-end').value || record.kind !== 'full_wrap';
+  $('confirm').disabled = false;
+  preview($('wrap-image'), record.variants.original?.url);
+  for (const part of ['front', 'spine', 'back', 'disc', 'interior']) {
+    const url = record.variants[`${part}_640`]?.url;
+    preview($(part), url);
+    $(part).closest('figure').hidden = !url;
+  }
+  cuts();
+  status(`${label(record.kind)} · ${record.width} × ${record.height} · ${label(record.authenticity)}`);
+}
+
+async function inspect(id) {
+  show(await get(`/v1/artwork/${encodeURIComponent(id)}`));
+  await refresh();
+}
+
+async function showCase(mediaId, title) {
+  const version = ++caseVersion;
+  navigate('library');
+  $('case-title').textContent = title;
+  $('case-preview').replaceChildren(element('p', 'Loading surfaces…', 'empty'));
+  const manifest = await get(`/v1/media/${encodeURIComponent(mediaId)}/manifest`);
+  if (version !== caseVersion) return;
+  $('case-preview').replaceChildren(...['front', 'back', 'spine', 'disc'].map(part => {
+    const texture = manifest.textures[part];
+    const provenance = manifest.surfaceProvenance?.[part];
+    const detail = texture ? `${label(provenance?.authenticity ?? texture.authenticity)} · ${texture.width} × ${texture.height}`
+      : part === 'front' && manifest.presentation === 'basic' ? 'Catalog poster · basic case' : 'Missing';
+    return card(part[0].toUpperCase() + part.slice(1), detail, texture?.url,
+      texture ? host => button(host, 'Inspect', action(() => inspect(texture.artworkId))) : undefined);
+  }));
+  await renderLibrary();
+  if (activeView === 'library') $('case-surfaces').scrollIntoView({ block: 'nearest' });
+}
+
+async function renderLibrary() {
+  const version = ++libraryVersion;
+  const params = new URLSearchParams({ page: libraryPage, q: $('artwork-search').value });
+  const result = await get(`/v1/admin/library?${params}`);
+  if (version !== libraryVersion) return;
+  libraryPage = result.page;
+  $('library-count').textContent = `${result.total} artwork records · Page ${result.page} of ${result.pages}`;
+  $('library-prev').disabled = result.page <= 1;
+  $('library-next').disabled = result.page >= result.pages;
+  $('library-list').replaceChildren(...result.items.map(item => card(item.title,
+    `${label(item.kind)} · ${label(item.authenticity)} · ${item.pinned ? 'Pinned' : item.selected ? 'Approved' : 'Candidate'}`,
+    item.preview, host => {
+      button(host, 'Inspect', action(() => inspect(item.id)));
+      button(host, 'Case surfaces', action(() => showCase(item.mediaId, item.title)));
+    })));
+  if (!result.items.length) $('library-list').append(element('p', 'No matching artwork. Import a file or review missing surfaces in Wanted.', 'empty'));
+}
+
+function wantedParams() {
+  const params = new URLSearchParams({ page: wantedPage, scope: $('wanted-authentic').checked ? 'authentic' : 'usable' });
+  const filters = { q: 'wanted-search', sort: 'wanted-sort', mediaType: 'wanted-type', kind: 'wanted-kind', caseFormat: 'wanted-case',
+    availability: 'wanted-status', reviewStatus: 'wanted-review', generationStatus: 'wanted-job-status' };
+  for (const [key, id] of Object.entries(filters)) if ($(id).value) params.set(key, $(id).value);
+  if ($('wanted-ignored').checked) params.set('ignored', '1');
+  return params;
+}
+
+function pickMedia(id, row) {
+  const select = $(id);
+  delete select.dataset.query;
+  const option = new Option(itemLabel(row), row.mediaId ?? row.id, true, true);
+  select.replaceChildren(option);
+  $(`${id}-search`).value = row.title;
+}
+async function searchPicker(id) {
+  const search = $(`${id}-search`);
+  const q = search.value;
+  const params = new URLSearchParams({ q, pageSize: 30 });
+  const { items } = await get(`/v1/admin/catalog?${params}`);
+  if (search.value !== q || $(id).dataset.query === q) return;
+  const previous = $(id).value;
+  const options = items.map(item => new Option(itemLabel(item), item.id, false, item.id === previous));
+  $(id).replaceChildren(...(options.length ? options : [new Option('No matching titles', '')]));
+  $(id).dataset.query = q;
+}
+
+async function renderWanted() {
+  const version = ++wantedVersion;
+  const params = wantedParams();
+  const result = await get(`/v1/admin/wanted?${params}`);
+  if (version !== wantedVersion) return;
+  wantedPage = result.page;
+  const scope = params.get('scope');
+  const ignored = params.has('ignored');
+  const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
+  const summary = `${result.total} matches of ${result.catalogTotal} titles · Page ${result.page} of ${result.pages}`;
+  const open = Object.entries(result.counts[scope]).map(([key, count]) => `${label(key)} ${count}`).join(' · ');
+  const updateCount = () => { $('wanted-counts').textContent = `${summary} · ${wantedSelection.size} selected. Open warnings: ${open}`; };
+  updateCount();
+  $('wanted-prev').disabled = result.page <= 1;
+  $('wanted-next').disabled = result.page >= result.pages;
+  $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
+  $('wanted-ignore').disabled = !params.has('kind');
+  $('wanted-bulk').disabled = !result.total;
+  table('wanted-list', ['Title', 'Type', 'Case', 'Warnings', 'Actions'],
+    result.items.map(row => ({ row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat), row[field].map(label).join(', ')] })),
+    'No artwork warnings match these filters.', (row, td) => {
+      const checkbox = element('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = wantedSelection.has(row.mediaId);
+      checkbox.setAttribute('aria-label', `Select ${itemLabel(row)}`);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) wantedSelection.add(row.mediaId);
+        else wantedSelection.delete(row.mediaId);
+        updateCount();
+      });
+      td.append(checkbox);
+      button(td, 'Import', action(async () => {
+        navigate('import-media');
+        pickMedia('media', row);
+        const kind = $('wanted-kind').value;
+        $('import-kind').value = !kind || kind === 'season_packaging' ? 'full_wrap' : kind;
+        $('file').focus();
+        await renderDirectories();
+      }));
+      button(td, 'Case surfaces', action(() => showCase(row.mediaId, itemLabel(row))));
+      button(td, 'Generate missing', action(() => requestGeneration(row.mediaId)));
+      if (row.candidateId) button(td, 'Review', action(() => inspect(row.candidateId)));
+      if (row.generationStatus === 'failed') button(td, 'Retry generation', action(async () => {
+        await post(`/v1/admin/generation/jobs/${row.generationJobId}/retry`);
+        await renderWanted();
+      }));
+    });
+}
+
+async function requestGeneration(mediaIds, kinds, explicit = false, batch = false) {
+  const bulk = Array.isArray(mediaIds);
+  if (!bulk && !mediaIds) throw new Error('Choose a title first.');
+  await post(`/v1/admin/generation${bulk ? '/bulk' : ''}`, {
+    ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, template: $('template').value || undefined
+  });
+  if (!batch) { status('Generation requested. Check Queue for progress.'); await refresh(); }
+}
+
+async function bulkGeneration(ids) {
+  if (!ids.length) throw new Error('Select at least one title.');
+  for (let i = 0; i < ids.length; i += 100) await requestGeneration(ids.slice(i, i + 100), undefined, false, true);
+  status(`Generation requested for ${ids.length} titles. Check Queue for progress.`);
+  await refresh();
+}
+
+async function renderOverview() {
+  const data = await get('/v1/admin/overview');
+  const metrics = [['Catalog titles', data.catalogItems], ['Titles with artwork', data.titlesWithArtwork], ['Artwork records', data.importedArtwork],
+    ['Pending jobs', data.pendingJobs], ['Failed jobs', data.failedJobs], ['Watched reviews', data.needsReview]];
+  $('overview-metrics').replaceChildren(...metrics.map(([name, value]) => {
+    const entry = element('div', undefined, 'metric');
+    entry.append(element('dt', name), element('dd', Number(value).toLocaleString()));
+    return entry;
+  }));
+  const cache = (data.trackedCacheBytes / (1024 * 1024)).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  $('overview-data').textContent = `${data.roots} watched directories · ${cache} MiB cached · Last scan ${date(data.lastScan)} · Next scan ${date(data.nextScan)}`;
+}
+
+async function renderDirectories() {
+  const roots = await get('/v1/admin/import-directories');
+  table('directory-list', ['Directory', 'State', 'Interval', 'Last scan', 'Error', 'Actions'],
+    roots.map(row => ({ row, values: [row.label, row.enabled ? 'Watching' : 'Disabled', `${row.intervalMs / 60000} min`, date(row.lastScan), row.lastError] })),
+    'No watched directories configured.', (row, td) => {
+      if (!row.enabled) return;
+      for (const [name, command] of [['Scan', 'scan'], ['Disable', 'disable']]) button(td, name, action(async () => {
+        await post(`/v1/admin/import-directories/${row.id}/${command}`);
+        await renderDirectories();
+      }));
+    });
+}
+
+async function renderReview() {
+  const jobs = await get('/v1/admin/jobs');
+  table('review-list', ['File', 'Media', 'Match score', 'Actions'],
+    jobs.filter(row => row.status === 'needs_review').map(row => ({ row, values: [row.filename, row.media_id, row.score] })),
+    'No watched imports are waiting for review.', (row, td) => {
+      button(td, 'Inspect', action(() => inspect(row.artwork_id)));
+      button(td, 'Approve', action(async () => {
+        await post(`/v1/admin/jobs/${row.id}/approve`, { mediaId: row.media_id, pin: false });
+        status('Artwork approved.');
+        await renderReview();
+      }));
+    });
+}
+
+async function renderQueue() {
+  const [imports, jobs, templates] = await Promise.all(['/v1/admin/jobs', '/v1/admin/generation/jobs', '/v1/admin/generation/templates'].map(get));
+  table('job-list', ['File', 'Status', 'Attempts', 'Error', 'Actions'], imports.map(row => ({
+    row, values: [row.filename, label(row.status), row.attempts, row.error]
+  })), 'No artwork import jobs.', (row, td) => {
+    if (['failed', 'cancelled', 'needs_review'].includes(row.status)) button(td, 'Retry', action(async () => {
+      await post(`/v1/admin/jobs/${row.id}/retry`); await renderQueue();
+    }));
+    if (row.status === 'pending') button(td, 'Cancel', action(async () => {
+      await post(`/v1/admin/jobs/${row.id}/cancel`); await renderQueue();
+    }));
+  });
+  table('generation-jobs', ['Media', 'Template', 'Status', 'Attempts', 'Error', 'Actions'], jobs.map(row => ({
+    row, values: [row.mediaId, label(row.template), label(row.status), row.attempts, row.error]
+  })), 'No generation jobs. Use Wanted or request a template below.', (row, td) => {
+    if (row.status === 'failed') button(td, 'Retry', action(async () => {
+      await post(`/v1/admin/generation/jobs/${row.id}/retry`); await renderQueue();
+    }));
+    if (['queued', 'retry'].includes(row.status)) button(td, 'Cancel', action(async () => {
+      await post(`/v1/admin/generation/jobs/${row.id}/cancel`); await renderQueue();
+    }));
+  });
+  if ($('template').options.length === 1) $('template').append(...templates.map(template => new Option(template.label, template.id)));
+  if (!$('generation-media').value) await searchPicker('generation-media');
+}
+
+const refresh = action(async () => {
+  switch (activeView) {
+    case 'overview': await renderOverview(); break;
+    case 'library': await renderLibrary(); break;
+    case 'wanted': await renderWanted(); break;
+    case 'queue': await renderQueue(); break;
+    case 'review': await renderReview(); break;
+    case 'import-media': await Promise.all([renderDirectories(), searchPicker('media')]); break;
+    case 'providers': {
+      const providers = await get('/v1/admin/providers');
+      table('provider-list', ['Provider', 'Enabled', 'Availability', 'Usage'], providers.map(row => ({
+        values: [row.id, row.enabled ? 'Yes' : 'No', label(row.availability), row.usageNotes]
+      })), 'No providers configured.');
+      break;
+    }
+    case 'settings': {
+      const catalog = await get('/v1/admin/catalog?pageSize=1');
+      $('catalog-settings').textContent = `${catalog.total} titles in the current catalog. Import a version 1 snapshot at launch.`;
+      break;
+    }
+  }
+});
+
+function debounced(input, handler) {
+  let timer;
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(handler, 180); });
+}
+
+$('refresh').addEventListener('click', refresh);
+$('library-prev').addEventListener('click', action(async () => { libraryPage--; await renderLibrary(); }));
+$('library-next').addEventListener('click', action(async () => { libraryPage++; await renderLibrary(); }));
+debounced($('artwork-search'), action(async () => { libraryPage = 1; await renderLibrary(); }));
+for (const id of ['media', 'generation-media']) debounced($(`${id}-search`), action(() => searchPicker(id)));
+$('wanted-prev').addEventListener('click', action(async () => { wantedPage--; await renderWanted(); }, wantedMessage));
+$('wanted-next').addEventListener('click', action(async () => { wantedPage++; await renderWanted(); }, wantedMessage));
+$('wanted-generate').addEventListener('click', action(() => bulkGeneration([...wantedSelection]), wantedMessage));
+$('wanted-bulk').addEventListener('click', action(async () => {
+  const params = wantedParams();
+  params.set('view', 'ids');
+  await bulkGeneration((await get(`/v1/admin/wanted?${params}`)).ids);
+}, wantedMessage));
+$('wanted-ignore').addEventListener('click', action(async () => {
+  const params = wantedParams();
+  const ids = [...wantedSelection];
+  if (!ids.length || !params.get('kind')) throw new Error('Choose a warning type and select titles.');
+  for (let i = 0; i < ids.length; i += 100) await post('/v1/admin/wanted/ignore', {
+    mediaIds: ids.slice(i, i + 100), kind: params.get('kind'), scope: params.get('scope'), ignored: !params.has('ignored')
+  });
+  wantedSelection.clear();
+  await renderWanted();
+}, wantedMessage));
+const resetWanted = action(async () => { wantedPage = 1; wantedSelection.clear(); wantedMessage(''); await renderWanted(); }, wantedMessage);
+for (const id of ['wanted-type', 'wanted-kind', 'wanted-case', 'wanted-status', 'wanted-job-status', 'wanted-review', 'wanted-authentic', 'wanted-sort', 'wanted-ignored']) {
+  $(id).addEventListener('change', resetWanted);
+}
+debounced($('wanted-search'), resetWanted);
+
+$('generate-missing').addEventListener('click', action(() => requestGeneration($('generation-media').value)));
+$('generate-bulk').addEventListener('click', action(async () => bulkGeneration((await get('/v1/admin/catalog?view=ids')).ids)));
+for (const control of document.querySelectorAll('.regen')) control.addEventListener('click',
+  action(() => requestGeneration($('generation-media').value, [control.dataset.kind], true)));
+$('compare').addEventListener('click', action(async () => {
+  const version = ++compareVersion;
+  const mediaId = $('generation-media').value;
+  const kind = $('compare-kind').value;
+  if (!mediaId) throw new Error('Choose a title first.');
+  const [manifest, records] = await Promise.all([
+    get(`/v1/media/${encodeURIComponent(mediaId)}/manifest`), get(`/v1/admin/library?${new URLSearchParams({ mediaId })}`)
+  ]);
+  if (version !== compareVersion) return;
+  const generated = records.findLast(row => row.kind === kind && row.authenticity === 'generated');
+  preview($('compare-selected'), manifest.textures[kind]?.url);
+  preview($('compare-generated'), generated?.preview);
+  status(manifest.textures[kind] || generated ? 'Comparison loaded.' : 'No stored images for this surface.');
+}));
+
+$('directory-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void action(async () => {
+    await post('/v1/admin/import-directories', { path: $('directory-path').value,
+      intervalMs: Number($('interval').value) * 60000, autoApply: $('auto-apply').checked });
+    $('directory-path').value = '';
+    await renderDirectories();
+  })();
+});
+$('import').addEventListener('click', action(async () => {
+  const file = $('file').files[0];
+  const media = $('media').value;
+  if (!media || !file) throw new Error('Choose a title and an image file.');
+  status('Processing image…');
+  const uploaded = await call(`/v1/media/${encodeURIComponent(media)}/artwork?kind=${$('import-kind').value}`, {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file
+  });
+  $('file').value = '';
+  show(await uploaded.json());
+  await renderReview();
+}));
+$('load').addEventListener('click', action(async () => {
+  const id = $('media').value;
+  if (!id) throw new Error('Choose a title first.');
+  const record = (await get(`/v1/media/${encodeURIComponent(id)}/manifest`)).alternates.at(-1);
+  if (!record) throw new Error('No saved artwork for this title.');
+  await inspect(record.id);
+}));
+$('reprocess').addEventListener('click', action(async () => {
+  if (!current) return;
+  const response = await call(`/v1/artwork/${current.id}/crop`, { method: 'PUT', headers: jsonHeaders,
+    body: JSON.stringify({ backEnd: Number($('back-end').value), spineEnd: Number($('spine-end').value) }) });
+  show(await response.json());
+}));
+$('confirm').addEventListener('click', action(async () => {
+  if (!current) return;
+  const pinned = $('pin').checked;
+  await post(`/v1/artwork/${current.id}/confirm`, { pin: pinned });
+  show(await get(`/v1/artwork/${current.id}`));
+  status(pinned ? 'Artwork approved and pinned.' : 'Artwork approved.');
+  await renderReview();
+}));
+for (const id of ['back-end', 'spine-end']) $(id).addEventListener('input', cuts);
+
+async function unlock(mode) {
+  $('login-section').hidden = true;
+  $('workspace').hidden = false;
+  $('session-label').textContent = mode === 'local-development' ? 'Local development session' : 'Administrator session';
+  displayPage(location.hash.slice(1));
+  await refresh();
+}
+
+async function startSession() {
+  const local = document.body.dataset.localDevelopment === 'true';
+  $('retry-session').hidden = !local;
+  $('login-form').hidden = local;
+  try {
+    const existing = await get('/v1/session').catch(() => null);
+    if (existing) await unlock(existing.mode);
+    else if (local) await unlock((await (await post('/v1/session/local')).json()).mode);
+    else $('login-section').hidden = false;
+  } catch (error) {
+    $('login-section').hidden = false;
+    $('login-status').textContent = error.message;
+  }
+}
+
+$('retry-session').addEventListener('click', startSession);
+$('login-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void action(async () => {
+    await post('/v1/session', { token: $('token').value });
+    $('token').value = '';
+    await unlock('token');
+  }, message => { $('login-status').textContent = message; })();
+});
+void startSession();

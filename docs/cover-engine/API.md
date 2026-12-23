@@ -68,3 +68,13 @@ The existing authenticated routes and v1 manifest remain in use. The manifest ma
 - Confirming artwork that would replace a protected selected record returns an error and keeps the existing selection.
 
 See [CE-6 administration and snapshot format](CE-6.md).
+
+## CE-7 local session and paged admin resources
+
+`POST /v1/session` retains its token request and authentication response. The `rf_cover` cookie now contains an opaque session ID issued by the server. Authenticated `GET /v1/session` returns the current mode. `POST /v1/session/local` issues the per-port development cookie only on the explicit loopback development launch, with exact origin, admin marker, Fetch Metadata, and direct socket checks. See [CE-7 administration](CE-7.md).
+
+The v1 manifest and surface URLs retain their existing shape. Each of `front`, `back`, `spine`, and `disc` is independently nullable. A null front with `presentation: "basic"` lets the frontend use its own catalog poster while loading any other available textures. Per-surface provenance describes the actual available image.
+
+- `GET /v1/admin/catalog` preserves the unpaged array. Query by `q`, `mediaType`, `seriesId`, or exact `id` and provide `page` and `pageSize` for a paged response. `view=ids` returns the catalog IDs for an administrator's bulk action.
+- `GET /v1/admin/library` retains the legacy array and accepts `mediaId` and title search `q`. Supply `page` for `items`, `total`, `page`, and `pages`. A record can include a derived `preview` URL.
+- `GET /v1/admin/wanted?view=ids` accepts existing Wanted filters and returns the full filtered set of IDs for a bulk action.

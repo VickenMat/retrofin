@@ -28,8 +28,14 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   const selections = (['full_wrap','front','back','spine','disc','interior'] as const).map(kind => store.selected(media.itemId, kind)).filter((record): record is ArtworkRecord => Boolean(record));
   const visible = selections.filter(record => record.kind !== 'front' || store.surface(media.itemId, 'front', basicPoster)?.id === record.id);
   const selected = visible.find(record => record.pinned) ?? wrap ?? visible[0];
-  const ref = (part: string, edge = 1280): TextureRef | null => {
-    const artwork = store.surface(media.itemId, part, basicPoster);
+  const resolved = {
+    front: store.surface(media.itemId, 'front', basicPoster),
+    back: store.surface(media.itemId, 'back'),
+    spine: store.surface(media.itemId, 'spine'),
+    disc: store.surface(media.itemId, 'disc')
+  };
+  const ref = (part: keyof typeof resolved, edge = 1280): TextureRef | null => {
+    const artwork = resolved[part];
     const output = artwork?.derivatives[`${part}_${edge}`] ?? artwork?.derivatives[part];
     if (!output) return null;
     const variant = artwork?.derivatives[`${part}_${edge}`] ? `${part}_${edge}` : part;
@@ -38,8 +44,8 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   const original = wrap?.derivatives.original;
   const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
   for (const part of ['front','back','spine','disc'] as const) {
-    const record = store.surface(media.itemId, part, basicPoster);
-    if (record) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
+    const record = resolved[part];
+    if (record && ref(part)) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
   }
   let generation: ArtworkManifest['generation'] = null;
   if (store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_requests'").get()) {

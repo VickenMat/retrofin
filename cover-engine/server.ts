@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -7,12 +7,14 @@ import { ArtworkStore } from './store.ts';
 import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop } from './processor.ts';
 import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { artworkLibrary, catalogBrowser, overviewArtwork } from './admin-catalog.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
 import { WatchedArtwork } from './watched.ts';
 import { GenerationService } from './generation-service.ts';
 import { templates, type TemplateId } from './generator.ts';
+import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
 
 const json = (res: ServerResponse, status: number, value: unknown) => {
@@ -40,18 +42,25 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; container?: boolean }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; container?: boolean; localDevelopment?: boolean }) {
+  if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
+    throw new Error('Automatic local administration requires a loopback development server');
+  }
+  const sessions = new AdminSessions();
   sharp.cache(false);
   sharp.concurrency(2);
   const store = await ArtworkStore.open(options.dataDirectory);
   const catalog = options.catalog ?? fixtureCatalog;
   const identities = catalog.identities;
+  const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
   const watched = new WatchedArtwork(store, identities);
   const generation = new GenerationService(store, undefined, options.generationWorkers, catalog);
   const wanted = new WantedArtwork(store, catalog);
   const token = options.token ?? randomBytes(32).toString('hex');
-  const adminHtml = await readFile(fileURLToPath(new URL('./admin.html', import.meta.url)));
+  const [html, adminJs, adminCss] = await Promise.all(['admin.html', 'admin.js', 'admin.css'].map(name =>
+    readFile(fileURLToPath(new URL(name, import.meta.url)), 'utf8')));
+  const adminHtml = html!.replace('data-local-development="false"', `data-local-development="${options.localDevelopment === true}"`);
   let processing: Promise<unknown> = Promise.resolve();
   const serialize = <T>(task: () => Promise<T>): Promise<T> => {
     const result = processing.then(task, task);
@@ -66,29 +75,48 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       const method = req.method ?? 'GET';
       if (method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
       if (method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" });
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
+          'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',
+          'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+        });
         return res.end(adminHtml);
+      }
+      if (method === 'GET' && ['/admin/client.js', '/admin/styles.css'].includes(url.pathname)) {
+        const script = url.pathname.endsWith('.js');
+        res.writeHead(200, { 'content-type': script ? 'text/javascript; charset=utf-8' : 'text/css; charset=utf-8',
+          'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+          'cross-origin-resource-policy': 'same-origin' });
+        return res.end(script ? adminJs : adminCss);
       }
       if (method === 'POST' && url.pathname === '/v1/session') {
         checkMutation(req, host, false);
         const input = await jsonBody(req);
-        const provided = Buffer.from(String(input.token ?? ''));
-        const expected = Buffer.from(token);
-        if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) throw new HttpError(401, 'Invalid token');
-        res.setHeader('set-cookie', `rf_cover=${token}; HttpOnly; SameSite=Strict; Path=/v1; Max-Age=28800`);
+        if (!tokenMatches(input.token, token)) throw new HttpError(401, 'Invalid token');
+        sessions.issue(res, 'token');
         return json(res, 200, { authenticated: true });
       }
+      if (method === 'POST' && url.pathname === '/v1/session/local') {
+        if (!options.localDevelopment) throw new HttpError(404, 'Not found');
+        checkMutation(req, host, true);
+        const listener = server.address();
+        if (!listener || typeof listener === 'string' || listener.address !== '127.0.0.1'
+          || !isDirectLoopback(req) || req.headers['sec-fetch-site'] !== 'same-origin') {
+          throw new HttpError(403, 'A direct same-origin browser request is required');
+        }
+        sessions.issue(res, 'local-development', req.socket.localPort);
+        return json(res, 200, { authenticated: true, mode: 'local-development' });
+      }
       if (!url.pathname.startsWith('/v1/')) throw new HttpError(404, 'Not found');
-      if (!new RegExp(`(?:^|;\\s*)rf_cover=${token}(?:;|$)`).test(req.headers.cookie ?? '')) throw new HttpError(401, 'Authentication required');
+      const mode = sessions.read(req);
+      if (!mode) throw new HttpError(401, 'Authentication required');
+      if (method === 'GET' && url.pathname === '/v1/session') return json(res, 200, { authenticated: true, mode });
       if (method !== 'GET') checkMutation(req, host, true);
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
-        const files = new Map<string, number>();
-        for (const media of Object.values(identities)) for (const record of store.list(media.itemId)) for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
-        const missingArtwork = Object.values(identities).filter(media => manifest(media).availability === 'missing' && !hasBasicArtwork(catalog, media.itemId)).length;
         const imports = watched.overview();
         const generationPending = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
         const generationFailed = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='failed' AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
-        return json(res, 200, { ...imports, pendingJobs: imports.pendingJobs + generationPending, failedJobs: imports.failedJobs + generationFailed, missingArtwork, trackedCacheBytes: [...files.values()].reduce((a, b) => a + b, 0) });
+        return json(res, 200, { ...imports, pendingJobs: imports.pendingJobs + generationPending, failedJobs: imports.failedJobs + generationFailed, ...overviewArtwork(store, catalog) });
       }
       if (method === 'GET' && url.pathname === '/v1/admin/import-directories') return json(res, 200, watched.directories().map(({ path, ...root }) => ({ ...root, label: path.split('/').at(-1) })));
       if (method === 'POST' && url.pathname === '/v1/admin/import-directories') {
@@ -104,7 +132,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
       if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
-      if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, Object.values(identities).flatMap(media => store.list(media.itemId).map(record => ({ id: record.id, mediaId: media.itemId, title: media.title, kind: record.kind, authenticity: record.authenticity, provider: record.provider, width: record.width, height: record.height, pinned: record.pinned, selected: store.selected(media.itemId, record.kind)?.id === record.id }))));
+      if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs());
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
@@ -132,11 +160,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, job);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, wanted.query(url.searchParams));
-      if (method === 'GET' && url.pathname === '/v1/admin/catalog') return json(res, 200,
-        [...catalog.entries.values()].map(({ metadata, primaryGenre }) => ({
-          id: metadata.identity.itemId, title: metadata.identity.title, seasonNumber: metadata.identity.seasonNumber,
-          edition: metadata.identity.edition, primaryGenre
-        })));
+      if (method === 'GET' && url.pathname === '/v1/admin/catalog') return json(res, 200, browseCatalog(url.searchParams));
       if (method === 'POST' && url.pathname === '/v1/admin/wanted/ignore') {
         const input = await jsonBody(req, 32 * 1024);
         wanted.updateIgnored(input.mediaIds, input.kind, input.scope, input.ignored);

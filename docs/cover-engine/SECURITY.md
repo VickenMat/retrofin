@@ -15,3 +15,7 @@ The watcher is a development implementation, not a hardened multi-user filesyste
 ## CE-5 generated artwork
 
 The generation renderer constructs SVG from fixed markup only and XML-escapes metadata before insertion. It does not interpret user-provided SVG, HTML or remote URLs. Raster inputs pass the CE-3 byte, pixel and decode checks before composition. Generated files use the existing content-addressed storage and authenticated image routes. The admin generation routes retain same-origin and session checks. No external provider keys or Jellyfin credentials are needed. Generation jobs run outside normal browsing at one worker by default. Font rendering and native image decoding remain environment dependencies; a production multi-user service still requires process isolation and a permission-aware catalog adapter.
+
+## Local development sessions
+
+`npm run cover:dev` provides direct loopback browser access on a trusted workstation. Container binding or production mode rejects that opt-in. Origin and Host validation, an admin request header and the same-origin browser signal guard session creation. The socket must have loopback endpoints and the request cannot come with forwarding headers. API handlers still require a server-issued session and protect writes with Origin and the admin header. There are no credentials in the page, script, CSS, or URL. The session expires in 30 minutes and is lost when the process restarts. Regular launches continue to use administrator token sign-in.

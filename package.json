@@ -10,6 +10,7 @@
     "test": "node --experimental-strip-types --test src/data/media.test.ts cover-engine/*.test.ts",
     "cover:check": "tsc -p cover-engine/tsconfig.json",
     "cover:demo": "node --experimental-strip-types cover-engine/demo.ts",
+    "cover:dev": "node --experimental-strip-types cover-engine/serve.ts --local-admin",
     "cover:serve": "node --experimental-strip-types cover-engine/serve.ts",
     "cover:reference": "node --experimental-strip-types cover-engine/reference-eval.ts",
     "cover:bench": "node --experimental-strip-types cover-engine/bench.ts"

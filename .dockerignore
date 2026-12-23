@@ -4,5 +4,7 @@
 !cover-engine/
 !cover-engine/*.ts
 !cover-engine/admin.html
+!cover-engine/admin.js
+!cover-engine/admin.css
 !cover-engine/Dockerfile
 cover-engine/*.test.ts

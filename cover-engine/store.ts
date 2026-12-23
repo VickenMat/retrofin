@@ -24,6 +24,7 @@ export class ArtworkStore {
         DROP TABLE selections_legacy;
         COMMIT;`);
     }
+    this.db.exec('CREATE INDEX IF NOT EXISTS selections_artwork ON selections(artwork_id)');
   }
   static async open(root: string) { await mkdir(root, { recursive: true, mode: 0o700 }); return new ArtworkStore(root); }
   close() { this.db.close(); }

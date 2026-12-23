@@ -13,3 +13,5 @@ Use `ArtworkStore.open(dataDirectory)` and `importArtwork(store, { mediaItemId, 
 See [architecture](ARCHITECTURE.md), [providers](PROVIDERS.md), [matching](ARTWORK_MATCHING.md), [processing](IMAGE_PROCESSING.md), [API](API.md), [security](SECURITY.md), [performance](PERFORMANCE.md), and [roadmap](ROADMAP.md).
 
 See [CE-6 administration](CE-6.md) for the Wanted workflow, basic artwork policy, versioned catalog handoff and Docker prototype.
+
+For automatic local development sign-in, run `npm run cover:dev`. See [CE-7 administration](CE-7.md) for the session boundary, administration workflow, and catalog handoff.

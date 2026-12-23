@@ -8,11 +8,12 @@ import { Script } from 'node:vm';
 import { startCoverServer } from './server.ts';
 const responseJson = async (response: Response): Promise<any> => response.json();
 
-test('admin page JavaScript parses', async () => {
+test('admin script parses and its static element references are present in the page', async () => {
   const html = await readFile(new URL('./admin.html', import.meta.url), 'utf8');
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-  assert.ok(script);
+  const script = await readFile(new URL('./admin.js', import.meta.url), 'utf8');
+  assert.match(html, /src="\/admin\/client\.js"/);
   assert.doesNotThrow(() => new Script(script));
+  for (const [, id] of script.matchAll(/\$\('([^']+)'\)/g)) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 test('local HTTP import, preview, crop, confirm, pin and manifest workflow', async () => {
@@ -165,5 +166,43 @@ test('Wanted distinguishes poster availability from authentic packaging and pers
     assert.equal((await responseJson(await get(ignored))).total, 1);
     assert.equal((await post(route, { ...warning, ignored: false })).status, 200);
     assert.equal((await responseJson(await get(ignored))).total, 0);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('mixed case manifest serves back, spine and disc with a null front and protects pinned artwork', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-mixed-'));
+  const service = await startCoverServer({ dataDirectory: root, token: 'test-fixture-token' });
+  const { importArtwork } = await import('./processor.ts');
+  const mediaItemId = 'fictional-space-collection';
+  try {
+    const login = await fetch(`${service.url}/v1/session`, { method: 'POST',
+      headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-fixture-token' }) });
+    const Cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const data = await sharp({ create: { width: 100, height: 150, channels: 3, background: '#6b5847' } }).png().toBuffer();
+    const back = await importArtwork(service.store, { mediaItemId, data, kind: 'back', authenticity: 'verified_retail' });
+    const disc = await importArtwork(service.store, { mediaItemId, data, kind: 'disc' });
+    service.store.select(mediaItemId, back.id);
+    service.store.select(mediaItemId, disc.id, true);
+    await service.generation.generateNow(mediaItemId, { kinds: ['spine'] });
+    const response = await fetch(`${service.url}/v1/media/${mediaItemId}/manifest`, { headers: { Cookie } });
+    const manifest = await responseJson(response);
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.presentation, 'basic');
+    assert.equal(manifest.textures.front, null);
+    for (const [part, authenticity] of [['back', 'verified_retail'], ['spine', 'generated'], ['disc', 'user_supplied']]) {
+      assert.equal(manifest.surfaceProvenance[part!].authenticity, authenticity);
+      const texture = await fetch(service.url + manifest.textures[part!].url, { headers: { Cookie } });
+      assert.equal(texture.status, 200);
+      assert.match(texture.headers.get('content-type')!, /^image\//);
+    }
+    const alternate = await importArtwork(service.store, { mediaItemId, kind: 'disc', data: await sharp(data).negate().png().toBuffer() });
+    const confirmation = await fetch(`${service.url}/v1/artwork/${alternate.id}/confirm`, { method: 'POST',
+      headers: { Cookie, Origin: service.url, 'X-Cover-Admin': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: true }) });
+    assert.equal(confirmation.status, 400);
+    assert.equal(service.store.selected(mediaItemId, 'disc')?.id, disc.id);
+    const library = await responseJson(await fetch(`${service.url}/v1/admin/library?pageSize=2&page=2`, { headers: { Cookie } }));
+    assert.equal(library.total, 4);
+    assert.equal(library.items.length, 2);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });
