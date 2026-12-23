@@ -444,16 +444,16 @@
 }
 @keyframes polish-disc {
   0%,19% { visibility:hidden; transform:rotateX(24deg) scale(.83); }
-  20%,28% { visibility:visible; transform:rotateX(24deg) scale(.83); }
-  43% { transform:translate(70%,-100%) rotateX(42deg) scale(.95); }
-  61% { transform:translate(310%,13%) rotateX(67deg) scale(.9); }
+  20%,25% { visibility:visible; transform:rotateX(24deg) scale(.83); }
+  45% { transform:translate(70%,-100%) rotateX(42deg) scale(.95); }
+  62% { transform:translate(310%,13%) rotateX(67deg) scale(.9); }
   70% { transform:translate(310%,28%) rotateX(76deg) scale(.89); }
-  76% { transform:translate(310%,41%) rotateX(76deg) scale(.88); }
-  86%,100% { transform:translate(310%,64%) rotateX(76deg) scale(.87); }
+  80% { transform:translate(310%,41%) rotateX(76deg) scale(.88); }
+  89%,100% { transform:translate(310%,64%) rotateX(76deg) scale(.87); }
 }
 @keyframes disc-occlusion {
   0%,70% { clip-path:inset(0); }
-  81%,100% { clip-path:inset(0 0 22% 0); }
+  87%,100% { clip-path:inset(0 0 22% 0); }
 }
 @keyframes polish-tv { 0%,86% { opacity:0; } 96%,100% { opacity:.68; } }
 @keyframes polish-tv-text { 0%,89% { opacity:0; } 97%,100% { opacity:1; } }

@@ -12,7 +12,8 @@ import './styles/collectionWall.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
-import { cover, caseInsert, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
+import { caseInsert } from './components/booklet.ts';
+import { cover, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves } from './components/shelfLayout.ts';
@@ -30,7 +31,7 @@ import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
 import { settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
 import { accessibleLibraries, canBrowseTitle, demoLibraries, homeSectionLabels, homeSectionOrder, homePreferences, type HomeSection, type LibraryDestination } from './data/home.ts';
-import type { ArtworkManifest } from '../cover-engine/manifest.ts';
+import type { ArtworkManifest } from './artwork/client.ts';
 
 type Section = BrowseSection | 'settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -53,6 +54,7 @@ app.addEventListener('load',event=>{
 app.addEventListener('error',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement))return;
+  if(image.hasAttribute('data-insert-art')){image.parentElement?.remove();return;}
   if(image.dataset.backdrops){
     const fallbacks:string[]=JSON.parse(image.dataset.backdrops);
     const next=fallbacks.shift();
@@ -62,9 +64,9 @@ app.addEventListener('error',event=>{
     image.remove();
   }
 },true);
-async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'> = ['front','back','spine','disc','interior'], signal?: AbortSignal): Promise<ArtworkManifest> {
+async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'|'insert'> = ['front','back','spine','disc','interior','insert'], signal?: AbortSignal): Promise<ArtworkManifest> {
   const textures={...manifest.textures};
-  await Promise.all((['front','back','spine','disc','interior'] as const).map(async kind=>{
+  await Promise.all((['front','back','spine','disc','interior','insert'] as const).map(async kind=>{
     if(!kinds.includes(kind)){textures[kind]=null;return;}
     const url=publicTextureUrl(textures[kind]);
     if(url) try { await decodeTexture(url,3500,signal); } catch { textures[kind]=null; }
@@ -117,8 +119,8 @@ async function loadDetailArtwork(id: string): Promise<void> {
     if(manifest.availability!=='ready')return;
     const decoded=await decodedManifest(manifest,undefined,controller.signal);
     await caseMotion?.afterPointer();
-    const {front,back,spine,disc,interior}=decoded.textures;
-    if(controller.signal.aborted||state.selected!==id||!(front||back||spine||disc||interior))return;
+    const {front,back,spine,disc,interior,insert}=decoded.textures;
+    if(controller.signal.aborted||state.selected!==id||!(front||back||spine||disc||interior||insert))return;
     setArtwork(id,decoded);
     const active = document.activeElement as HTMLElement;
     const control = active.hasAttribute('data-open-case');
@@ -293,7 +295,7 @@ function renderContent(): void {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
-      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay, staticView:state.staticView, seconds:settings.revolution
+      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution
     }));
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
@@ -394,6 +396,7 @@ function restoreShelves(): void {
 }
 
 function leaveCase(): void {
+  closeBooklet();
   cancelLaunch();
   detailArtworkRequest?.abort();
   if (state.selected) {
@@ -425,6 +428,31 @@ function goHome(restore = true): void {
   history.pushState({}, '', location.pathname + location.search); render(); if (restore) restoreShelves(); window.scrollTo({top:restore ? state.scrollY : 0,behavior:'instant'});
   if (restore && state.focusedKey) app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(state.focusedKey)}"]`)?.focus({preventScroll:true});
 }
+let booklet:HTMLDialogElement|undefined;
+let bookletTrigger:HTMLElement|undefined;
+function closeBooklet():boolean {
+  if(!booklet)return false;
+  booklet.close();
+  booklet.remove();
+  booklet=undefined;
+  bookletTrigger?.focus({preventScroll:true});
+  bookletTrigger=undefined;
+  caseMotion?.refresh();
+  return true;
+}
+function openBooklet(button:HTMLElement):void {
+  const item=titles.find(entry=>entry.id===state.selected);
+  if(!item||booklet)return;
+  booklet=document.createElement('dialog');
+  booklet.className='booklet-dialog';
+  booklet.setAttribute('aria-label',`${item.name} printed insert`);
+  booklet.innerHTML=`<header><h2>Printed insert</h2><button data-close-booklet autofocus>Close</button></header>${caseInsert(item,state.season,true)}`;
+  bookletTrigger=button;
+  booklet.addEventListener('cancel',event=>{event.preventDefault();closeBooklet();});
+  app.append(booklet);
+  booklet.showModal();
+  caseMotion?.refresh();
+}
 function cancelLaunch(): void {
   const wasOpen=Boolean(launchOverlay);
   window.clearTimeout(launchTimer);
@@ -451,7 +479,8 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
   const mode=motionQuery.matches || state.staticView || settings.animation===0 ? 'off' : settings.launchMode;
   if (mode==='off') {result();return;}
   const override=settings.overrides[item.id];
-  const dialog=discLaunch(item,request.title,mode,season,override);
+  const still=season?.episodes.find(episode=>request.episodeId?episode.id===request.episodeId:episode.title===request.title)?.still;
+  const dialog=discLaunch(item,request.title,mode,season,override,still);
   const previousFocus=document.activeElement as HTMLElement;
   const finish=()=>{
     cancelLaunch();
@@ -474,7 +503,7 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
     launchArtworkRequest=request;
     void artworkClient.getManifest(artworkId,shelfSize(),request.signal).then(manifest=>{
       if(!request.signal.aborted && launchOverlay===dialog && manifest.availability==='ready'){
-        paintLaunchArtwork(dialog,item,season,override,manifest);
+        paintLaunchArtwork(dialog,item,season,override,manifest,still);
       }
     }).catch(()=>{/* Keep the current edition if the engine is unavailable. */});
   }
@@ -632,6 +661,8 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-search')) { toggleSearch(!state.searchOpen); return; }
   if (button.hasAttribute('data-surprise')) { state.menuOpen=false;const available=titles.filter(item=>canBrowseTitle(item,libraries));if(available.length)openTitle(available[Math.floor(Math.random()*available.length)].id); return; }
   if (button.dataset.view) { if(currentLibrary()||state.collectionId){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
+  if(button.hasAttribute('data-booklet')){openBooklet(button);return;}
+  if(button.hasAttribute('data-close-booklet')){closeBooklet();return;}
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
   if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
   if (button.hasAttribute('data-launch')) { launch(); return; }
@@ -885,7 +916,7 @@ function pollGamepad(): void {
       else if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
-    else if(index===1){if(closeLibraryPanel()||dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
+    else if(index===1){if(closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
     else if(index===2){const active=document.activeElement as HTMLElement;if(active?.dataset.resume)activateMedia(active);else if(active?.dataset.open){openTitle(active.dataset.open);launch();}}
   }
   previousButtons=pressed;

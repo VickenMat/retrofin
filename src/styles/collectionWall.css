@@ -274,3 +274,40 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
     background:linear-gradient(180deg,#11131822,#11131895 60%,#111318) top/100% min(1040px,100svh) no-repeat;
   }
 }
+
+@font-face {
+  font-family:"Barlow Condensed";
+  src:url('/fonts/BarlowCondensed_700Bold.ttf') format('truetype');
+  font-weight:700; font-display:swap;
+}
+.case-insert {
+  display:block; padding:0; inset:6% 7% 6% 5%;
+  background:#f4e9ce; box-shadow:1px 2px 3px #0009, inset 2px 0 #9a76503b;
+}
+.booklet-print { display:flex; flex-direction:column; height:100%; min-height:0; overflow:hidden; }
+.booklet-art { position:relative; flex:1; min-height:36%; overflow:hidden; background:#211d21; }
+.case-insert .booklet-art img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 34%; }
+.case-insert .booklet-art strong {
+  position:absolute; z-index:1; inset:auto 0 0; margin:0; padding:7px 10px;
+  background:#17151bc7; color:#fff3d6; font:700 1.45em/.98 "Barlow Condensed",sans-serif;
+  text-transform:uppercase; overflow-wrap:anywhere;
+}
+.booklet-caption,.booklet-colophon { display:flex; justify-content:space-between; align-items:baseline; gap:5px; padding:3px 7px; font:700 .95em/1.05 "Barlow Condensed",sans-serif; }
+.booklet-caption { background:#941c34; color:#fff2d6; text-transform:uppercase; }
+.booklet-colophon { background:#272027; color:#fff3d6; border-top:2px solid #941c34; text-transform:uppercase; }
+.case-insert ol { list-style:none; padding:4px 7px; margin:0; color:#271e1b; font:700 1em/1.12 "Barlow Condensed",sans-serif; }
+.case-insert li { display:grid; grid-template-columns:1.6em minmax(0,1fr) auto; border-bottom:1px solid #9a765030; gap:5px; padding:2px 0; margin:0; }
+.case-insert:not(.expanded-insert) li span:nth-child(2) { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.case-insert li :is(small,span:first-child) { color:#8a1b31; }
+.case-insert .authorized-insert { position:absolute; z-index:3; inset:0; background:#eee2c5; }
+.case-insert .authorized-insert img { position:static; width:100%; height:100%; object-fit:contain; }
+.booklet-dialog { width:min(90vw,620px); max-height:86dvh; padding:12px; border:1px solid #69605c; border-radius:8px; background:#242126; color:#fff3d6; }
+.booklet-dialog::backdrop { background:#050608b2; }
+.booklet-dialog header { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:4px 7px 12px; }
+.booklet-dialog header h2 { margin:0; }
+.booklet-dialog button,.detail-more button { padding:7px 12px; border:1px solid var(--line); border-radius:4px; background:var(--control); color:var(--text); }
+.booklet-dialog .expanded-insert { position:relative; inset:auto; min-height:min(460px,65vh); font-size:clamp(16px,3vw,22px); }
+.expanded-insert .booklet-art { flex:auto; min-height:clamp(190px,36vh,340px); }
+.expanded-insert ol { padding:8px 12px; }
+.expanded-insert li { padding:4px 0; }
+.launch-no-still .launch-tv-picture::before { background-image:none; }

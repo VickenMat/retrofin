@@ -1,9 +1,13 @@
-import type { ArtworkManifest, TextureRef } from '../../cover-engine/manifest.ts';
+import type { ArtworkManifest as EngineManifest, TextureRef } from '../../cover-engine/manifest.ts';
 
+export type ArtworkManifest = Omit<EngineManifest,'textures'|'surfaceProvenance'> & {
+  textures:EngineManifest['textures'] & {insert?:TextureRef|null};
+  surfaceProvenance?:NonNullable<EngineManifest['surfaceProvenance']> & {insert?:NonNullable<EngineManifest['surfaceProvenance']>['front']};
+};
 export type ArtworkSize = 192 | 400 | 640 | 1280;
 const texturePath = /^\/v1\/artwork\/[a-f0-9-]{36}\/file\/[a-z0-9_]+$/;
 const mediaIdPattern = /^[a-z0-9_-]+$/;
-const textureKeys = ['front','back','spine','disc','interior','original'] as const;
+const textureKeys = ['front','back','spine','disc','interior','original','insert'] as const;
 
 export function parseManifest(value: unknown, mediaId: string): ArtworkManifest {
   if (!value || typeof value !== 'object') throw new Error('Invalid artwork manifest');
@@ -28,7 +32,7 @@ export function parseManifest(value: unknown, mediaId: string): ArtworkManifest 
     if (typeof m.surfaceProvenance !== 'object' || Array.isArray(m.surfaceProvenance)) throw new Error('Invalid surface provenance');
     for (const [surface,value] of Object.entries(m.surfaceProvenance)) {
       const record = value as Record<string,unknown> | null;
-      if (!['front','back','spine','disc'].includes(surface) || !record || typeof record !== 'object' ||
+      if (!['front','back','spine','disc','insert'].includes(surface) || !record || typeof record !== 'object' ||
           typeof record.artworkId !== 'string' || typeof record.provider !== 'string' ||
           typeof record.authenticity !== 'string') throw new Error('Invalid surface provenance');
     }
@@ -63,7 +67,8 @@ export class ArtworkClient {
   private async fetchManifest(mediaId: string, size: ArtworkSize, signal?: AbortSignal): Promise<ArtworkManifest> {
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
-    signal?.addEventListener('abort',abort,{once:true});
+    if(signal?.aborted)abort();
+    else signal?.addEventListener('abort',abort,{once:true});
     const timeout = setTimeout(() => controller.abort(new Error('Artwork request timed out')),this.timeoutMs);
     try {
       const response = await this.fetcher(`/cover-api/v1/media/${mediaId}/manifest?size=${size}`,{signal:controller.signal,credentials:'same-origin'});

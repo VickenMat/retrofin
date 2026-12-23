@@ -1,4 +1,5 @@
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
+import { caseInsert } from './booklet.ts';
 import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
@@ -87,7 +88,7 @@ function artworkDetails(item: Title): string {
   const manifest = getArtwork(item.id);
   if (!manifest) return '';
   const original = artworkUrl(item.id,'original');
-  const surfaces = (['front','back','spine','disc','interior'] as const).map(surface=>{
+  const surfaces = (['front','back','spine','disc','interior','insert'] as const).map(surface=>{
     const texture=manifest.textures[surface];
     if (!texture) return '';
     const source=surface==='interior' ? undefined : manifest.surfaceProvenance?.[surface];
@@ -99,14 +100,6 @@ function artworkDetails(item: Title): string {
     ${manifest.provenance ? `<p>Acquired ${escapeHtml(manifest.provenance.acquiredAt)} · SHA-256 <code>${escapeHtml(manifest.provenance.hash)}</code></p>` : ''}
     <ul>${manifest.alternates.map(edition=>`<li>${escapeHtml(edition.kind)} · ${escapeHtml(edition.authenticity)} · ${edition.width}×${edition.height}px${edition.pinned?' · pinned':''}</li>`).join('')}</ul>
   </details>`;
-}
-
-export function caseInsert(item:Title,seasonNumber:number):string {
-  const season=item.seasons?.find(entry=>entry.number===seasonNumber);
-  const entries=item.kind==='series'?season?.episodes.map(episode=>episode.title):item.chapters;
-  const art=caseArt(item,season).front??mediaBackdrops(item)[0];
-  const heading=entries?.length?item.kind==='series'?`Season ${seasonNumber} episode guide`:'Chapter guide':'Liner notes';
-  return `<div class="case-insert"><small>${escapeHtml(heading)}</small><strong>${escapeHtml(item.name)}</strong>${art?`<img src="${escapeHtml(art)}" alt="" draggable="false" loading="lazy" decoding="async">`:''}${entries?.length?`<ol>${entries.slice(0,8).map(entry=>`<li>${escapeHtml(entry)}</li>`).join('')}</ol>`:`<p>${escapeHtml(item.synopsis)}</p>`}</div>`;
 }
 
 function caseViewer(item: Title, format: Format, seasonNumber:number, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number}): string {
@@ -202,6 +195,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
           ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
           ${artworkDetails(item)}
+          <button data-booklet>Read printed insert</button>
         </details>
       </article>
     </div>
@@ -230,7 +224,7 @@ export function settingsView(material: string, light: number, accent: string, ca
       <label>Animation intensity <output>${animation}%</output><input type="range" min="0" max="100" value="${animation}" data-setting="animation"/></label>
       <label class="checkbox-setting"><input type="checkbox" data-static ${staticView?'checked':''}/> Static case view</label>
     </section>`;
-    cards.launch = `<section class="settings-card"><h3>Disc Launch</h3><label>Animation<select data-launch-mode><option value="off" ${launchMode === 'off' ? 'selected' : ''}>Disabled</option><option value="quick" ${launchMode === 'quick' ? 'selected' : ''}>Quick · 2.4 seconds</option><option value="full" ${launchMode === 'full' ? 'selected' : ''}>Cinematic · 4.6 seconds</option></select></label></section>`;
+    cards.launch = `<section class="settings-card"><h3>Disc Launch</h3><label>Animation<select data-launch-mode><option value="off" ${launchMode === 'off' ? 'selected' : ''}>Disabled</option><option value="quick" ${launchMode === 'quick' ? 'selected' : ''}>Quick · 2.8 seconds</option><option value="full" ${launchMode === 'full' ? 'selected' : ''}>Cinematic · 5.3 seconds</option></select></label></section>`;
   }
   if (!category || category === 'Artwork') {
     const titleChoices = titlesForSettings.slice(0,200).map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');

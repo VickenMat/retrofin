@@ -1,4 +1,4 @@
-import type { ArtworkManifest } from '../../cover-engine/manifest.ts';
+import type { ArtworkManifest } from './client.ts';
 import { publicTextureUrl } from './client.ts';
 const artwork = new Map<string, ArtworkManifest>();
 export function setArtwork(id: string, manifest: ArtworkManifest): void { artwork.set(id,manifest); }

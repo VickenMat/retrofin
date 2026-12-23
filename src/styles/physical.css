@@ -217,7 +217,7 @@
 }
 .launch-tray { animation:edition-turn var(--launch-duration) ease-out both; }
 @keyframes edition-turn {
-  0% { transform:rotateX(24deg) rotateZ(-7deg) rotateY(-111deg); }
+  0% { transform:translateX(-24%) translateY(-18%) rotateX(24deg) rotateZ(-7deg) rotateY(-65deg); }
   16%,100% { transform:rotateX(24deg) rotateZ(-7deg) rotateY(0deg); }
 }
 
