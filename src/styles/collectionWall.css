@@ -6,32 +6,31 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 
 #app[data-theme="store"] {
   --room-image:url('/art/studio/store.webp');
-  --room-wall:#dda23a;
+  --wall-image:url('/art/studio/blue-brick.webp');
+  --room-wall:#164c87;
   --room-gutter:clamp(12px,6vw,128px);
-  --room-photo-height:42vw;
-  --room-cap-size:clamp(55px,8vw,310px);
-  --room-floor-size:clamp(48px,6.3vw,235px);
+  --room-cap-size:calc(var(--room-photo-width) * .078947);
+  --room-floor-size:calc(var(--room-photo-width) * .070574);
 }
 #app[data-theme="collector"] {
   --room-image:url('/art/studio/modern.webp');
-  --room-wall:#d6c4af;
-  --room-gutter:clamp(12px,11vw,250px);
-  --room-photo-height:35vw;
-  --room-cap-size:clamp(24px,3.1vw,120px);
-  --room-floor-size:clamp(68px,10vw,360px);
+  --wall-image:url('/art/studio/modern-band.webp');
+  --room-wall:#d7c9b9;
+  --room-gutter:clamp(12px,14vw,300px);
+  --room-cap-size:calc(var(--room-photo-width) * .059809);
+  --room-floor-size:calc(var(--room-photo-width) * .440191);
 }
 #app[data-theme="theater"] {
   --room-image:url('/art/studio/theater.webp');
-  --room-wall:#211912;
-  --room-gutter:clamp(12px,9vw,220px);
-  --room-photo-height:33vw;
-  --room-cap-size:clamp(31px,4.5vw,175px);
-  --room-floor-size:clamp(65px,11vw,385px);
+  --wall-image:url('/art/studio/theater-band.webp');
+  --room-wall:#242120;
+  --room-gutter:clamp(12px,10vw,240px);
+  --room-cap-size:calc(var(--room-photo-width) * .290271);
+  --room-floor-size:calc(var(--room-photo-width) * .209729);
 }
 #app .main-column { background-image:none; }
 #app[data-theme] .immersive-home {
-  --room-photo-width:max(640px,100%);
-  --room-photo-band:min(820px,max(245px,var(--room-photo-height)));
+  --room-photo-width:max(640px,100vw);
   background:var(--room-wall);
   padding:0;
 }
@@ -44,26 +43,28 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 }
 #app .immersive-home .room-cap { height:var(--room-cap-size); padding:0; }
 #app .immersive-home .room-cap::before { content:none; }
-#app .immersive-home .room-floor {
-  height:var(--room-floor-size);
-  background-position:center bottom;
-}
+#app .immersive-home .room-floor { height:var(--room-floor-size); background-position:center bottom; }
 #app .room-wall {
   position:relative;
-  isolation:isolate;
   padding:16px var(--room-gutter) 20px;
-  background:linear-gradient(90deg,#25170514,transparent 14% 86%,#21150518);
+  background:var(--wall-image) center top / var(--room-photo-width) auto no-repeat round;
 }
-#app .room-wall::before {
-  content:"";
-  position:absolute;
-  inset:0 0 auto;
-  z-index:-1;
-  height:min(100%,var(--room-photo-band));
+#app[data-theme="store"] .room-wall {
+  background-size:clamp(350px,44vw,680px) auto;
+  background-repeat:repeat;
+}
+#app[data-theme="theater"] .room-wall { background-color:var(--room-wall); }
+/* The upper theater crop also contains the sconces. Keep them along the
+   sides on wide layouts while the catalog uses the central acoustic wall. */
+#app[data-theme="theater"] .immersive-home { --room-cap-size:clamp(50px,8vw,150px); }
+
+#app[data-theme="theater"] .room-wall::before {
+  content:""; position:absolute; inset:0 0 auto;
+  height:calc(var(--room-photo-width) * .290271 - var(--room-cap-size));
   background:var(--room-image) center calc(0px - var(--room-cap-size)) / var(--room-photo-width) auto no-repeat;
-  mask-image:linear-gradient(#000 75%,transparent 99%);
-  pointer-events:none;
+  z-index:0; pointer-events:none;
 }
+#app[data-theme="theater"] .room-wall > * { position:relative; }
 #app .room-wall :is(.collection-head,.browse-row,.library-toolbar,.filter-panel,.alpha-nav,.live-guide) { margin-inline:0; }
 #app .room-wall .collection-head { padding:0 0 10px; }
 #app .room-wall .library-toolbar { margin-block-end:8px; padding:6px; }
@@ -79,28 +80,21 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   line-height:1.12;
 }
 #app[data-theme="store"] .room-wall :is(.shelf-heading h1,.shelf-heading h2,.collection-head h1) {
-  color:#133973;
+  color:#ffd56b;
   background:none;
   border:0;
   box-shadow:none;
   padding:0;
   text-transform:uppercase;
   font-weight:870;
-  text-shadow:0 1px #08234b,0 2px #132746,1px 4px 4px #4d30118a;
+  text-shadow:0 1px #7b4306,0 2px #422407,1px 3px 4px #081628;
 }
-#app[data-theme="store"] .room-wall :is(.collection-head .count,.shelf-heading .view-all) { color:#1d3050; }
-#app[data-theme="store"] .room-wall .shelf-niche::before {
-  border-color:#272526;
-  background:
-    repeating-linear-gradient(180deg,#11141b 0 2px,transparent 2px 16px) 2px 0/2px 100% no-repeat,
-    repeating-linear-gradient(180deg,#11141b 0 2px,transparent 2px 16px) calc(100% - 2px) 0/2px 100% no-repeat,
-    linear-gradient(90deg,#21262c 0 6px,transparent 6px calc(100% - 6px),#21262c calc(100% - 6px));
-}
+#app[data-theme="store"] .room-wall :is(.collection-head .count,.shelf-heading .view-all) { color:#fff0cd; }
+#app[data-theme] .room-wall .shelf-niche::before { content:none; }
 #app[data-theme="store"] .room-wall .shelf-edge { background-color:#191b1e; border-color:#353d44; }
-#app[data-theme="theater"] .room-wall .shelf-niche::before { background-image:linear-gradient(#30201854,#160f0b20); }
+#app[data-preset="performance"] .room-wall { background:var(--room-wall); }
 #app[data-preset="performance"] .room-wall::before,
 #app[data-preset="performance"] .immersive-home :is(.room-cap,.room-floor) { display:none; }
-#app[data-preset="performance"] .room-wall .shelf-niche::before { background-image:none; }
 
 #app .wall-shelf .shelf-niche {
   --case-width:var(--fitted-wall-face,clamp(91px,12vw,154px));

@@ -120,3 +120,9 @@ The ceiling and floor are aligned crops of the active room image. A separate wal
 Your Collection shows physical library sleeves first. Continue Watching follows, then newest movie and series releases and the sample Live section when allowed. Category cases open a full library. Home settings offer reordering, removal, restoration, optional shelves and a reset. The header keeps the server-name option and exposes Favorites, Continue Watching and Surprise Me in the profile menu.
 
 The closed details case starts facing front, makes one visible turn and opens. The left lid carries a paper chapter guide, season episode guide or liner notes behind the molded clips. It can be opened or closed manually and remains closed after a manual close. The existing right tray and Disc Launch use their existing local packaging sources. Playback and Live TV are simulated.
+
+## Continuous rooms
+
+The supplied Showcase materials continue the studio photographs along one document scroll. The collector and theater extensions match source scanlines 75 and 364 of their 1,254 × 627 studio images. The collector terminal section includes the plants, lamp and console. The theater terminal section keeps the acoustic-to-carpet transition and seat backs together. Video Store uses the supplied 880 × 880 blue brick tile between the ceiling and carpet crops. The shelves and signs remain separate interactive elements. Only the active room materials are requested. The Performance preset uses solid finishes.
+
+The new product assets are the three WebPs supplied in RetroFin-Showcase. Room concepts, sample inserts, owner photographs and browser captures remain local.
