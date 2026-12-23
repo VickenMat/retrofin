@@ -1,0 +1,56 @@
+import { expect, test } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const output=join(process.cwd(),'test-artifacts','integration');mkdirSync(output,{recursive:true});
+const integration=Boolean(process.env.RETROFIN_INTEGRATION_TEST);
+const shot=(page:import('@playwright/test').Page,name:string)=>page.screenshot({path:join(output,`${name}.png`),animations:'disabled'});
+test('authentic Spectre textures, physical case faces and preserved navigation',async({page})=>{
+  test.skip(!integration,'Integration launcher required');
+  await page.setViewportSize({width:1920,height:1080});
+  const requests:Array<{url:string;bytes:number;ms:number}>=[];
+  const start=Date.now();
+  page.on('response',async response=>{if(response.url().includes('/cover-api/')){const size=Number(response.headers()['content-length']||0);requests.push({url:new URL(response.url()).pathname,bytes:size,ms:Date.now()-start});}});
+  await page.goto('/');
+  await expect(page.locator('[data-open="local-reference"]')).toBeVisible({timeout:15000});
+  await expect(page.locator('[data-open="local-reference"] .cover-art')).toHaveClass(/art-loaded/);
+  expect(requests.filter(request=>request.url.includes('/file/')).map(request=>request.url.split('/').pop())).toEqual(['front_400']);
+  const initialReadyMs=Date.now()-start;
+  const idleStart=requests.length;await page.waitForTimeout(500);const idleRequests=requests.length-idleStart;
+  await shot(page,'integrated-homepage');
+  const shelf=page.locator('[data-open="local-reference"]');await shelf.scrollIntoViewIfNeeded();await shot(page,'spectre-shelf');
+  const selectionStart=Date.now();await shelf.focus();await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading',{name:'Spectre',exact:true})).toBeVisible();
+  await expect(page.locator('.viewer-case')).toHaveClass(/dvd/);
+  await expect(page.locator('.artwork-source')).toContainText('SHA-256');
+  await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/front_1280/,{timeout:15000});
+  const caseReadyMs=Date.now()-selectionStart;
+  await shot(page,'spectre-three-quarter');
+  await page.getByRole('button',{name:'Front',exact:true}).click();await shot(page,'spectre-front');
+  await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page.locator('.viewer-rotator')).toHaveClass(/face-back/);await shot(page,'spectre-back');
+  await page.getByRole('button',{name:'Spine',exact:true}).click();await expect(page.locator('.viewer-rotator')).toHaveClass(/face-spine/);await shot(page,'spectre-spine');
+  await page.getByRole('button',{name:'Front',exact:true}).click();for(let n=0;n<8;n++)await page.getByRole('button',{name:'Rotate right'}).click();await expect(page.locator('.viewer-rotator')).toHaveCSS('--angle','360deg');
+  await page.getByRole('button',{name:'Open',exact:true}).click();await shot(page,'spectre-open');
+  await page.getByRole('button',{name:'Close',exact:true}).click();await shot(page,'movie-details');
+  await page.getByRole('button',{name:'Back to library'}).click();await expect(shelf).toBeFocused();
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.locator('[data-presentation-mode]').selectOption('tenfoot');await page.getByRole('button',{name:'Home',exact:true}).click();await shot(page,'ten-foot-mode');
+  const frameIntervals=await page.evaluate(()=>new Promise<number[]>(resolve=>{const samples:number[]=[];let previous=0;const frame=(now:number)=>{if(previous)samples.push(now-previous);previous=now;if(samples.length<60)requestAnimationFrame(frame);else resolve(samples);};requestAnimationFrame(frame);}));
+  const sorted=[...frameIntervals].sort((a,b)=>a-b);
+  const metrics={initialReadyMs,caseReadyMs,idleRequests,frameMedianMs:sorted[30],frameP95Ms:sorted[57],requestCount:requests.length,transferBytes:requests.reduce((sum,r)=>sum+r.bytes,0),requests,heapBytes:await page.evaluate(()=>('memory' in performance ? (performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize : null))};
+  writeFileSync(join(output,'metrics.json'),JSON.stringify(metrics,null,2));
+});
+test('unavailable engine leaves fictional browsing usable',async({page})=>{
+  test.skip(!integration,'Integration launcher required');
+  await page.route('**/cover-api/**',route=>route.abort());await page.goto('/');
+  await expect(page.locator('[data-open="local-reference"]')).toHaveCount(0);
+  await expect(page.locator('[data-open="night-drive"]').first()).toBeVisible();
+  await shot(page,'engine-unavailable-fallback');
+});
+
+test('authentication and texture failures retain the fictional fallback',async({page})=>{
+  test.skip(!integration,'Integration launcher required');
+  await page.route('**/cover-api/v1/media/local-reference/manifest*',route=>route.fulfill({status:401,body:'{"error":"Authentication required"}',contentType:'application/json'}));
+  await page.goto('/');await expect(page.locator('[data-open="local-reference"]')).toHaveCount(0);await expect(page.locator('[data-open="night-drive"]').first()).toBeVisible();
+  await page.unrouteAll();
+  await page.route('**/cover-api/v1/artwork/*/file/front_400',route=>route.abort());
+  await page.reload();await page.waitForTimeout(600);await expect(page.locator('[data-open="local-reference"]')).toHaveCount(0);await expect(page.locator('[data-open="night-drive"]').first()).toBeVisible();
+});

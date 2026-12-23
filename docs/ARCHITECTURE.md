@@ -23,3 +23,7 @@ Artwork pipeline: discover event or incremental scan → enqueue with deduplicat
 ## Security boundaries
 
 Never send provider credentials to the browser. Validate image MIME by content, dimensions, size and decode success. Restrict fetch targets to prevent SSRF, bound timeouts and writes, normalize all paths, and authorize every artwork request against the user's Jellyfin access. The standalone demo has none of these server capabilities.
+
+## ADR 004: local artwork integration
+
+Integration Alpha retains independent frontend and Cover Engine modules. A localhost-only development launcher gives the browser a same-origin, read-only artwork proxy; the engine's cookie and mutation checks remain intact. The browser validates and caches version 1 manifests, asks for small shelf art, and loads larger case textures on selection. See [Integration Alpha](INTEGRATION.md) for the contract, authentication boundary and measured behavior. This local token bridge is not a production Jellyfin authentication design.

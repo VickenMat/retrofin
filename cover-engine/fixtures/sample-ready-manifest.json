@@ -9,6 +9,7 @@
     "back": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/back_1280", "width": 900, "height": 1280, "bytes": 130000, "format": "webp", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" },
     "spine": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/spine_1280", "width": 96, "height": 1280, "bytes": 14000, "format": "webp", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" },
     "disc": null,
+    "interior": null,
     "original": { "url": "/v1/artwork/00000000-0000-4000-8000-000000000001/file/original", "width": 3000, "height": 2000, "bytes": 650000, "format": "png", "artworkId": "00000000-0000-4000-8000-000000000001", "authenticity": "user_supplied", "provider": "local" }
   },
   "selectedArtworkId": "00000000-0000-4000-8000-000000000001",

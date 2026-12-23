@@ -73,7 +73,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (mediaRoute) {
         const media = mockCatalog[mediaRoute[1]!];
         if (!media) throw new HttpError(404, 'Media item not found');
-        if (method === 'GET') return json(res, 200, artworkManifest(store, media));
+        if (method === 'GET') { const edge = Number(url.searchParams.get('size') ?? 1280); if (![192,400,640,1280].includes(edge)) throw new HttpError(400, 'Invalid image size'); return json(res, 200, artworkManifest(store, media, edge as 192 | 400 | 640 | 1280)); }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
           const kind = url.searchParams.get('kind') ?? 'full_wrap';

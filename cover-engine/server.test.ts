@@ -53,6 +53,10 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     assert.equal(manifest.suggestedCase, 'dvd');
     assert.equal(manifest.textures.spine.width > 0, true);
     assert.equal(manifest.alternates[0].pinned, true);
+    const small = await responseJson(await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=400`, { headers: { Cookie: cookie } }));
+    assert.equal(small.textures.front.height <= 400, true);
+    assert.equal(small.textures.interior, null);
+    assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=999`, { headers: { Cookie: cookie } })).status, 400);
     const discImport = await fetch(`${base}/v1/media/fictional-copper-planet/artwork?kind=disc`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: image });
     assert.equal(discImport.status, 201);
     const disc = await responseJson(discImport);

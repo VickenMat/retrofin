@@ -1,0 +1,27 @@
+# Integration Alpha
+
+## Branch and worktrees
+
+`feature/integration-alpha` lives in `/Users/vicken/Developer/retrofin-integration`, based on frontend milestone `d7be668` and merged with Cover Engine milestone `b37a4c28fbbc2054067a32bd7530996a32c4bbb9`. The source worktrees remain separate and untouched. Integration Alpha is for a local single-user prototype; no Jellyfin server or native TV client is connected.
+
+## Start and stop
+
+From the integration worktree run `npm run dev:integration`. One process starts the Cover Engine on `http://127.0.0.1:3210` and Vite on `http://127.0.0.1:5174`; Ctrl+C closes both. `COVER_ENGINE_PORT` and `RETROFIN_INTEGRATION_PORT` can override ports. The original frontend may continue using port 5173. The launcher discovers the private reference at `../retrofin/references/spectre-full-wrap.webp` or `RETROFIN_SPECTRE_PATH`; if absent and no prior local import exists, only fictional media appears. Engine data is stored under ignored `.cover-engine-data/`. The launcher verifies 2048×1374 source dimensions and SHA-256, imports through the authenticated API, applies measured crop x=970/1078 and confirms the local reference. It never logs the ephemeral token or copies the artwork into tracked assets.
+
+## Communication and authentication
+
+The frontend calls same-origin `/cover-api/v1/media/{id}/manifest?size=400|1280`. The Vite middleware permits GET manifest and artwork file routes only, validates loopback Host and browser origin/site headers, and forwards requests to the Cover Engine with its ephemeral `rf_cover` cookie. It does not proxy admin, session, import, crop or confirmation routes. The token remains in the Node process. Cover Engine still enforces its cookie on every artwork request and same-origin plus admin-header checks on mutations. The proxy is a development convenience for one local user, not per-user authorization. Future production integration must replace this with Jellyfin identity and per-item permissions, then use a trusted origin and transport.
+
+The engine's version 1 manifest supplies media ID, suggested case, availability, acquisition status, selected artwork ID, authenticity, provenance, crop, alternates and nullable front, back, spine, disc, interior and original textures. Each texture includes an authenticated relative URL, dimensions, byte size, format, artwork ID, authenticity and provider. `size` selects an actual 192, 400, 640 or 1280 longest-edge derivative for front/back/spine/disc/interior; the original reference remains full resolution and loads only after the user activates its link. The frontend validates the version, ID, fields and URL shape before using a manifest. Browser components never construct filesystem paths or provider URLs.
+
+## Loading and fallback
+
+The initial browser request asks for a 400-pixel manifest and decodes only the front texture. This adds the local Spectre test entry to the running page; the repository's public demo remains fictional. Selecting the case requests and decodes 1280-pixel front, back and spine textures. Authenticated image responses use `private, max-age=300`; manifests use `no-store`. The client has a 24-entry LRU manifest cache, in-flight request deduplication, abortable timeouts, and aborts an obsolete details request. Image decode failures remove the affected image. Offline engine, missing art, authentication error, malformed/unsupported manifest, timeout or failed front texture leave the fictional collection usable. A missing authentic disc is labeled “Generated fallback disc.” No provider search runs during browsing.
+
+## Measured local run
+
+Headless installed Chrome at 1920×1080, Node 24.8.0, warm engine with the private 2048×1374 reference: two runs measured initial Spectre artwork ready in **75–256 ms** and selected-case texture upgrade in **43–73 ms**. The browser recorded **six artwork requests** and **637,244 response bytes** from launch through inspection: two manifests, 400-pixel front (26,972 bytes), and 1280-pixel front/back/spine (238,778/336,076/32,250 bytes). A 500 ms idle observation recorded zero artwork requests. Headless `requestAnimationFrame` samples had median **16.7 ms**, 95th percentile **16.7–16.8 ms**; this is an idle browser sample, not proof of smooth 60 FPS interaction on a TV. `performance.memory.usedJSHeapSize` was about **4.78–5.55 MB** in that run; this excludes native/GPU memory. The production build measures **16.11 KB gzip JS** and **15.30 KB gzip CSS**, compared with Phase 1.2's 13.68/14.94 KB. The large-library focus algorithm test remains about 2.3–3.7 ms for 10,000 mock items, but does not render them. Raw measurements and screenshots are in ignored `test-artifacts/integration/`.
+
+## Known limits
+
+The engine's local catalog still has fixed IDs. The Spectre entry is a local visual test, not a Jellyfin media item; no actual playback, Live TV, media permission or provider acquisition is integrated. The physical case retains CSS 3D with flat exact back/spine inspection faces for Chrome compositing reliability. Chrome automation and mobile emulation do not establish Safari, Firefox, real TV remote, physical mobile, GPU memory or production performance. The reference scan contains no separate disc or interior art, so those surfaces use generated CSS fallbacks. The private full wrap, derivatives, screenshots and engine database stay ignored by Git.

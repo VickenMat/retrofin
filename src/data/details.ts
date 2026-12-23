@@ -5,6 +5,12 @@ const performers = ['Mara Vale','Elias Rowan','Nina Mercer','Julian Cross','Iris
 const directors = ['Elena Brooks','Nolan Reeves','Sofia Marin','Daniel Kessler','Mina Cho'];
 
 export function demoDetails(item: Title) {
+  if(item.id==='local-reference') return {
+    cast:['Daniel Craig','Léa Seydoux','Christoph Waltz','Ralph Fiennes'],
+    director:'Sam Mendes', studio:'Eon Productions',
+    audio:'Not linked to media', subtitles:'Not linked to media',
+    extras:[], collection:undefined,
+  };
   const index = Math.max(0,titles.findIndex(value=>value.id===item.id));
   return {
     cast: [0,1,2,3].map(offset=>performers[(index+offset)%performers.length]),

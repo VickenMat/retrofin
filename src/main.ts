@@ -1,15 +1,57 @@
 import './styles/main.css';
 import './styles/modern.css';
 import './styles/immersive.css';
-import { titles, type Format, type View } from './data/media.ts';
+import { titles, type Format, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
 import { detailView, escapeHtml, settingsView } from './components/render.ts';
 import { visibleFace } from './components/caseGeometry.ts';
 import { initialCaseAngle } from './components/caseGeometry.ts';
+import { ArtworkClient, decodeTexture, publicTextureUrl } from './artwork/client.ts';
+import { setArtwork } from './artwork/state.ts';
+import type { ArtworkManifest } from '../cover-engine/manifest.ts';
 
 type Section = BrowseSection | 'settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
+const artworkClient = new ArtworkClient();
+let detailArtworkRequest: AbortController | null = null;
+const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined };
+app.addEventListener('load',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');},true);
+app.addEventListener('error',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front')||image.classList?.contains('authentic-back')||image.classList?.contains('authentic-disc'))image.remove();},true);
+async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'> = ['front','back','spine','disc','interior'], signal?: AbortSignal): Promise<ArtworkManifest> {
+  const textures={...manifest.textures};
+  for(const kind of ['front','back','spine','disc','interior'] as const) {
+    if(!kinds.includes(kind)){textures[kind]=null;continue;}
+    const url=publicTextureUrl(textures[kind]);
+    if(url) try { await decodeTexture(url,3500,signal); } catch { textures[kind]=null; }
+  }
+  return {...manifest,textures};
+}
+async function loadLocalReference(): Promise<void> {
+  try {
+    const manifest=await artworkClient.getManifest('local-reference',400);
+    if(manifest.availability!=='ready' || !publicTextureUrl(manifest.textures.front)) return;
+    const decoded=await decodedManifest(manifest,['front']);
+    if(!decoded.textures.front) return;
+    setArtwork(localReference.id,decoded);
+    if(!titles.some(item=>item.id===localReference.id))titles.push(localReference);
+    if(location.hash==='#local-reference')state.selected=localReference.id;
+    render();
+    if(state.selected===localReference.id)void loadDetailArtwork(localReference.id);
+  } catch (error) { console.warn("Local artwork fallback:", error); }
+}
+async function loadDetailArtwork(id: string): Promise<void> {
+  if(id!=='local-reference')return;
+  detailArtworkRequest?.abort();
+  const controller=new AbortController();detailArtworkRequest=controller;
+  try {
+    const manifest=await artworkClient.getManifest(id,1280,controller.signal);
+    if(manifest.availability!=='ready')return;
+    const decoded=await decodedManifest(manifest,undefined,controller.signal);
+    if(controller.signal.aborted||state.selected!==id||!decoded.textures.front)return;
+    setArtwork(id,decoded);renderContent();
+  } catch { /* Keep the previously decoded shelf texture or fictional fallback. */ }
+}
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const validView = (value: string | null): value is View => ['cover','spine','showcase'].includes(value || '');
 const saved = (() => { try { return JSON.parse(localStorage.getItem('retrofin:settings') || '{}') as Record<string, unknown>; } catch { return {}; } })();
@@ -86,8 +128,10 @@ function openTitle(id: string): void {
   state.selected = id; state.season = 1; state.angle = initialCaseAngle; state.open = false;
   history.pushState({id}, '', `#${id}`); render(); window.scrollTo(0,0);
   app.querySelector<HTMLElement>('.back-link')?.focus();
+  void loadDetailArtwork(id);
 }
 function goHome(restore = true): void {
+  detailArtworkRequest?.abort();
   state.selected = null; state.open = false; state.angle = 0;
   history.pushState({}, '', location.pathname + location.search); render(); window.scrollTo(0, restore ? state.scrollY : 0);
   if (restore && state.focusedKey) app.querySelector<HTMLElement>(`[data-focus-key="${state.focusedKey}"]`)?.focus({preventScroll:true});
@@ -192,7 +236,7 @@ let dragStart: number | null = null;
 app.addEventListener('pointerdown', event => { const viewer = (event.target as HTMLElement).closest<HTMLElement>('.viewer-rotator'); if (!viewer || state.staticView) return; dragStart=event.clientX; viewer.setPointerCapture(event.pointerId); });
 app.addEventListener('pointermove', event => { if (dragStart===null || state.staticView) return; const delta=event.clientX-dragStart;dragStart=event.clientX;state.angle+=delta*.6;updateViewer(); });
 app.addEventListener('pointerup', () => { dragStart=null; }); app.addEventListener('pointercancel', () => { dragStart=null; });
-window.addEventListener('popstate', () => { state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;render();if(!state.selected){window.scrollTo(0,state.scrollY);if(state.focusedKey)app.querySelector<HTMLElement>(`[data-focus-key="${state.focusedKey}"]`)?.focus({preventScroll:true});} });
+window.addEventListener('popstate', () => { state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;render();if(state.selected)void loadDetailArtwork(state.selected);if(!state.selected){window.scrollTo(0,state.scrollY);if(state.focusedKey)app.querySelector<HTMLElement>(`[data-focus-key="${state.focusedKey}"]`)?.focus({preventScroll:true});} });
 motionQuery.addEventListener('change', event => { state.staticView=event.matches;updateViewer(); });
 let gamepadTimer=0; let previousButtons=new Set<number>();
 function pollGamepad(): void {
@@ -211,4 +255,4 @@ function pollGamepad(): void {
 }
 window.addEventListener('gamepadconnected',()=>{if(!gamepadTimer)gamepadTimer=window.setInterval(pollGamepad,120);if(!saved.mode){settings.mode='tenfoot';applySettings();}});
 window.addEventListener('gamepaddisconnected',()=>{if(!navigator.getGamepads?.().some(Boolean)){window.clearInterval(gamepadTimer);gamepadTimer=0;previousButtons.clear();}});
-state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;render();
+state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;render();void loadLocalReference();

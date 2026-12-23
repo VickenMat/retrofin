@@ -1,0 +1,43 @@
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import sharp from 'sharp';
+import { startCoverServer } from '../cover-engine/server.ts';
+import { proxyArtwork } from './proxy.ts';
+
+const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
+const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
+const engine = await startCoverServer({dataDirectory:resolve('.cover-engine-data'),port:enginePort});
+async function importLocalReference(): Promise<void> {
+  const path = resolve(process.env.RETROFIN_SPECTRE_PATH ?? '../retrofin/references/spectre-full-wrap.webp');
+  let data: Buffer;
+  try { data=await readFile(path); } catch { console.log('Local Spectre reference not found; fictional demo remains available.'); return; }
+  const meta=await sharp(data).metadata();
+  if (meta.width !== 2048 || meta.height !== 1374) { console.log(`Local reference measured ${meta.width}x${meta.height}; automatic crop skipped.`); return; }
+  const headers={origin:engine.url,'x-cover-admin':'1',cookie:`rf_cover=${engine.token}`};
+  const sourceHash=createHash('sha256').update(data).digest('hex');
+  const existing=await fetch(`${engine.url}/v1/media/local-reference/manifest`,{headers:{cookie:headers.cookie}}).then(response=>response.json()) as {availability:string;crop?:{backEnd:number;spineEnd:number};provenance?:{hash:string}};
+  if (existing.availability==='ready' && existing.crop?.backEnd===970 && existing.crop?.spineEnd===1078 && existing.provenance?.hash===sourceHash) { console.log('Local Spectre reference ready (2048x1374; crop 970–1078).'); return; }
+  const imported=await fetch(`${engine.url}/v1/media/local-reference/artwork?kind=full_wrap`,{method:'POST',headers:{...headers,'content-type':'application/octet-stream'},body:data});
+  if (!imported.ok) throw new Error(`Local reference import failed: ${imported.status}`);
+  const record=await imported.json() as {id:string};
+  const cropped=await fetch(`${engine.url}/v1/artwork/${record.id}/crop`,{method:'PUT',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({backEnd:970,spineEnd:1078})});
+  if (!cropped.ok) throw new Error(`Local reference crop failed: ${cropped.status}`);
+  const confirmed=await fetch(`${engine.url}/v1/artwork/${record.id}/confirm`,{method:'POST',headers:{...headers,'content-type':'application/json'},body:JSON.stringify({pin:true})});
+  if (!confirmed.ok) throw new Error(`Local reference confirmation failed: ${confirmed.status}`);
+  console.log('Local Spectre reference imported and verified (2048x1374; crop 970–1078).');
+}
+try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
+const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true},plugins:[{
+  name:'local-cover-engine-read-proxy',
+  configureServer(server) { server.middlewares.use('/cover-api',(req,res) => { void proxyArtwork(req,res,engine.url,engine.token); }); }
+}]});
+await frontend.listen();
+console.log(`RetroFin integration: http://127.0.0.1:${frontendPort}`);
+console.log(`Cover Engine admin: ${engine.url}/admin`);
+console.log('Both services bind to localhost. Ctrl+C stops both.');
+let closing=false;
+async function close(): Promise<void> { if (closing) return; closing=true; await frontend.close(); await engine.close(); }
+process.once('SIGINT',()=>{void close().then(()=>process.exit(0));});
+process.once('SIGTERM',()=>{void close().then(()=>process.exit(0));});
