@@ -1,6 +1,6 @@
 # Modern Analog design system
 
-RetroFin presents the library as a premium physical collection. The homepage starts with cases, not introductory copy. A compact sidebar and slim search bar frame shelves with visible depth, dark walnut grain, contact shadows and warm ambient light. Typography is modern system sans-serif; nostalgia comes from packaging and interaction.
+RetroFin presents the library as a premium physical collection. A sticky horizontal bar leaves the full width for browsing. The homepage flows through Continue Watching, Movies, TV Shows, Collections and Live TV, with distinct landscape, case, box-set, collector's-edition and channel cards. Shelves use visible depth, dark walnut grain, contact shadows and warm ambient light. Typography is modern system sans-serif; nostalgia comes from packaging and interaction.
 
 ## Visual tokens
 
@@ -12,7 +12,7 @@ The fifteen fictional covers use one original, generated cinematic artwork sheet
 
 Shelf cases use beveled plastic edges, sleeve highlights, subtle thickness and a visible spine. Blu-ray cases use translucent blue plastic; DVD cases use black plastic. Movie cases follow the demo's resolution convention: 4K and higher suggest Blu-ray, lower or unknown resolutions suggest DVD. This is a display convention, not evidence of a physical release. Settings can override individual cases.
 
-The supplied Spectre full-wrap image is a local development reference only. Settings accepts a user-selected full-wrap file and maps its back, spine and front onto the selected case without uploading the file or adding generated title text. The mapping assumes back–spine–front order and equal-height panels; a later Cover Engine milestone will handle variable spine widths and crop correction.
+The supplied Spectre full-wrap image is a local development reference only. Settings accepts a user-selected full-wrap file and maps its back, spine and front onto the selected case without uploading the file or adding generated title text. Back and spine crop boundaries are adjustable. Exact back and spine views use flat CSS surfaces so text stays upright in Chrome; free rotation still uses 3D surfaces. The mapping assumes back–spine–front order and equal-height panels.
 
 ## Interaction
 
@@ -22,6 +22,7 @@ The supplied Spectre full-wrap image is a local development reference only. Sett
 - The selected case alone uses full 3D geometry. The interior has a tray ring, hinge side and disc.
 - Details keep the viewer near 40% of desktop width, with playback controls and synopsis high on the page. Seasons and episodes follow the synopsis for series.
 - Disc Launch is optional, off by default and configured in Settings. The animation is explicitly a simulation.
+- 10-Foot Mode enlarges type, focus rings and targets independently of screen size. Focus follows the nearest horizontal item between rows and scrolls into view.
 
 ## Accessibility and performance
 

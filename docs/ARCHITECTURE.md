@@ -4,7 +4,9 @@
 
 Status: accepted for Phase 1. The repository starts as one Vite/TypeScript application. A monorepo would add coordination cost before a second deployable unit exists. Separate modules now by responsibility; extract packages when Lite, the Jellyfin adapter or Cover Engine has a real build boundary.
 
-`src/data` holds typed mock media and deterministic selectors. `src/components` renders shelves and details. `src/main.ts` owns navigation and preferences. `src/styles` owns theme and case geometry. The prototype has no network requests or persistent media data.
+`src/data` holds typed mock media, the five home section models and deterministic selectors. `src/components` renders shelves, details and case geometry. `src/navigation/directional.ts` chooses the closest item for directional focus movement; `src/main.ts` owns route state, focus restoration, gamepad polling and preferences. `src/styles` owns the theme and case surfaces. The prototype has no network requests or persistent media data.
+
+The home shelf items use roving tabindex: one item joins the tab order, while directional keys move focus and scroll the target into view. The route remembers the focused item, shelf and scroll position so returning from details restores browsing context. Search and settings inputs retain their native arrow keys. A gamepad can suggest 10-Foot Mode; the manual setting remains authoritative. See [renderer decision](RENDERER.md) for the selected case implementation.
 
 Future interfaces: `MediaCatalog` (paginated permission-scoped items), `ArtworkRepository` (provenance and derivatives), `PlaybackController` (Jellyfin handoff), and `PreferencesStore` (per-user view settings). These stay conceptual until API behavior is tested.
 
