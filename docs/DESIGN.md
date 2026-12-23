@@ -126,3 +126,7 @@ The closed details case starts facing front, makes one visible turn and opens. T
 The supplied Showcase materials continue the studio photographs along one document scroll. The collector and theater extensions match source scanlines 75 and 364 of their 1,254 × 627 studio images. The collector terminal section includes the plants, lamp and console. The theater terminal section keeps the acoustic-to-carpet transition and seat backs together. Video Store uses the supplied 880 × 880 blue brick tile between the ceiling and carpet crops. The shelves and signs remain separate interactive elements. Only the active room materials are requested. The Performance preset uses solid finishes.
 
 The new product assets are the three WebPs supplied in RetroFin-Showcase. Room concepts, sample inserts, owner photographs and browser captures remain local.
+
+## Showcase
+
+Concept A presents one face-out case, inward-facing neighbors and a shared ledge. The paper card uses title metadata and progress from the current selection. The active result set keeps its sort and filters, and each shelf renders at most five cases. Narrow shelves show three or one complete case. There is no automatic advance. Concept B, the Flip Bin, is an alternative for a later review. Concept C, the Screening Room, informed the details composition. The concept images remain local.

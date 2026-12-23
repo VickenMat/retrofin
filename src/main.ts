@@ -19,6 +19,7 @@ import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves } from '.
 import { brandName, themePreference } from './data/appearance.ts';
 import { betaSettings } from './components/betaSettings.ts';
 import { headerControls } from './components/header.ts';
+import { FeatureShelf } from './components/featureShelf.ts';
 import { bindShelfGestures } from './components/shelfGestures.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
@@ -164,7 +165,8 @@ const state = {
 };
 app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
 const spinePreview = new SpinePreview(app,state.watched);
-bindShelfGestures(app,()=>{});
+const features=new FeatureShelf();
+bindShelfGestures(app,(track,direction)=>features.step(track,direction));
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
 let launchOverlay: HTMLDialogElement | undefined;
@@ -276,6 +278,7 @@ function renderContent(): void {
     layoutShelves();
     return;
   }
+  if(!selected)features.clear();
   content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries))
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
@@ -284,7 +287,7 @@ function renderContent(): void {
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
       ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
-    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
+    : browseView({features,section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
@@ -588,6 +591,9 @@ app.addEventListener('click', event => {
     return;
   }
   if(button.hasAttribute('data-home-reset')){state.homeOrder=[...homeSectionOrder];saveHome();renderContent();app.querySelector<HTMLElement>('[data-home-reset]')?.focus();return;}
+  if(button.dataset.featureStep){features.step(button,Number(button.dataset.featureStep));return;}
+  const featureOffset=button.closest<HTMLElement>('[data-feature-position]')?.dataset.featurePosition;
+  if(featureOffset&&featureOffset!=='0'&&features.step(button,Number(featureOffset)))return;
   if(button.dataset.libraryPanel){state.libraryPanel=button.dataset.libraryPanel as LibraryPanel;renderContent();return;}
   if(button.hasAttribute('data-close-library')){closeLibraryPanel();return;}
   if (button.dataset.groupValue) { currentPrefs().groupValue=button.dataset.groupValue;updateLibrary();window.scrollTo(0,0);return; }
@@ -625,7 +631,7 @@ function showToast(message: string): void { const toast=document.createElement('
 function focusTarget(target: HTMLElement): void {
   if(!state.selected)state.focusedKey=target.dataset.focusKey || null;
   target.focus({preventScroll:true});
-  const track=target.closest<HTMLElement>('.shelf-track');
+  const track=target.closest<HTMLElement>('.shelf-track:not(.feature-track)');
   if(track) {
     const start=track.firstElementChild instanceof HTMLElement ? track.firstElementChild.offsetLeft : 0;
     const left=target.offsetLeft-start;
@@ -646,6 +652,7 @@ function moveFocus(direction: Direction): void {
   const row = current.closest<HTMLElement>('.browse-row')!;
   const rowCards = [...row.querySelectorAll<HTMLElement>('.browse-target')];
   if (direction==='left'||direction==='right') {
+    if(features.step(current,direction==='right'?1:-1))return;
     const target = rowCards[rowCards.indexOf(current)+(direction==='left'?-1:1)];
     if(target)focusTarget(target);
     return;

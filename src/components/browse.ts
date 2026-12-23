@@ -3,6 +3,7 @@ import { canBrowseTitle, demoLibraries, homeSectionLabels, newReleases, type Hom
 import { mediaImage } from '../artwork/caseArt.ts';
 import { titles, type Format, type Title, type View } from '../data/media.ts';
 import { artPosition, escapeHtml, mediaCard } from './render.ts';
+import type { FeatureShelf } from './featureShelf.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import { resumeEntry } from '../data/playback.ts';
 import { rovingTabIndices } from '../navigation/directional.ts';
@@ -11,6 +12,7 @@ import { filterCatalog, filterOptions, groupCatalog, hasActiveFilters, sortCatal
 export type BrowseSection = 'home' | 'movies' | 'series' | 'collections' | 'live' | 'favorites' | 'continue';
 export interface BrowseOptions {
   section: BrowseSection;
+  features?:FeatureShelf;
   view: View;
   query: string;
   favorites: ReadonlySet<string>;
@@ -27,15 +29,22 @@ const nameOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 function rack(cards:string,view:View):string {
   return `<div class="shelf-niche"><div class="shelf-track view-${view}">${cards}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div>`;
 }
-function physicalRow(id: string, label: string, section: BrowseSection, items: Title[], view: View, row: number, tabs: Record<string,number>, overrides: Record<string,Format>, size = ''): string {
-  return `<section class="browse-row shelf-section" data-row="${row}" data-shelf="${id}" aria-label="${escapeHtml(label)}">${heading(label,section)}<div class="shelf-niche"><div class="shelf-track view-${view}">${items.map(item => mediaCard(item,size,overrides[item.id],tabs[`${id}:${item.id}`] ?? -1,`${id}:${item.id}`,undefined,view)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`;
+function featureRow(features:FeatureShelf|undefined,id:string,items:readonly Title[],overrides:Record<string,Format>,focus:string|null,resume=false):string {
+  return features?.build(id,{
+    length:items.length,key:index=>`${id}:${items[index]!.id}`,title:index=>items[index]!.name,
+    facts:index=>{const item=items[index]!,progress=resume?resumeEntry(item):undefined;return [String(item.year||''),item.genre,progress?.episode??item.runtime,progress?.remaining?`${progress.remaining} left`:''];},
+    card:(index,active)=>{const item=items[index]!;return mediaCard(item,'',overrides[item.id],active?0:-1,`${id}:${item.id}`,resume?resumeEntry(item):undefined,'showcase');}
+  },focus)??'';
 }
-function continueRow(items:Title[], view:View, row:number, tabs:Record<string,number>, overrides:Record<string,Format>, viewAll:boolean):string {
+function physicalRow(id: string, label: string, section: BrowseSection, items: Title[], view: View, row: number, tabs: Record<string,number>, overrides: Record<string,Format>, size = '',feature = ''): string {
+  return `<section class="browse-row shelf-section" data-row="${row}" data-shelf="${id}" aria-label="${escapeHtml(label)}">${heading(label,section)}${feature||`<div class="shelf-niche"><div class="shelf-track view-${view}">${items.map(item => mediaCard(item,size,overrides[item.id],tabs[`${id}:${item.id}`] ?? -1,`${id}:${item.id}`,undefined,view)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div>`}</section>`;
+}
+function continueRow(items:Title[], view:View, row:number, tabs:Record<string,number>, overrides:Record<string,Format>, viewAll:boolean,feature=''):string {
   if (!items.length) return '';
   const cards = items.map(item=>mediaCard(item,'',overrides[item.id],tabs[`continue:${item.id}`] ?? -1,`continue:${item.id}`,resumeEntry(item),view)).join('');
   return `<section class="browse-row shelf-section resume-shelf" data-row="${row}" data-shelf="continue" aria-label="Continue Watching">
     ${heading('Continue Watching','continue',viewAll)}
-    <div class="shelf-niche"><div class="shelf-track view-${view}">${cards}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div>
+    ${feature||rack(cards,view)}
   </section>`;
 }
 function destinationCard(library:LibraryDestination,tabs:Record<string,number>):string {
@@ -105,7 +114,7 @@ function renderWall<T>(items:readonly T[],start:number,limit:number,capacity:num
   return rows?`${start>0?'<button class="load-more" data-wall-previous>Show previous cases</button>':''}<div class="collection-wall">${rows}</div>${count<items.length?`<button class="load-more" data-load-more>Show more cases · ${count} of ${items.length}</button>`:''}`:'';
 }
 export function browseView(options: BrowseOptions): string {
-  const {section,query,favorites,watched,overrides,focusedKey,collectionId,homeOrder,panel,wallStart,wallLimit,library,libraries}=options;
+  const {section,query,favorites,watched,overrides,focusedKey,collectionId,homeOrder,panel,wallStart,wallLimit,library,libraries,features}=options;
   const search=query.trim().toLowerCase();
   const matches=(item:Title)=>!search||[item.name,item.genre,item.kicker].some(value=>value.toLowerCase().includes(search));
   const collection=collections.find(item=>item.id===collectionId);
@@ -164,31 +173,40 @@ export function browseView(options: BrowseOptions): string {
   const title=search?'Search results':collection?.name||(section==='series'&&library?.id==='series'?'TV Shows':library?.name)||
     ({home:'Your Collection',movies:'Movies',series:'TV Shows',collections:'Collections',live:'Live TV',favorites:'Favorites',continue:'Continue Watching'} as Record<BrowseSection,string>)[section];
   let rows='';
-  if(destination){
+  if(destination&&prefs.view==='showcase'&&entries.length&&features){
+    const id=destination;
+    const feature=features.build(id,{length:entries.length,key:index=>`${id}:${entries[index]!.id}`,
+      title:index=>entries[index]!.name,facts:index=>{const item=entries[index]!;return ['program' in item?item.program:`${item.itemIds.length} titles`];},
+      card:(index,active)=>{const item=entries[index]!,tab={[`${id}:${item.id}`]:active?0:-1};return 'program' in item?channelCard(item,tab):collectionCard(item,tab);}
+    },focusedKey);
+    rows=`<section class="browse-row shelf-section feature-row" data-row="0" aria-label="${escapeHtml(title)}">${feature}</section>`;
+  }else if(destination){
     rows=renderWall<Collection|Channel>(entries,wallStart,wallLimit,options.capacity,prefs.view,entry=>'program' in entry
       ? channelCard(entry,tabs,prefs.view) : collectionCard(entry,tabs,prefs.view));
+  }else if(wall&&prefs.view==='showcase'&&sortedWall.length&&features){
+    rows=`<section class="browse-row shelf-section feature-row" data-row="0" aria-label="${escapeHtml(title)}">${featureRow(features,'wall',sortedWall,overrides,focusedKey)}</section>`;
   }else if(wall){
     rows=renderWall(sortedWall,wallStart,wallLimit,options.capacity,prefs.view,item=>mediaCard(item,'',overrides[item.id],tabs[`wall:${item.id}`]??-1,`wall:${item.id}`,undefined,prefs.view));
   }else if(isLibrary){
-    rows=shownGroups.map((group,row)=>`<section class="browse-row shelf-section" data-row="${row}" data-shelf="${escapeHtml(group.key)}" aria-label="${escapeHtml(group.key)}">${shelfHeader(group.key,`<button class="view-all" data-group-value="${escapeHtml(group.key)}" aria-label="View all ${escapeHtml(group.key)} cases">View all</button>`)}${rack(group.items.slice(0,40).map(item=>{const key=`${section}:${group.key}:${item.id}`;return mediaCard(item,section==='series'?'box-set-card':'',overrides[item.id],tabs[key]??-1,key,undefined,prefs.view);}).join(''),prefs.view)}</section>`).join('');
+    rows=shownGroups.map((group,row)=>`<section class="browse-row shelf-section" data-row="${row}" data-shelf="${escapeHtml(group.key)}" aria-label="${escapeHtml(group.key)}">${shelfHeader(group.key,`<button class="view-all" data-group-value="${escapeHtml(group.key)}" aria-label="View all ${escapeHtml(group.key)} cases">View all</button>`)}${(prefs.view==='showcase'?featureRow(features,`${section}:${group.key}`,group.items,overrides,focusedKey):'')||rack(group.items.slice(0,40).map(item=>{const key=`${section}:${group.key}:${item.id}`;return mediaCard(item,section==='series'?'box-set-card':'',overrides[item.id],tabs[key]??-1,key,undefined,prefs.view);}).join(''),prefs.view)}</section>`).join('');
   }else if(home){
     rows=homeOrder.map((key,row)=>{
       if(key==='libraries')return libraries.length?`<section class="browse-row shelf-section library-destinations" data-row="${row}" data-shelf="libraries" aria-label="Your Collection">${shelfHeader('Your Collection',viewSwitch(options.view),1)}${rack(libraries.map(item=>destinationCard(item,tabs)).join(''),'cover')}</section>`:'';
-      if(key==='continue')return continueRow(resumeItems,options.view,row,tabs,overrides,true);
+      if(key==='continue')return continueRow(resumeItems,options.view,row,tabs,overrides,true,options.view==='showcase'?featureRow(features,'continue',resumeItems,overrides,focusedKey,true):'');
       if(key==='collections')return homeCollections.length?guideRow('collections','Collections',homeCollections.map(item=>collectionCard(item,tabs)).join(''),row):'';
       if(key==='live')return homeChannels.length?guideRow('live','Live',homeChannels.map(item=>channelCard(item,tabs)).join(''),row):'';
       const items={movies:movieRelease,series:seriesRelease,'added-movies':addedMovies,'added-series':addedSeries,favorites:favoriteItems}[key];
       const target=key==='added-movies'?'movies':key==='added-series'?'series':key;
-      return items.length?physicalRow(key,homeSectionLabels[key],target,items,options.view,row,tabs,overrides):'';
+      return items.length?physicalRow(key,homeSectionLabels[key],target,items,options.view,row,tabs,overrides,'',options.view==='showcase'?featureRow(features,key,items,overrides,focusedKey):''):'';
     }).join('');
-  }else if(section==='continue')rows=continueRow(resumeItems,options.view,0,tabs,overrides,false);
+  }else if(section==='continue')rows=continueRow(resumeItems,options.view,0,tabs,overrides,false,options.view==='showcase'?featureRow(features,'continue',resumeItems,overrides,focusedKey,true):'');
   else{
-    if(movies.length)rows+=physicalRow('movies','Movies','movies',movies.slice(0,60),options.view,0,tabs,overrides);
-    if(series.length)rows+=physicalRow('series','TV Shows','series',series.slice(0,60),options.view,1,tabs,overrides,'box-set-card');
+    if(movies.length)rows+=physicalRow('movies','Movies','movies',movies.slice(0,60),options.view,0,tabs,overrides,'',options.view==='showcase'?featureRow(features,'movies',movies,overrides,focusedKey):'');
+    if(series.length)rows+=physicalRow('series','TV Shows','series',series.slice(0,60),options.view,1,tabs,overrides,'box-set-card',options.view==='showcase'?featureRow(features,'series',series,overrides,focusedKey):'');
   }
   const count=destination?entries.length:isLibrary?filtered.length:source.length;
   const libraryUi=isLibrary?libraryControls(source,prefs,context,panel,section==='series'?'series':'movies'):null;
   const controls=isLibrary||destination||!home
     ?`<div class="collection-head"><div><h1>${escapeHtml(title)} <span class="count">${count} ${count===1?'title':'titles'}</span></h1></div>${libraryUi?.toolbar??(!destination?viewSwitch(options.view):'')}</div>`:'';
-  return `<main id="main" class="home immersive-home ${wall?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${groupPage>0?'<button class="load-more" data-group-page="0">First genres</button>':''}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}${groupPage<lastPage?`<button class="load-more" data-group-page="${groupPage+1}">More genres</button>`:''}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;
+  return `<main id="main" class="home immersive-home ${wall&&prefs.view!=='showcase'?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${groupPage>0?'<button class="load-more" data-group-page="0">First genres</button>':''}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}${groupPage<lastPage?`<button class="load-more" data-group-page="${groupPage+1}">More genres</button>`:''}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;
 }
