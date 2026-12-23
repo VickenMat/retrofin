@@ -1,4 +1,5 @@
 import { titles, type Title } from './media.ts';
+import { resumeEntry } from './playback.ts';
 
 export const homeSectionOrder = ['continue', 'movies', 'series', 'collections', 'live'] as const;
 export type HomeSection = typeof homeSectionOrder[number];
@@ -40,5 +41,5 @@ export function collectionTitles(collection: Collection): Title[] {
 }
 
 export function continueWatching(): Title[] {
-  return titles.filter(item => typeof item.progress === 'number' && item.progress > 0 && item.progress < 100);
+  return titles.filter(item => resumeEntry(item));
 }

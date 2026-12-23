@@ -50,7 +50,7 @@ test('details, geometry and remote viewer controls', async ({page}) => {
   await expect(page.locator('.viewer-bottom')).toHaveCount(1);
   await expect(page.locator('.viewer-outer')).toHaveCount(1);
   await expect(page.locator('.disc-hub')).toHaveCount(1);
-  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','317px');
+  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','355px');
   await shot(page,'movie-details');
   await page.locator('.case-interaction').focus();
   await expect(page.locator('.case-interaction')).toBeFocused();
@@ -76,7 +76,7 @@ test('series, television mode and mobile layout', async ({page}) => {
   await shot(page,'television-mode-4k');
   await page.goto('/#atlas-house');
   await expect(page.getByText('Seasons & episodes')).toBeVisible();
-  await expect(page.locator('.cast-person')).toHaveCount(4);
+  await expect(page.locator('.cast-person')).toHaveCount(8);
   await shot(page,'television-details');
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Back to library'}).click();

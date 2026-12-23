@@ -51,7 +51,7 @@ test('Showcase increases the physical case size with complete shelves at layout 
     const dimensions=await track.locator('.case-shell').evaluateAll(elements=>elements.map(el=>{
       const css=getComputedStyle(el),box=el.getBoundingClientRect();
       const viewport=el.closest('.shelf-track')!.getBoundingClientRect();
-      return {ratio:parseFloat(css.height)/parseFloat(css.width),expected:el.classList.contains('bluray')?170/135:190/135,
+      return {ratio:parseFloat(css.height)/parseFloat(css.width),expected:190/135,
         clipped:box.left<viewport.right-.5 && box.right>viewport.right+.5};
     }));
     expect(dimensions.every(({ratio,expected,clipped})=>Math.abs(ratio-expected)<.025&&!clipped)).toBeTruthy();

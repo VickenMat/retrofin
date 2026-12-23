@@ -2,6 +2,8 @@ import type { Format } from '../data/media.ts';
 
 export const initialCaseAngle = -18;
 export const caseWidthPx = 252;
+export const caseDisplayRatio = 190 / 135;
+export const caseDisplayHeight = Math.round(caseWidthPx * caseDisplayRatio);
 
 export function caseGeometry(format: Format) {
   const dimensions = format === 'Blu-ray'

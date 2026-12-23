@@ -10,10 +10,10 @@ export function shelfCapacity(width: number, itemWidth: number, gap: number, max
 }
 
 export function sizeHorizontalShelves(content: HTMLElement): void {
-  const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track')].flatMap(track => {
-    const card = track.querySelector<HTMLElement>('.media-card');
+  const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track,.collection-track,.channel-track,[data-cast-track]')].flatMap(track => {
+    const card = track.firstElementChild;
     const niche = track.parentElement;
-    if (!card || !niche) return [];
+    if (!(card instanceof HTMLElement) || !niche) return [];
     const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
     const width = parseFloat(getComputedStyle(card).width) || card.offsetWidth;
     const insets = shelfInsets(track);
@@ -26,13 +26,13 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
     track.style.width = `${Math.min(available, completeWidth+insets)}px`;
     track.dataset.capacity = String(count);
-    const controls = track.closest('.shelf-section, .related')?.querySelector<HTMLElement>('.shelf-paging');
+    const controls = track.closest('.browse-row')?.querySelector<HTMLElement>('.shelf-paging');
     if (controls) controls.hidden = track.childElementCount <= count;
   }
 }
 
 export function stepShelf(track: HTMLElement, direction: number, smooth: boolean): void {
-  const cards = track.querySelectorAll<HTMLElement>('.media-card');
+  const cards = track.children as HTMLCollectionOf<HTMLElement>;
   if (cards.length < 2) return;
   const step = cards[1].offsetLeft - cards[0].offsetLeft;
   if (step <= 0) return;

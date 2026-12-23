@@ -55,3 +55,13 @@ Quick Disc Launch lasts 2.4 seconds and Cinematic lasts 4.6 seconds. The sequenc
 ### New fixture assets
 
 The built-in image generation tool produced two original images. The walnut prompt requested a flat sample of dark matte American black walnut with fine, horizontal grain, no joins and no strong lighting changes. The cast prompt requested a regularly spaced five by two sheet of distinct, invented actor headshots against neutral backgrounds, with no celebrity likenesses, labels or watermark. Sharp cropped and compressed the outputs for delivery. The shelf image is `public/art/walnut-edge.webp` (1.9 KB). The ten 108 × 136 WebP portraits are `public/art/fictional-cast-1.webp` through `public/art/fictional-cast-10.webp` (21.1 KB total). Portraits load on the relevant detail pages.
+
+## Interaction Refinement
+
+DVD and Blu-ray use a shared 135 × 190 presentation face. Cover and Showcase size the whole case and Spine shows a thin side of the same height. Case materials and labels still identify the format. Printed images keep their proportions. Selected Cover Engine fronts fit within the well, and the original fictional artwork is cropped for its print area.
+
+Continue Watching uses physical cases with progress, time remaining and the episode label where available. Activating a case requests resume directly. A spine opens its full cover preview after a short hover or focus pause. On touch, tap once to preview and again to activate. The profile menu groups the local profile and settings with named Jellyfin actions. Those actions report that they require a connection. Home provides Favorites, Continue Watching and Surprise Me shortcuts.
+
+The selected fictional title's original illustration now supplies the details background. The 319 × 319 WebP derivatives in `public/art/backdrops/` come from the existing 15 illustrations. Details request the selected WebP only. The private Spectre reference has no supplied backdrop, so it uses the theme surface. Cast cards lazy-load their portraits, move one card at a time with directional navigation, and show character names when available. Spectre keeps initials for real cast members.
+
+The Disc Launch sequence shows the disc lift from the hub, tilt toward the player and pass behind the slot face. The same normalized path drives 2.4-second Quick and 4.6-second Cinematic. Skip, Disabled and reduced motion keep the immediate playback-demo path.

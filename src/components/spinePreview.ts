@@ -1,0 +1,132 @@
+import { artworkUrl } from '../artwork/state.ts';
+import { titles } from '../data/media.ts';
+import { cover, escapeHtml } from './render.ts';
+
+const spineSelector = '.view-spine .media-card';
+export class SpinePreview {
+  private anchor?: HTMLElement;
+  private box?: HTMLElement;
+  private timer = 0;
+  private closeTimer = 0;
+  private request?: AbortController;
+  private imageUrl?: string;
+
+  constructor(private app:HTMLElement, private watched:ReadonlySet<string>) {
+    app.addEventListener('pointerover',event=>{
+      if (event.pointerType!=='mouse') return;
+      const card=(event.target as Element).closest<HTMLElement>(spineSelector);
+      if (card) this.show(card);
+    });
+    app.addEventListener('pointerout',event=>{
+      if (event.pointerType!=='mouse') return;
+      const card=(event.target as Element).closest(spineSelector);
+      if(card===this.anchor && !card?.contains(event.relatedTarget as Node|null)) this.deferClose();
+    });
+    app.addEventListener('focusin',event=>{
+      const card=(event.target as Element).closest<HTMLElement>(spineSelector);
+      if(card?.matches(':focus-visible'))this.show(card);
+      else if(this.anchor && this.anchor!==card)this.close();
+    });
+    app.addEventListener('focusout',event=>{if(event.target===this.anchor)this.deferClose();});
+    app.addEventListener('pointerdown',event=>{
+      if(this.anchor && !this.anchor.contains(event.target as Node) && !this.box?.contains(event.target as Node))this.close();
+    });
+    window.addEventListener('scroll',()=>{if(this.box)this.place();},{capture:true,passive:true});
+    window.addEventListener('resize',()=>{if(this.box)this.place();});
+    window.visualViewport?.addEventListener('resize',()=>{if(this.box)this.place();});
+  }
+
+  /** The first touch reveals a spine; a second touch activates the same case. */
+  touch(card:HTMLElement):boolean {
+    if(!card.matches(spineSelector)) return false;
+    if(this.anchor===card) return false;
+    this.show(card,0);
+    return true;
+  }
+
+  show(card:HTMLElement,delay=140):void {
+    if(!card.matches(spineSelector)) return;
+    window.clearTimeout(this.closeTimer);
+    if(this.anchor===card) return;
+    this.close();
+    this.anchor=card;
+    this.timer=window.setTimeout(()=>this.paint(card),delay);
+  }
+
+  close():boolean {
+    if(!this.anchor) return false;
+    window.clearTimeout(this.timer);
+    window.clearTimeout(this.closeTimer);
+    this.anchor.removeAttribute('aria-describedby');
+    this.anchor=undefined;
+    this.box?.remove();
+    this.box=undefined;
+    this.request?.abort();
+    this.request=undefined;
+    if(this.imageUrl) URL.revokeObjectURL(this.imageUrl);
+    this.imageUrl=undefined;
+    return true;
+  }
+
+  private deferClose():void {
+    window.clearTimeout(this.closeTimer);
+    this.closeTimer=window.setTimeout(()=>{
+      if(!this.anchor?.matches(':focus-visible')&&!this.box?.matches(':hover'))this.close();
+    },130);
+  }
+
+  private paint(card:HTMLElement):void {
+    if(!card.isConnected){this.close();return;}
+    const item=titles.find(entry=>entry.id===(card.dataset.open ?? card.dataset.resume));
+    if(!item){this.close();return;}
+    const bluray=Boolean(card.querySelector('.bluray'));
+    const status=this.watched.has(item.id) ? 'Watched' : item.progress ? `${item.progress}% watched` : '';
+    const box=document.createElement('div');
+    box.className='spine-preview';
+    box.id='spine-preview';
+    box.role='tooltip';
+    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,null)}</div>
+      <div class="preview-facts"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span><span>${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</span>${status?`<span>${status}</span>`:''}${card.hasAttribute('data-resume')?'<span>▶ Resume demo</span>':''}</div>`;
+    this.box=box;
+    box.addEventListener('pointerenter',()=>window.clearTimeout(this.closeTimer));
+    box.addEventListener('pointerleave',()=>this.deferClose());
+    this.app.append(box);
+    card.setAttribute('aria-describedby',box.id);
+    this.place();
+    const texture=artworkUrl(item.id,'front');
+    if(texture && this.box===box) void this.loadFront(box,texture);
+  }
+
+  private async loadFront(box:HTMLElement, texture:string):Promise<void> {
+    const request=new AbortController();
+    this.request=request;
+    try {
+      const response=await fetch(texture,{signal:AbortSignal.any([request.signal,AbortSignal.timeout(2000)])});
+      if(!response.ok) return;
+      const blob=await response.blob();
+      if(this.box!==box || request.signal.aborted) return;
+      this.imageUrl=URL.createObjectURL(blob);
+      const img=document.createElement('img');
+      img.className='authentic-front';
+      img.alt='';
+      img.decoding='async';
+      img.addEventListener('load',()=>img.parentElement?.classList.add('art-loaded'),{once:true});
+      box.querySelector('.cover-art')?.append(img);
+      img.src=this.imageUrl;
+    } catch { /* Keep the local cover when the selected texture is unavailable. */ }
+  }
+
+  private place():void {
+    const {anchor,box}=this;
+    if(!anchor || !box) return;
+    if(!anchor.isConnected){this.close();return;}
+    const source=anchor.getBoundingClientRect();
+    const track=anchor.closest('.shelf-track,.wall-track')?.getBoundingClientRect();
+    const width=document.documentElement.clientWidth, height=window.innerHeight;
+    if(source.bottom<=0 || source.top>=height || (track && (source.right<=track.left||source.left>=track.right))){this.close();return;}
+    const gap=8, right=source.right+gap;
+    const left=right+box.offsetWidth<=width-gap ? right : source.left-gap-box.offsetWidth;
+    box.style.left=`${Math.max(gap,Math.min(width-box.offsetWidth-gap,left))}px`;
+    box.style.top=`${Math.max(gap,Math.min(height-box.offsetHeight-gap,source.top))}px`;
+  }
+}

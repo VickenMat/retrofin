@@ -47,3 +47,11 @@ When moving between a case and its library, retain one detached browse view and 
 The physical renderer and native scrolling from Beta remain in use. Track padding reserves room for transformed cases and is included in the measured capacity and focus scroll position. Case height derives from format dimensions at every view width. Detail focus now lives on a stable wrapper around the rotating CSS scene. Season switches update selection state and replace only the episode rows, preserving the viewer DOM and animation state.
 
 The disc sequence is an optional modal driven by one normalized animation timeline. The simulated playback request is dispatched separately when the viewer clicks Play or Resume. A future player can initialize at that boundary while the sequence runs. The native dialog supplies modal focus behavior, and skipping, leaving the page and enabling reduced motion clean up the sequence.
+
+## Interaction Refinement foundations
+
+The case display ratio is shared by physical shelf views and the details viewer. Measured tracks fit whole cards and keep header controls outside the capacity calculation. Search and profile disclosure state remain in the header. Search input retains native editing keys, and the directional controller can submit or dismiss search. The profile actions use the existing local settings routes or an explicit unavailable status.
+
+`src/data/playback.ts` maps an in-progress movie or episode to a playback request containing the catalog item ID, optional concrete episode ID and position in milliseconds. Demo fixtures carry exact positions. The playback presentation consumes the same request for Continue Watching and the details actions. The position and episode ID are available at the adapter boundary when Jellyfin playback is implemented.
+
+`SpinePreview` mounts one viewport-positioned tooltip after the intent delay. It cancels pending artwork reads and releases any object URL when the anchor changes. The browser can reuse the existing authenticated shelf derivative. Details fetch a single local backdrop derivative and lazy-load cast WebPs. The disc scene uses a foreground player face and a clip boundary at the slot to occlude the opaque disc.

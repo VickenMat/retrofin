@@ -73,3 +73,28 @@ The final grouped run had zero scroll intervals over 20 ms. An earlier run had o
 The active trace measured 0.8 ms p95 for synchronous directional handling (Beta 0.6 ms) and 27.4 ms p95 for back-and-open round trips (Beta 33.3 ms). The ten-cycle JavaScript heap snapshot went from 6.15 MB to 5.89 MB and is sensitive to garbage collection. Neither test measures hardware input and display latency, steady-state memory, decoded image memory or physical-TV frame pacing. The single-worker traces and screenshots are in the ignored `test-artifacts/visual-polish/` and `test-artifacts/refinement/` directories.
 
 The production build is 26.91 KB gzip JavaScript (+1.28 KB) and 22.01 KB gzip CSS (+3.50 KB) against Integration Beta. The walnut texture adds 1.92 KB when used. Ten fictional cast WebPs add about 21 KB total and load lazily as details enter view. The earlier Disc Launch budget was superseded by the product's 2.4 s Quick and 4.6 s Cinematic settings. Reduced motion and Disabled show the simulated playback result immediately.
+
+## Interaction Refinement measurements
+
+A single Playwright worker on the Apple M2 Mac measured local headless Chrome 159 at 1920 × 1080. Catalog rendering is timed synchronously. Active traces sample browser frame intervals, including a separate real-pointer hover run and the Quick Disc Launch timeline.
+
+| Grouped catalog | Initial render | DOM nodes | Cases | Scroll p95 | Long tasks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 | 9.4 ms | 1,825 | 100 | 16.7 ms | 0 |
+| 1,000 | 15.6 ms | 2,785 | 160 | 16.8 ms | 0 |
+| 10,000 | 22.5 ms | 2,785 | 160 | 16.8 ms | 0 |
+
+The comparable 10,000-item Visual Polish run took 21.5 ms with 2,753 nodes and 160 cases. The new shelf headers account for the additional markup. Building the artwork lookup from existing shelf entries removes a full-catalog pass. The separate active run rendered 10,000 entries in 21.9 ms and recorded no long tasks.
+
+| Active interaction | Samples | p50 | p95 | p99 | Intervals over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scroll | 75 | 16.7 ms | 16.8 ms | 33.4 ms | 1 |
+| Pointer hover | 75 | 16.7 ms | 16.8 ms | 33.3 ms | 1 |
+| Automatic case rotation | 90 | 16.7 ms | 16.7 ms | 16.8 ms | 0 |
+| Opening the lid | 24 | 16.7 ms | 16.7 ms | 16.7 ms | 0 |
+| Closing the lid | 24 | 16.7 ms | 16.7 ms | 16.7 ms | 0 |
+| Quick Disc Launch | 138 | 16.7 ms | 16.8 ms | 16.8 ms | 0 |
+
+Directional handling p95 was 1.6 ms (Visual Polish 0.8 ms). Browse-to-details round-trip p95 was 24.6 ms (Visual Polish 27.4 ms). The earlier Interaction Refinement run measured 38.1 ms, so these short samples show some variance. The JavaScript heap snapshot changed from 6.98 MB to 6.17 MB over ten round trips. Garbage collection, decoded image memory and actual device latency are outside these measurements. Browser zoom was emulated at 90%, 100% and 125%; final review used desktop, 390 × 844 mobile and 1080p TV Mode.
+
+The build measured 30.25 KB gzip JavaScript (+3.34 KB) and 23.47 KB gzip CSS (+1.46 KB) against Visual Polish. A selected detail backdrop is 4.3–15.9 KB. The 15 derivatives total 144 KB and are fetched individually. Cast artwork remains lazy-loaded, and the spine preview has at most one active object URL. Raw timing JSON and private screenshots are under ignored `test-artifacts/`.

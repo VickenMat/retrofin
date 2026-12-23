@@ -5,6 +5,7 @@ import './styles/immersive.css';
 import './styles/refinement.css';
 import './styles/beta.css';
 import './styles/polish.css';
+import './styles/interaction.css';
 import { titles, type Format, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -14,7 +15,10 @@ import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
 import { brandName, themePreference } from './data/appearance.ts';
 import { betaSettings } from './components/betaSettings.ts';
-import { initialCaseAngle } from './components/caseGeometry.ts';
+import { headerControls } from './components/header.ts';
+import { SpinePreview } from './components/spinePreview.ts';
+import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
+import { caseDisplayRatio, initialCaseAngle } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
@@ -127,11 +131,13 @@ const state = {
   section: 'home' as Section, query: '', selected: null as string | null, season: 1, pose: initialPose(),
   staticView: motionQuery.matches || settings.staticView, scrollY: 0, favorite: new Set<string>(), watched: new Set<string>(),
   wrapTitle: null as string | null, wrapUrl: null as string | null, overrideTitle: '',
-  focusedKey: null as string | null, collectionId: null as string | null, menuOpen: false,
+  focusedKey: null as string | null, collectionId: null as string | null, menuOpen: false, searchOpen:false,
   homeOrder: normalizeHomeOrder(saved.homeOrder), hiddenHome: Array.isArray(saved.hiddenHome)?saved.hiddenHome.filter((item):item is HomeSection=>homeSectionOrder.includes(item)):[] as HomeSection[],
   libraryPrefs: {movies:normalizePrefs(saved.moviesPrefs),series:normalizePrefs(saved.seriesPrefs)} as Record<'movies'|'series',LibraryPrefs>,
   filterOpen:false, wallLimit:48, groupPage:0, settingsCategory:'RetroFin appearance' as SettingsCategory
 };
+app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
+const spinePreview = new SpinePreview(app,state.watched);
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
 let launchOverlay: HTMLDialogElement | undefined;
@@ -176,14 +182,16 @@ function navButton(section: Section, icon: string, label: string): string {
   return `<button data-section="${section}" class="${state.section === section && !state.selected ? 'active' : ''}" ${state.section === section && !state.selected ? 'aria-current="page"' : ''}><span class="nav-icon" aria-hidden="true">${icon}</span><span>${label}</span></button>`;
 }
 function shell(): string {
-  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${escapeHtml(document.title)} home"><span class="brand-icon">▣</span><span>${document.title==='RetroFin'?'Retro<span>Fin</span>':escapeHtml(document.title)}</span></button><nav class="top-nav" aria-label="Primary">${navButton('home','','Home')}${navButton('movies','','Movies')}${navButton('series','','TV Shows')}${navButton('collections','','Collections')}${navButton('live','','Live TV')}</nav><div class="header-end"><label class="search-box"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search your collection" aria-label="Search your collection" value="${escapeHtml(state.query)}"/></label><button class="header-icon" data-search aria-label="Search">⌕</button><button class="header-icon" data-section="settings" aria-label="Settings">⚙</button><div class="menu-wrap"><button class="header-avatar" data-more aria-label="Profile and more options" aria-expanded="${state.menuOpen}">R</button><div class="more-menu" ${state.menuOpen?'':'hidden'} role="menu"><button role="menuitem" data-section="settings" data-profile>Profile</button><button role="menuitem" data-section="favorites">Favorites</button><button role="menuitem" data-section="continue">Continue Watching</button><button role="menuitem" data-surprise>Surprise Me</button><button role="menuitem" data-section="settings">Settings</button><div class="menu-note">Dashboard · Metadata Manager · Quick Connect · Sign Out require Jellyfin sign-in</div></div></div></div></header><div id="content"></div><footer class="site-footer"><span>RETROFIN · A PERSONAL VIDEO STORE</span><span>FICTIONAL DEMO COLLECTION</span></footer></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
+  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${escapeHtml(document.title)} home"><span class="brand-icon">▣</span><span>${document.title==='RetroFin'?'Retro<span>Fin</span>':escapeHtml(document.title)}</span></button><nav class="top-nav" aria-label="Primary">${navButton('home','','Home')}${navButton('movies','','Movies')}${navButton('series','','TV Shows')}${navButton('collections','','Collections')}${navButton('live','','Live TV')}</nav>${headerControls(state.query,state.searchOpen,state.menuOpen)}</header><div id="content"></div><footer class="site-footer"><span>RETROFIN · A PERSONAL VIDEO STORE</span><span>FICTIONAL DEMO COLLECTION</span></footer></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
 }
 function render(preserveFocus = false): void {
+  spinePreview.close();
   const active = preserveFocus ? (document.activeElement as HTMLElement)?.dataset : undefined;
   applySettings(); app.innerHTML = shell(); renderContent();
   if (active?.view) app.querySelector<HTMLElement>(`[data-view="${active.view}"]`)?.focus();
 }
 function renderContent(): void {
+  spinePreview.close();
   const content = app.querySelector<HTMLDivElement>('#content')!;
   caseMotion?.destroy();
   caseMotion = undefined;
@@ -202,12 +210,12 @@ function renderContent(): void {
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
       ${settingsView(settings.material,settings.light,settings.accent,settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
-    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder.filter(item=>!state.hiddenHome.includes(item)),libraryPrefs:state.libraryPrefs,filterOpen:state.filterOpen,wallLimit:state.wallLimit,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map(titles.filter(item=>getArtwork(item.id)).map(item=>[item.id,getArtwork(item.id)?.authenticity||'Unverified']))});
+    : browseView({section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder.filter(item=>!state.hiddenHome.includes(item)),libraryPrefs:state.libraryPrefs,filterOpen:state.filterOpen,wallLimit:state.wallLimit,groupPage:state.groupPage,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
-      enabled:settings.autoRotate, staticView:state.staticView, seconds:settings.revolution
+      enabled:settings.autoRotate&&!launchOverlay, staticView:state.staticView, seconds:settings.revolution
     }));
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
@@ -302,7 +310,7 @@ function openTitle(id: string): void {
     savedBrowse?.remove();
   }
   leaveCase();
-  state.selected = id; state.season = 1;
+  state.selected = id; state.season = 1; state.searchOpen=false;
   history.pushState({id}, '', `#${id}`); render(); window.scrollTo(0,0);
   app.querySelector<HTMLElement>('.back-link')?.focus({preventScroll:true});
   void loadDetailArtwork(id);
@@ -313,30 +321,29 @@ function goHome(restore = true): void {
   if (restore && state.focusedKey) app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(state.focusedKey)}"]`)?.focus({preventScroll:true});
 }
 function cancelLaunch(): void {
+  const wasOpen=Boolean(launchOverlay);
   window.clearTimeout(launchTimer);
   launchOverlay?.close();
   launchOverlay?.remove();
   launchOverlay = undefined;
   activeLaunch = undefined;
+  if(wasOpen)caseMotion?.refresh();
 }
 
-// The request is dispatched independently of the presentation so a future player can prepare while it runs.
-function beginDemoPlayback(title: string): void {
-  announce(`Demo only. Playback for ${title} is not connected.`);
-}
-
-function launch(episodeIndex?:number): void {
-  const selected=titles.find(item=>item.id===state.selected);
-  if(!selected) return;
-  const title=episodeIndex===undefined ? selected.name :
-    selected.seasons?.find(season=>season.number===state.season)?.episodes[episodeIndex]?.title;
-  if(!title) return;
+function launchFor(item:Title, request:PlaybackRequest, resume=false):void {
   cancelLaunch();
-  beginDemoPlayback(title);
-  const result=()=>showToast('Demo preview — Jellyfin playback is not connected yet.');
+  spinePreview.close();
+  // A player adapter can prepare this exact item and position while the sequence runs.
+  announce(`Preparing ${request.title}. Simulated playback.`);
+  const result=()=>{
+    if (!resume) {showToast('Demo preview — Jellyfin playback is not connected yet.');return;}
+    const seconds=Math.floor(request.positionMs/1000);
+    const position=`${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
+    showToast(`Simulated resume · ${request.title} · ${position}`);
+  };
   const mode=motionQuery.matches || state.staticView || settings.animation===0 ? 'off' : settings.launchMode;
   if (mode==='off') {result();return;}
-  const dialog=discLaunch(selected,title,mode);
+  const dialog=discLaunch(item,request.title,mode);
   const previousFocus=document.activeElement as HTMLElement;
   const finish=()=>{
     cancelLaunch();
@@ -345,6 +352,7 @@ function launch(episodeIndex?:number): void {
   };
   activeLaunch=finish;
   launchOverlay=dialog;
+  caseMotion?.refresh();
   dialog.addEventListener('cancel',event=>{event.preventDefault();finish();},{once:true});
   dialog.querySelector('[data-skip]')?.addEventListener('click',finish,{once:true});
   app.append(dialog);
@@ -352,7 +360,65 @@ function launch(episodeIndex?:number): void {
   catch { finish(); return; }
   launchTimer=window.setTimeout(finish,launchDuration[mode]);
 }
-function chooseSection(section: Section): void { savedBrowse=undefined;leaveCase();state.section = section; state.selected = null; state.query = ''; state.collectionId = null; state.focusedKey = null; state.menuOpen = false; state.filterOpen=false; state.wallLimit=48; state.groupPage=0; history.pushState({}, '', location.pathname + location.search); render(); window.scrollTo(0,0); }
+function launch(episodeIndex?:number):void {
+  const item=titles.find(entry=>entry.id===state.selected);
+  if(!item)return;
+  const season=item.seasons?.find(entry=>entry.number===state.season);
+  const episode=episodeIndex===undefined ? undefined : season?.episodes[episodeIndex];
+  if(episodeIndex!==undefined&&!episode)return;
+  const resume=resumeEntry(item);
+  const request=episode ? {title:episode.title,itemId:item.id,episodeId:episode.id,positionMs:episode.positionMs ?? 0}
+    : resume?.request ?? {title:item.name,itemId:item.id,positionMs:0};
+  launchFor(item,request);
+}
+
+function activateMedia(button:HTMLElement):void {
+  const item=titles.find(entry=>entry.id===(button.dataset.resume ?? button.dataset.open));
+  if (!item) return;
+  if (button.hasAttribute('data-resume')) {
+    const resume=resumeEntry(item);
+    if(resume)launchFor(item,resume.request,true);
+  } else openTitle(item.id);
+}
+
+function toggleSearch(open:boolean):void {
+  if(open) toggleProfile(false);
+  state.searchOpen=open;
+  const panel=app.querySelector<HTMLElement>('#header-search');
+  const button=app.querySelector<HTMLButtonElement>('[data-search]');
+  if(panel)panel.hidden=!open;
+  button?.setAttribute('aria-expanded',String(open));
+  if(open)panel?.querySelector('input')?.focus();
+  else button?.focus({preventScroll:true});
+}
+
+function toggleProfile(open:boolean,restoreFocus=false):void {
+  state.menuOpen=open;
+  const menu=app.querySelector<HTMLElement>('#profile-menu');
+  const button=app.querySelector<HTMLButtonElement>('[data-more]');
+  if(menu)menu.hidden=!open;
+  button?.setAttribute('aria-expanded',String(open));
+  if(open)menu?.querySelector('button')?.focus();
+  else if(restoreFocus)button?.focus({preventScroll:true});
+}
+
+function dismissHeader():boolean {
+  if(state.searchOpen){toggleSearch(false);return true;}
+  if(state.menuOpen){toggleProfile(false,true);return true;}
+  return false;
+}
+
+function moveCast(active:HTMLElement,direction:Direction):boolean {
+  const row=active.closest<HTMLElement>('[data-cast-track]');
+  if (!row || (direction!=='left'&&direction!=='right')) return false;
+  const cards=[...row.querySelectorAll<HTMLElement>('[data-cast-person]')];
+  const current=cards.indexOf(active);
+  const card=cards[current<0?0:current+(direction==='right'?1:-1)];
+  if(card){card.focus({preventScroll:true});card.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}
+  return true;
+}
+
+function chooseSection(section: Section): void { savedBrowse=undefined;leaveCase();state.section = section; state.selected = null; state.query = ''; state.collectionId = null; state.focusedKey = null; state.menuOpen = false; state.searchOpen = false; state.filterOpen=false; state.wallLimit=48; state.groupPage=0; history.pushState({}, '', location.pathname + location.search); render(); window.scrollTo(0,0); }
 app.addEventListener('click', event => {
   const target = event.target as HTMLElement;
   const button = target.closest<HTMLElement>('button');
@@ -366,17 +432,19 @@ app.addEventListener('click', event => {
     return;
   }
   if (button.dataset.shelfStep) {
-    const track = button.closest('.shelf-section')?.querySelector<HTMLElement>('.shelf-track');
+    const track = button.closest('.browse-row')?.querySelector<HTMLElement>('.shelf-track,.collection-track,.channel-track');
     if (track) stepShelf(track,Number(button.dataset.shelfStep),!motionQuery.matches);
     return;
   }
-  if (button.dataset.open) { openTitle(button.dataset.open); return; }
+  if (button.dataset.open || button.dataset.resume) { activateMedia(button); return; }
   if (button.dataset.collection) { state.section='collections'; state.collectionId=button.dataset.collection; state.focusedKey=null; render(); window.scrollTo(0,0); return; }
   if (button.dataset.channel) { announce('Live TV is mock data in this prototype.'); showToast('Mock channel — live playback is not connected.'); return; }
-  if (button.hasAttribute('data-more')) { state.menuOpen=!state.menuOpen; button.setAttribute('aria-expanded',String(state.menuOpen)); const menu=app.querySelector<HTMLElement>('.more-menu'); if(menu) menu.hidden=!state.menuOpen; return; }
+  if (button.hasAttribute('data-more')) { if(state.searchOpen)toggleSearch(false);toggleProfile(!state.menuOpen,true);return; }
+  if (button.dataset.account) { toggleProfile(false,true);showToast(`${button.dataset.account} requires a connected Jellyfin account.`);return; }
   if (button.dataset.section) {
     const section=button.dataset.section as Section;
-    if(button.hasAttribute('data-profile')) state.settingsCategory='Profile';
+    if(button.hasAttribute('data-profile'))state.settingsCategory='Profile';
+    else if(button.closest('#profile-menu')&&section==='settings')state.settingsCategory='Display';
     chooseSection(section);
     app.querySelector<HTMLElement>(`[data-section="${section}"]`)?.focus({preventScroll:true});
     return;
@@ -396,8 +464,8 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-play-all')||button.hasAttribute('data-shuffle')) { showToast('Playback is simulated in this demo.');return; }
   if (button.hasAttribute('data-home')) { chooseSection('home'); return; }
   if (button.hasAttribute('data-back')) { goHome(); return; }
-  if (button.hasAttribute('data-search')) { app.querySelector<HTMLInputElement>('.search-box input')?.focus(); return; }
-  if (button.hasAttribute('data-surprise')) { const pool = titles; if (pool.length) openTitle(pool[Math.floor(Math.random()*pool.length)].id); state.menuOpen=false; return; }
+  if (button.hasAttribute('data-search')) { toggleSearch(!state.searchOpen); return; }
+  if (button.hasAttribute('data-surprise')) { if (titles.length) openTitle(titles[Math.floor(Math.random()*titles.length)].id); return; }
   if (button.dataset.view) { if(state.section==='movies'||state.section==='series'){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
   if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
@@ -418,9 +486,11 @@ function focusTarget(target: HTMLElement): void {
     if(left<track.scrollLeft || right>track.scrollLeft+track.clientWidth-shelfInsets(track)+1) track.scrollTo({left,behavior:motionQuery.matches?'instant':'smooth'});
     track.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
   } else target.scrollIntoView({block:'nearest',inline:'nearest',behavior:motionQuery.matches?'instant':'smooth'});
+  spinePreview.show(target);
 }
 function moveFocus(direction: Direction): void {
   const active = document.activeElement as HTMLElement;
+  if(active && moveCast(active,direction))return;
   const current = active?.closest<HTMLElement>('.browse-row .browse-target');
   if (!current) {
     moveControlFocus(direction,active);
@@ -438,7 +508,7 @@ function moveFocus(direction: Direction): void {
   const adjacent = rows[rows.indexOf(row)+(direction==='up'?-1:1)];
   if(!adjacent) {
     if(direction==='up'&&state.selected)moveControlFocus(direction,current);
-    else if(direction==='up') app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]')?.focus();
+    else if(direction==='up') (row.querySelector<HTMLElement>('.shelf-actions .view-all, .shelf-paging:not([hidden]) button') ?? app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]'))?.focus();
     else app.querySelector<HTMLElement>('[data-load-more]')?.focus();
     return;
   }
@@ -462,7 +532,7 @@ function moveControlFocus(direction: Direction, active: HTMLElement): void {
   const sign = direction==='left'||direction==='up' ? -1 : 1;
   const origin = {x:from.left+from.width/2,y:from.top+from.height/2};
   const candidates = [...app.querySelectorAll<HTMLElement>(
-    'button:not(:disabled), input:not(:disabled), select:not(:disabled), .browse-target[tabindex="0"], .case-interaction, summary, a[href]'
+    'button:not(:disabled), input:not(:disabled), select:not(:disabled), .browse-target[tabindex="0"], .case-interaction, [data-cast-track], summary, a[href]'
   )].filter(node=>node!==active&&(!node.classList.contains('browse-target')||node.tabIndex===0));
   let best: HTMLElement | undefined;
   let distance = Infinity;
@@ -490,7 +560,17 @@ app.addEventListener('focusin',event=>{
 });
 app.addEventListener('input', event => {
   const input = event.target as HTMLInputElement;
-  if (input.matches('.search-box input')) { state.query = input.value; savedBrowse=undefined; leaveCase(); if (state.section === 'settings') state.section = 'home'; renderContent(); return; }
+  if (input.matches('#library-search')) {
+    state.query=input.value;
+    savedBrowse=undefined;
+    if(state.selected)history.pushState({},'',location.pathname+location.search);
+    leaveCase();
+    state.section='home';
+    state.collectionId=null;
+    state.focusedKey=null;
+    renderContent();
+    return;
+  }
   if (input.matches('[data-home-visible]')) { const section=input.dataset.homeVisible as HomeSection;state.hiddenHome=input.checked?state.hiddenHome.filter(item=>item!==section):[...state.hiddenHome,section];saveSettings();return; }
   if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();state.filterOpen=true;return; }
   if (input.matches('[data-static]')) { settings.staticView=input.checked;state.staticView=motionQuery.matches||settings.staticView;saveSettings(); caseMotion?.refresh(); return; }
@@ -533,24 +613,43 @@ app.addEventListener('change', event => {
   if (control.matches('[data-crop]')) { const key=control.dataset.crop as 'backEnd'|'spineEnd'; settings[key]=clamp(Number(control.value),key==='backEnd'?30:32,key==='backEnd'?60:70,key==='backEnd'?47.36:52.64); if(settings.spineEnd<=settings.backEnd+2)settings.spineEnd=settings.backEnd+2; saveSettings(); control.value=String(settings[key]); announce('Full-wrap crop updated.'); }
   if (control.matches('[data-wrap-file]')) { const file = (event.target as HTMLInputElement).files?.[0]; if (!file || !state.wrapTitle) { announce('Choose a title and image first.'); return; } if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 20_000_000) { announce('Choose a PNG, JPEG or WebP image under 20 MB.'); return; } if (state.wrapUrl) URL.revokeObjectURL(state.wrapUrl); state.wrapUrl = URL.createObjectURL(file); announce('Local wrap loaded. Open the selected title to inspect it.'); }
 });
+app.addEventListener('submit',event=>{
+  if(!(event.target as Element).matches('#header-search'))return;
+  event.preventDefault();
+  toggleSearch(false);
+  const result=app.querySelector<HTMLElement>('#content .browse-target');
+  if(result) focusTarget(result);
+});
+app.addEventListener('focusout',event=>{
+  if(state.menuOpen && (event.target as Element).closest('#profile-menu') &&
+    !(event.relatedTarget instanceof Element && event.relatedTarget.closest('.menu-wrap')))toggleProfile(false);
+});
 app.addEventListener('keydown', event => {
   const target=event.target as HTMLElement;
+  const back=event.key==='Escape'||event.key==='BrowserBack'||event.key==='GoBack';
+  if(back && activeLaunch){event.preventDefault();activeLaunch();return;}
+  if(back && (dismissHeader()||spinePreview.close())){event.preventDefault();return;}
   if(target.matches('input, textarea, select,[contenteditable=true]')) return;
-  if (event.key==='Escape' && activeLaunch) {event.preventDefault();activeLaunch();return;}
+  if(target.closest('#profile-menu') && ['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
+    event.preventDefault();
+    const items=[...app.querySelectorAll<HTMLElement>('#profile-menu button')];
+    const index=items.indexOf(target);
+    items[event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length]?.focus();
+    return;
+  }
   if(target.matches('.case-interaction')) {
     if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();caseMotion?.rotate(event.key==='ArrowLeft'?-15:15);return;}
     if(event.key==='Enter'||event.key===' ') {event.preventDefault();toggleCase();return;}
     if(event.key==='ArrowUp'||event.key==='ArrowDown') {event.preventDefault(); moveControlFocus(event.key==='ArrowUp'?'up':'down',target);return;}
     if(event.key==='Escape'||event.key==='Backspace') {event.preventDefault();exitInspection();return;}
   }
-  if((target.matches('button,summary')||target.closest('.browse-target')) && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
+  if((target.matches('button,summary,[data-cast-track],[data-cast-person]')||target.closest('.browse-target')) && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
     event.preventDefault(); moveFocus(event.key.slice(5).toLowerCase() as Direction); return;
   }
   if(target.closest('.browse-target') && ['MediaPlayPause','p','P'].includes(event.key)) {
-    event.preventDefault(); const id=target.closest<HTMLElement>('[data-open]')?.dataset.open; if(id){openTitle(id);launch();}return;
+    event.preventDefault();const card=target.closest<HTMLElement>('[data-open],[data-resume]');if(card?.dataset.resume)activateMedia(card);else if(card?.dataset.open){openTitle(card.dataset.open);launch();}return;
   }
   if(event.key==='Escape'||event.key==='Backspace') {
-    if(state.menuOpen){state.menuOpen=false;const menu=app.querySelector<HTMLElement>('.more-menu');if(menu)menu.hidden=true;return;}
     if(state.selected){event.preventDefault();goHome();return;}
     if(state.collectionId){event.preventDefault();state.collectionId=null;render();return;}
   }
@@ -558,14 +657,10 @@ app.addEventListener('keydown', event => {
 app.addEventListener('focusin',event=>{
   if (!(event.target as HTMLElement).matches('.case-interaction')) return;
   caseMotion?.pause();
-  const hint=app.querySelector('#case-instructions');
-  if(hint) hint.textContent='Left or Right to turn · Enter to open or close · Escape to exit';
 });
 app.addEventListener('focusout',event=>{
   if (!(event.target as HTMLElement).matches('.case-interaction')) return;
   caseMotion?.resume();
-  const hint=app.querySelector('#case-instructions');
-  if(hint) hint.textContent='Drag to turn · Tap to open';
 });
 app.addEventListener('pointerout',event=>{
   const mount=(event.target as HTMLElement).closest('.viewer-mount');
@@ -573,18 +668,21 @@ app.addEventListener('pointerout',event=>{
 });
 // WebKit can omit the compatibility click after a tap on the 3D case.
 app.addEventListener('touchend',event=>{
-  const action=(event.target as HTMLElement).closest('button[data-open-case]');
+  const action=(event.target as HTMLElement).closest<HTMLElement>('button[data-open-case],.view-spine .media-card');
   const touch=event.changedTouches[0];
   if(!action||!event.cancelable||event.changedTouches.length!==1||event.touches.length) return;
   if(!action.contains(document.elementFromPoint(touch.clientX,touch.clientY))) return;
   event.preventDefault();
-  toggleCase();
+  if(action.hasAttribute('data-open-case'))toggleCase();
+  else if(!spinePreview.touch(action))activateMedia(action);
 },{passive:false});
 app.addEventListener('pointerdown',event=>{if((event.target as HTMLElement).closest('.viewer-mount')) caseMotion?.down(event);});
 app.addEventListener('pointermove',event=>caseMotion?.move(event));
 app.addEventListener('pointerup',event=>caseMotion?.end(event));
 app.addEventListener('pointercancel',event=>caseMotion?.end(event));
 window.addEventListener('popstate', () => {
+  state.searchOpen=false;
+  state.menuOpen=false;
   leaveCase();
   state.selected=titles.find(item=>`#${item.id}`===location.hash)?.id||null;
   render();
@@ -608,17 +706,21 @@ function pollGamepad(): void {
     const direction:Record<number,Direction>={12:'up',13:'down',14:'left',15:'right'};
     if(direction[index]) {
       const active=document.activeElement;
-      if (active instanceof HTMLSelectElement && active.hasAttribute('data-settings-select') && (index===14||index===15)) {
+      if (active instanceof HTMLInputElement && active.matches('#library-search')) continue;
+      if (active instanceof HTMLElement && active.closest('#profile-menu') && (index===12||index===13)) {
+        active.dispatchEvent(new KeyboardEvent('keydown',{key:index===12?'ArrowUp':'ArrowDown',bubbles:true}));
+      } else if (active instanceof HTMLSelectElement && active.hasAttribute('data-settings-select') && (index===14||index===15)) {
         active.selectedIndex=Math.max(0,Math.min(active.options.length-1,active.selectedIndex+(index===14?-1:1)));
         active.dispatchEvent(new Event('change',{bubbles:true}));
       } else if(document.activeElement?.classList.contains('case-interaction')&&(index===14||index===15))caseMotion?.rotate(index===14?-15:15);
       else moveFocus(direction[index]);
     } else if(index===0) {
-      if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
+      if(document.activeElement instanceof HTMLInputElement && document.activeElement.matches('#library-search'))document.activeElement.form?.requestSubmit();
+      else if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
-    else if(index===1){if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
-    else if(index===2){const id=(document.activeElement as HTMLElement)?.dataset.open;if(id){openTitle(id);launch();}}
+    else if(index===1){if(dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
+    else if(index===2){const active=document.activeElement as HTMLElement;if(active?.dataset.resume)activateMedia(active);else if(active?.dataset.open){openTitle(active.dataset.open);launch();}}
   }
   previousButtons=pressed;
 }

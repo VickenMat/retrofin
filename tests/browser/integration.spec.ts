@@ -23,6 +23,7 @@ test('authentic Spectre textures, physical case faces and preserved navigation',
   await expect(page.locator('.viewer-case')).toHaveClass(/dvd/);
   await expect(page.locator('.artwork-source')).toContainText('SHA-256');
   await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/front_1280/,{timeout:15000});
+  await expect(page.locator('.viewer-cover .authentic-front')).toHaveCSS('object-fit','contain');
   const caseReadyMs=Date.now()-selectionStart;
   await page.locator('.case-interaction').focus();
   await shot(page,'spectre-tabletop');

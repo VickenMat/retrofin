@@ -1,11 +1,11 @@
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
-import { caseGeometry, wrapCrop } from './caseGeometry.ts';
-import { castPortrait, demoDetails } from '../data/details.ts';
+import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
+import { demoDetails } from '../data/details.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
-
-export function escapeHtml(value: string | number): string {
-  return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
-}
+import { shelfHeader } from './shelfHeader.ts';
+import type { ResumeEntry } from '../data/playback.ts';
+import { escapeHtml } from './html.ts';
+export { escapeHtml } from './html.ts';
 
 export function artPosition(item: Title): string {
   const index = Math.max(0, mediaArtIds.indexOf(item.id));
@@ -14,8 +14,7 @@ export function artPosition(item: Title): string {
 }
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
-function cover(item: Title): string {
-  const authentic = artworkUrl(item.id,'front');
+export function cover(item: Title, authentic = artworkUrl(item.id,'front')): string {
   return `<span class="cover-art ${item.id==='local-reference' ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
 }
 
@@ -26,11 +25,16 @@ function displayFormat(item: Title, override?: Format): Format {
   if (suggested==='bluray') return 'Blu-ray';
   return visualFormat(item);
 }
-export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id): string {
-  const format = displayFormat(item, override);
-  const {widthMm,heightMm} = caseGeometry(format);
-  const ratio = item.kind === 'series' ? 1.34 : heightMm / widthMm;
-  return `<button style="--media-case-ratio:${ratio}" class="media-card browse-target ${size}" data-open="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="View ${escapeHtml(item.name)}, ${item.year}"><span class="case-shell ${format === 'Blu-ray' ? 'bluray' : 'dvd'}"><span class="case-top">${format === 'Blu-ray' ? 'BLU-RAY' : 'DVD VIDEO'}</span>${cover(item)}<span class="case-spine"><b>${escapeHtml(item.name)}</b><em>${format === 'Blu-ray' ? 'B' : 'D'}</em></span></span><span class="card-meta"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span></button>`;
+export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry): string {
+  const bluray = displayFormat(item,override)==='Blu-ray';
+  const name = escapeHtml(item.name);
+  const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched (demo)` : `View ${name}, ${item.year}`;
+  const remaining = resume?.remaining ? `${resume.remaining} left` : `${resume?.progress}% watched`;
+  const meta = resume
+    ? `<span class="resume-meta"><span class="resume-progress" aria-hidden="true"><span style="width:${resume.progress}%"></span></span><span>${resume.episode ? escapeHtml(resume.episode) : name}</span><small>${escapeHtml(remaining)}</small></span>`
+    : `<span class="card-meta"><strong>${name}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span>`;
+  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item)}<span class="case-spine"><b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume demo</span>':''}</span>`;
+  return `<button class="media-card browse-target ${size}${resume?' continue-card':''}" ${resume?'data-resume':'data-open'}="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="${label}">${face}${meta}</button>`;
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {
@@ -104,7 +108,7 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
   const interior = artworkUrl(item.id,'interior');
   const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
   const styles = [
-    `--case-height:${geometry.heightPx}px;--case-depth:${depth}px;--angle:${angle}deg;`,
+    `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
     `--wrap-back-scale:${crop.backScale}%;--wrap-front-scale:${crop.frontScale}%;--wrap-spine-position:${crop.spinePosition}%;`,
     texture('wrap-url',wrapUrl),texture('auth-back-url',back),texture('auth-spine-url',spine),texture('auth-interior-url',interior)
   ].join('');
@@ -133,7 +137,7 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
       </div>
     </div>
     <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button></div>
-    <p class="viewer-hint" id="case-instructions">Drag to turn · Tap to open</p>
+    <p class="sr-only" id="case-instructions">Drag to turn or tap to open. With a keyboard or remote, use Left or Right to turn, Enter or Select to open or close, and Escape or Back to exit.</p>
   </section>`;
 }
 
@@ -141,9 +145,11 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
   const format = displayFormat(item,override);
   const info = demoDetails(item);
   const actual = item.id === 'local-reference';
+  const backdrop = mediaArtIds.includes(item.id) ? `/art/backdrops/${item.id}.webp` : '';
   const genres = [...new Set([item.genre,...(item.genres ?? [])])].join(' / ');
   const spec = (label: string,value: string) => `<div class="spec-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   return `<main id="main" class="detail polish-detail" style="${artPosition(item)}">
+    <div class="detail-background" aria-hidden="true">${backdrop ? `<img src="${backdrop}" alt="" loading="lazy" decoding="async"/>` : ''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
       ${caseViewer(item,format,angle,isOpen,staticView,wrapUrl,cropBounds)}
@@ -162,9 +168,10 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         <p class="synopsis">${escapeHtml(item.synopsis)}</p>
         ${seasonsView(item,seasonNumber)}
         <section class="detail-cast"><h2>Cast & crew${actual?'':'<small>Fictional cast</small>'}</h2>
-          <div class="cast-list">${info.cast.map(name=>`<div class="cast-person">
-            ${actual ? `<span class="cast-avatar" aria-hidden="true">${escapeHtml(name.split(' ').map(part=>part[0]).join(''))}</span>` : `<img src="${castPortrait(name)}" alt="" loading="lazy" decoding="async" width="54" height="68"/>`}
-            <strong>${escapeHtml(name)}</strong></div>`).join('')}
+          <div class="cast-list" role="list" aria-label="Cast and crew" tabindex="0" data-cast-track>
+            ${info.cast.map(person=>`<div class="cast-person" role="listitem" tabindex="-1" data-cast-person>
+            ${person.portrait ? `<img src="${person.portrait}" alt="" loading="lazy" decoding="async" width="108" height="136"/>` : `<span class="cast-avatar" aria-hidden="true">${escapeHtml(person.name.split(' ').map(part=>part[0]).join(''))}</span>`}
+            <strong>${escapeHtml(person.name)}</strong>${person.character ? `<small>${escapeHtml(person.character)}</small>` : ''}</div>`).join('')}
           </div>
           <p class="credits"><span>Directed by <strong>${escapeHtml(info.director)}</strong></span><span>${escapeHtml(info.studio)}</span></p>
         </section>
@@ -184,7 +191,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${artworkDetails(item)}
       </article>
     </div>
-    <section class="related browse-row" data-row="0" aria-label="More like this"><div class="shelf-heading"><h2>More like this</h2></div><div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
+    <section class="related browse-row" data-row="0" aria-label="More like this">${shelfHeader('More like this','',true)}<div class="shelf-niche"><div class="shelf-track view-cover">${relatedTitles(item).map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>
   </main>`;
 }
 

@@ -45,3 +45,9 @@ Open the review URL at http://127.0.0.1:5175. Beta's private artwork cache lives
 The version 1 frontend artwork response stays compatible with Integration Beta. A selected back, spine, disc or interior is sufficient to include a title in the shelf index. When there is no selected front, that entry carries a null front texture. Its tile and case front retain the existing poster while the detail fetch loads the available separate surfaces. The authenticated detail manifest supplies the original per-surface provenance and pinned editions. Browsing still performs no generation requests. CE-6 is outside this milestone.
 
 The same Beta launcher command serves the current integration worktree on port 5175. The test and review screenshots are under ignored `test-artifacts/visual-polish/`. Private Spectre art remains in the local ignored cache.
+
+## Interaction Refinement
+
+Continue Watching passes an explicit playback request, including the episode ID and saved position where known, into the existing simulated launch flow. Real resume requests will use Jellyfin's item ID and saved position, converted at the integration boundary. The profile menu's Dashboard and Metadata Manager entries are labeled placeholders. An authenticated implementation must gate both entries on the current user's administrative permissions.
+
+The authenticated Cover Engine v1 contract is unchanged. Spine preview uses the front derivative already advertised by the shelf or local reference manifest. It does not request generation. The local review URL remains http://127.0.0.1:5175/.
