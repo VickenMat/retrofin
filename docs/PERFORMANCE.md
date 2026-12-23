@@ -161,3 +161,32 @@ A separate 20-cycle navigation check measured p95 of 19.4, 18.9 and 18.3 ms with
 The production build measured 31.44 KB gzip JavaScript (+1.15 KB) and 26.63 KB gzip CSS (+2.13 KB). The two original materials add 10,280 bytes combined. With the default shelf material, Video Store requested 7,994 bytes of environmental images and Private Theater requested 29,132 bytes, including existing images. Modern Collector used CSS finishes exclusively. Performance mode suppresses the textured walls, niches, shelf fronts, ceiling and carpet. The cases retain transform-based lift without reserving a compositing layer per card. Only the active detail case rotates.
 
 Raw timings, the before-fix pointer event trace, desktop/mobile/1080p review captures, and local recordings are kept under ignored `test-artifacts/physical-realism/`. Chrome, Firefox and WebKit exercise the interaction behavior. Physical phones, Fire TV and remotes still need device testing.
+
+## Collection Wall measurements
+
+Measured in local headless Chrome 159 on the Apple M2 Mac at 1920 × 1080 with one Playwright worker. The wall test mounts the new default alphabetical layout. The grouped test uses the same four visible groups and 160 mounted cases as Physical Realism, so it provides the direct comparison.
+
+| Theme | Default wall, 100 | Default wall, 1,000 | Default wall, 10,000 | Grouped, 10,000 | Physical Realism grouped, 10,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 16.2 ms | 16.9 ms | 19.5 ms | 22.5 ms | 22.0 ms |
+| Modern Collector | 16.0 ms | 17.2 ms | 18.9 ms | 22.5 ms | 22.3 ms |
+| Private Theater | 17.0 ms | 16.5 ms | 18.6 ms | 21.5 ms | 21.7 ms |
+
+At 10,000 titles, the wall mounted 48 cases and 962–972 DOM elements. The grouped comparison mounted 160 cases and 2,780 elements. Across all 18 synthetic runs, scroll p95 was 16.7–16.8 ms and there were zero long tasks. Six runs recorded one interval over 20 ms each. The wall keeps at most 144 case elements as pages advance. Resizing reuses and redistributes the mounted case nodes. The related rail retains the existing genre order without sorting every item.
+
+| Active interaction p95 | Video Store | Modern Collector | Private Theater |
+| --- | ---: | ---: | ---: |
+| Scroll intervals | 16.8 ms | 16.7 ms | 16.8 ms |
+| Hover intervals | 16.7 ms | 16.8 ms | 16.8 ms |
+| Automatic rotation intervals | 16.8 ms | 16.7 ms | 16.8 ms |
+| Lid opening intervals | 16.8 ms | 16.7 ms | 16.7 ms |
+| Lid closing intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Quick Disc Launch intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Directional handler time | 0.5 ms | 0.3 ms | 0.4 ms |
+| Back-and-open round-trip time | 28.1 ms | 25.1 ms | 25.9 ms |
+
+Active traces recorded zero long tasks. Each hover trace had one interval over 25 ms. Video Store and Modern Collector recorded one active scroll interval over 25 ms. Video Store recorded one Quick Disc Launch interval over 25 ms. Round-trip p95 compares with 27.6, 28.3 and 21.4 ms in Physical Realism. The first Collection Wall pass measured 42.1, 30.4 and 43.5 ms before reusing wall nodes and bounding related-item selection. Video Store, Modern Collector and Private Theater started their repeated navigation at 9.44, 9.51 and 9.25 MB of JavaScript heap and ended at 6.42, 6.39 and 6.40 MB. Garbage collection and decoded GPU resources are outside that comparison.
+
+The production build is 34.15 KB gzip JavaScript (+2.71 KB) and 28.21 KB gzip CSS (+1.58 KB). The original room WebPs are 190,918 bytes for Video Store, 89,248 bytes for Modern Collector and 96,880 bytes for Private Theater. Only the selected room is requested. Performance mode suppresses the room image. The four category sleeves total 280,472 bytes and use lazy image loading. The three branding SVGs total 2,641 bytes. These asset payloads are separate from the JavaScript and CSS gzip sizes.
+
+The ignored `test-artifacts/collection-wall/` directory holds raw measurements, the visual review and the case opening recording. Desktop, phone-size and 1080p/4K TV checks use browser viewports and simulated directional input. Physical mobile devices, Fire TV, remotes and GPU memory remain unmeasured.
