@@ -1,0 +1,7 @@
+# Image processing
+
+Imports accept JPEG, PNG, WebP, AVIF or TIFF after content decode, with defaults of 40 MiB, 80 million pixels and 12,000 pixels per edge. Raw SVG and animated display formats are excluded from untrusted imports. SHA-256 hashes the original bytes. The original is preserved. Full wraps split left back, middle spine and right front using integer pixel boundaries. Manual boundaries are validated and persisted. Crop correction reprocesses the retained original.
+
+Without manual boundaries, the prototype estimates front and back widths using approximate DVD (129:184) or Blu-ray (135:171) panel proportions; remaining width is the spine. This is deliberately marked confidence 0.4. Different products, print bleeds, slipcovers and scan trims invalidate universal spine assumptions. A future edge or color-transition estimator should analyze vertical gradients around both expected boundaries and return a calibrated confidence score. Until then the estimated split requires review.
+
+Each segment is stored as PNG and also optimized to WebP with longest edge targets of 192, 400, 640 and 1280 pixels. `withoutEnlargement` preserves source resolution and all resizing preserves aspect ratio. Original PNG/JPEG/TIFF remains available for inspection. A client must choose a suitable derivative; it should not fetch originals for shelf browsing. The preferred quality targets are 3000×2000 for wraps, 1500×2100 for fronts/backs, 1000×1000 for discs and 1920×1080 for interiors, but smaller images are accepted with recorded dimensions. No upscaling is performed.
