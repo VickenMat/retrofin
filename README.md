@@ -17,11 +17,12 @@ Open the local URL printed by Vite. `npm run build` checks TypeScript and create
 
 ## What is here
 
-- Three shelf views, responsive layouts, search and library filters.
-- DVD and Blu-ray cases built from CSS and fictional cover art.
+- Three shelf views, responsive layouts, search and library filters in a compact collection layout.
+- DVD and Blu-ray cases with original fictional cinematic artwork and configurable shelf materials.
 - A selected case with rotation, opening, keyboard controls and a static mode.
 - Movie and series details, seasons, episodes and related titles.
 - An optional mock Disc Launch sequence. It never starts real playback.
+- Local-only full-wrap image testing through Settings; reference artwork stays out of Git.
 
 ## Project direction
 

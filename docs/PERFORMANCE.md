@@ -6,4 +6,4 @@ The demo uses CSS transforms for shelf movement and one selected 3D case. It doe
 
 For real libraries, implement paginated or virtualized lists, responsive lazy images, abortable requests and cache limits before claiming 10,000-title support. Measure Chrome, Firefox and Safari/WebKit on desktop and mobile, including long titles, missing artwork, scroll memory and reduced motion. Use Performance panel traces and automated smoke metrics for frame timing, layout shifts, heap usage and bundle size. Record device, browser and data size with every result.
 
-The current production build reports approximately 7.5 KB gzip JavaScript and 7 KB gzip CSS. This is a build-size measurement only; no runtime FPS or large-library benchmark has been completed.
+The Phase 1 baseline was approximately 7.55 KB gzip JavaScript and 7.13 KB gzip CSS. Phase 1.1 adds artwork mapping, settings, navigation and material styling. The Phase 1.1 build measures approximately 9.73 KB gzip JavaScript and 11.86 KB gzip CSS, plus a 452 KB JPEG artwork sheet. This is a build-size measurement only; no runtime FPS or large-library benchmark has been completed.

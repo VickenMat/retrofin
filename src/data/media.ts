@@ -8,7 +8,7 @@ export interface Title {
   id: string; name: string; kicker: string; year: number; kind: Kind;
   format: Format; genre: string; runtime: string; rating: string; synopsis: string;
   palette: string; mark: string; art: string; shelf: string;
-  seasons?: Season[]; progress?: number;
+  seasons?: Season[]; progress?: number; resolution?: number;
 }
 
 export const titles: Title[] = [
@@ -32,6 +32,17 @@ export const titles: Title[] = [
 ];
 
 export const shelves = ['Featured tonight', 'The series collection', 'From the vault'];
+
+const demo4k = new Set(['night-drive', 'silverline', 'sunward', 'northbound']);
+for (const item of titles) {
+  if (item.kind === 'movie') item.resolution = demo4k.has(item.id) ? 2160 : 1080;
+}
+
+export function visualFormat(item: Title, manualOverride?: Format): Format {
+  if (manualOverride) return manualOverride;
+  if (item.kind === 'series') return item.format;
+  return (item.resolution ?? 0) >= 2160 ? 'Blu-ray' : 'DVD';
+}
 
 export function selectTitles(query: string, library: 'all' | Kind, collection = titles): Title[] {
   const needle = query.trim().toLocaleLowerCase();

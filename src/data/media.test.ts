@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { titles, selectTitles, relatedTitles } from './media.ts';
-import { detailView, escapeHtml } from '../components/render.ts';
+import { titles, selectTitles, relatedTitles, visualFormat } from './media.ts';
+import { detailView, escapeHtml, homeView, settingsView } from '../components/render.ts';
 
 test('demo has three shelves and at least twelve fictional titles', () => {
   assert.ok(titles.length >= 12);
@@ -23,4 +23,26 @@ test('series details include physical seasons and episode information', () => {
 });
 test('metadata is escaped before rendering', () => {
   assert.equal(escapeHtml('<script>"&'), '&lt;script&gt;&quot;&amp;');
+});
+test('movie case convention follows resolution and accepts an override', () => {
+  const hd = titles.find(item => item.id === 'glass-ocean')!;
+  const uhd = titles.find(item => item.id === 'night-drive')!;
+  assert.equal(visualFormat(hd), 'DVD');
+  assert.equal(visualFormat(uhd), 'Blu-ray');
+  assert.equal(visualFormat(hd, 'Blu-ray'), 'Blu-ray');
+});
+test('library opens on shelves without introductory hero', () => {
+  const html = homeView(titles, 'cover', '');
+  assert.match(html, /class="shelf-niche"/);
+  assert.doesNotMatch(html, /Good stories are/);
+});
+test('local full wrap hides generated title on the inspected case', () => {
+  const html = detailView(titles[0], 1, 0, false, false, 'off', undefined, 'blob:local-wrap');
+  assert.match(html, /has-wrap/);
+  assert.match(html, /--wrap-url:url\('blob:local-wrap'\)/);
+});
+test('settings include materials and Disc Launch controls', () => {
+  const html = settingsView('walnut',60,'#e7b16b',100,100,100,'off',false,{},null);
+  assert.match(html, /data-setting="material"/);
+  assert.match(html, /data-launch-mode/);
 });

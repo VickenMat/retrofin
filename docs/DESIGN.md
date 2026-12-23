@@ -1,20 +1,28 @@
-# Design system
+# Modern Analog design system
 
-RetroFin uses a quiet cinema and rental store visual language: charcoal walls, dark walnut shelving, ivory type and warm amber accents. The case is the primary object; controls remain modern and direct.
+RetroFin presents the library as a premium physical collection. The homepage starts with cases, not introductory copy. A compact sidebar and slim search bar frame shelves with visible depth, dark walnut grain, contact shadows and warm ambient light. Typography is modern system sans-serif; nostalgia comes from packaging and interaction.
 
-## Tokens
+## Visual tokens
 
-Defaults: background `#101216`, surface `#232831`, walnut shelf, accent `#E7B16B`, primary text `#F5F1E8`. All configurable values live in CSS properties in `src/styles/main.css`. Artwork uses fictional titles and CSS shapes so the prototype is distributable.
+Defaults are near-black charcoal, warm white text, understated amber accent and dark walnut shelves. `src/styles/modern.css` defines the material system; Settings controls shelf material (walnut, oak, black, metal), ambient light, accent, case size, density and animation intensity through CSS properties. Preferences are local to this standalone demo.
+
+## Cases and artwork
+
+The fifteen fictional covers use one original, generated cinematic artwork sheet at `public/art/fictional-cinema-sheet.jpg`. Prompt: an exact 5-by-3 grid of text-free, distinct film scenes matching the fifteen fictional titles, with cinematic lighting and dark lower thirds for title overlays. Generated with the built-in image tool, then converted to JPEG for the demo. No retail artwork is committed.
+
+Shelf cases use beveled plastic edges, sleeve highlights, subtle thickness and a visible spine. Blu-ray cases use translucent blue plastic; DVD cases use black plastic. Movie cases follow the demo's resolution convention: 4K and higher suggest Blu-ray, lower or unknown resolutions suggest DVD. This is a display convention, not evidence of a physical release. Settings can override individual cases.
+
+The supplied Spectre full-wrap image is a local development reference only. Settings accepts a user-selected full-wrap file and maps its back, spine and front onto the selected case without uploading the file or adding generated title text. The mapping assumes back–spine–front order and equal-height panels; a later Cover Engine milestone will handle variable spine widths and crop correction.
 
 ## Interaction
 
-- Cover View is the default. Cards lift on hover or focus without changing layout.
-- Spine View condenses a shelf. Focus and hover reveal the front.
-- Showcase View gives fewer titles more space.
-- Details allocate about 40% to the case and 60% to information on desktop; the case stacks first on mobile.
-- The selected case supports drag, touch, arrow keys, opening, reset and a static fallback.
-- Disc Launch is opt-in. Reduced motion selects the static path automatically.
+- Cover, Spine and Showcase views remain available without reload.
+- A shelf case moves forward on hover or keyboard focus without changing layout.
+- The selected case has front, back, spine, rotate, open, close and reset controls, plus mouse and touch drag.
+- The selected case alone uses full 3D geometry. The interior has a tray ring, hinge side and disc.
+- Details keep the viewer near 40% of desktop width, with playback controls and synopsis high on the page. Seasons and episodes follow the synopsis for series.
+- Disc Launch is optional, off by default and configured in Settings. The animation is explicitly a simulation.
 
-## Accessibility
+## Accessibility and performance
 
-Use buttons for actions, visible focus rings, labels for the viewer and a live region for changes. No interaction should depend on hover. Avoid forced animation under `prefers-reduced-motion`. Contrast should be checked again with real artwork and any theme customization.
+Actions use buttons, controls have accessible names, focus is visible and the viewer has keyboard controls. Reduced motion disables decorative transitions automatically. Shelf cards stay lightweight; only one case has 3D geometry. No continuous rendering loop or external runtime artwork request is used.
