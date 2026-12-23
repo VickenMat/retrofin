@@ -112,7 +112,6 @@
 
 #app .immersive-home { background:transparent; }
 #app .site-header { background:var(--navigation); }
-#app .site-footer { background:var(--navigation); }
 #app .settings-card label,
 #app .header-search input::placeholder { color:var(--muted); }
 #app :is(.collection-head .eyebrow,.top-nav button,.header-icon,.header-avatar) { color:var(--muted); }

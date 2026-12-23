@@ -1,7 +1,7 @@
 #app .site-header .brand picture { display:block; width:clamp(116px,13vw,186px); }
 #app .site-header .brand picture img { display:block; width:100%; height:auto; }
 #app .site-header .brand .server-mark { width:28px; height:28px; }
-#app .site-header { scroll-margin-block-start:0; }
+html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .top-nav { min-width:0; overflow-x:auto; scrollbar-width:none; }
 
 #app[data-theme="store"] {
@@ -112,7 +112,6 @@
 #app :is(.shelf-track,.wall-track).view-spine { --item-width:calc(41.25px * var(--case-scale)); }
 #app .view-spine .case-spine b { font-size:clamp(10px,1.05vw,14px); }
 #app .room-wall .shelf-niche { overflow:visible; }
-#app .room-wall .shelf-track { padding-block-start:30px; }
 
 #app .library-destinations .shelf-niche { --case-width:calc(clamp(105px,11.6vw,170px) * var(--case-scale)); }
 #app .library-case .card-meta strong { font-size:.85rem; }
@@ -168,6 +167,5 @@
 }
 @media (max-width:590px) {
   #app .site-header .brand picture { width:34px; }
-  #app .room-wall .shelf-track { padding-block-start:27px; }
   #app .room-wall .shelf-heading { flex-wrap:wrap; }
 }

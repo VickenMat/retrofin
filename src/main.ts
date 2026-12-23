@@ -228,7 +228,7 @@ function shell():string {
   const brand=escapeHtml(document.title);
   const wordmark=document.title==='RetroFin'?`<picture><source media="(max-width:590px)" srcset="/art/studio/mark.svg"><img src="${brandLogo()}" alt=""></picture>`:`<img class="server-mark" src="/art/studio/mark.svg" alt=""><span>${brand}</span>`;
   const navigation=libraries.map(library=>navButton(library.kind,library.id==='series'?'TV Shows':library.name,library)).join('');
-  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${brand} home">${wordmark}</button><nav class="top-nav" aria-label="Primary">${navButton('home','Home')}${navigation}</nav>${headerControls(state.query,state.searchOpen,state.menuOpen)}</header><div id="content"></div><footer class="site-footer"><span>RETROFIN</span><span>FICTIONAL DEMO COLLECTION</span></footer></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
+  return `<a class="skip-link" href="#main">Skip to content</a><div class="app-layout"><div class="main-column"><header class="site-header"><button class="brand" data-home aria-label="${brand} home">${wordmark}</button><nav class="top-nav" aria-label="Primary">${navButton('home','Home')}${navigation}</nav>${headerControls(state.query,state.searchOpen,state.menuOpen)}</header><div id="content"></div></div></div><div class="sr-only" id="announcer" aria-live="polite"></div>`;
 }
 function render(preserveFocus = false): void {
   spinePreview.close();
@@ -276,6 +276,10 @@ function renderContent(): void {
 function layoutShelves(): void {
   const content = app.querySelector<HTMLElement>('#content');
   if (!content) return;
+  const header = app.querySelector<HTMLElement>('.site-header');
+  const rootStyle = document.documentElement.style;
+  const clearance = `${(header?.offsetHeight ?? 0) + 4}px`;
+  if(rootStyle.getPropertyValue('--header-clearance')!==clearance)rootStyle.setProperty('--header-clearance',clearance);
   const wall = content.querySelector<HTMLElement>('.wall-track');
   const card = wall?.querySelector<HTMLElement>('.media-card');
   if (wall && card) {

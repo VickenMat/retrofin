@@ -24,7 +24,6 @@ body, #app .app-layout, #app .immersive-home, #app .detail, #app .settings-page 
 #app .collection-head h1, #app .detail-info h1 { font-family: inherit; letter-spacing: -.04em; color: var(--text); }
 #app .immersive-home .collection-head h1 { font-size: clamp(24px,2.1vw,34px); }
 #app .shelf-heading h2 { color: var(--text); font-size: 1.12rem; letter-spacing: -.025em; }
-#app .site-footer { color:var(--muted); border-color:var(--line); }
 
 #app :is(.library-toolbar,.filter-panel,.settings-card,.info-section,.settings-categories,.more-menu) {
   background:var(--surface); color:var(--text); border-color:var(--line);

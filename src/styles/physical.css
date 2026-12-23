@@ -49,6 +49,20 @@
   --case-width:calc(clamp(105px,11.15vw,154px) * var(--case-scale));
 }
 #app :is(.shelf-track,.wall-track) { padding-block-start:27px; }
+/* A native horizontal scroller clips painted overflow on both axes. Give the
+   raised case, focus ring and shadow their own space inside its viewport. */
+#app .shelf-track {
+  --shelf-face-width:max(var(--case-width),var(--item-width,0px));
+  --lift-start:calc(16px + var(--shelf-face-width) * .07);
+  --lift-end:calc(25px + var(--shelf-face-width) * .07);
+  --lift-top:calc(27px + var(--shelf-face-width) * .11);
+  padding-block-start:var(--lift-top);
+  padding-inline:var(--lift-start) var(--lift-end);
+  scroll-padding-inline:var(--lift-start) var(--lift-end);
+  /* Keep neighbors outside the viewport at settled snap points. */
+  column-gap:max(var(--case-gap),calc(var(--lift-end) + 2px));
+}
+
 #app :is(.shelf-track,.wall-track).view-showcase {
   --item-width:calc(clamp(134px,15.7vw,203px) * var(--case-scale));
 }
