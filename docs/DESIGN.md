@@ -27,3 +27,7 @@ The supplied Spectre full-wrap image is a local development reference only. Sett
 ## Accessibility and performance
 
 Actions use buttons, controls have accessible names, focus is visible and the viewer has keyboard controls. Reduced motion disables decorative transitions automatically. Shelf cards stay lightweight; only one case has 3D geometry. No continuous rendering loop or external runtime artwork request is used.
+
+## Product refinement (2026-12-23)
+
+The default canvas is matte charcoal (`#101113`) with neutral surfaces (`#191b1e`), warm white type (`#f2f2f2`) and subtle amber (`#c9a36c`). Shelf surfaces are dark walnut with a clean edge and low contact shadow. Permanent case shadows are reduced, the decorative viewer halo is removed and the header no longer blurs the page. Material, accent and light controls remain configurable. Genre shelves continue to show physical cases without a marketing hero. The library toolbar uses compact functional controls; see [BROWSING.md](BROWSING.md).

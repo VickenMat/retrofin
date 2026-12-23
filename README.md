@@ -2,7 +2,7 @@
 
 **Your digital library. Your physical collection.**
 
-RetroFin is a physical media inspired interface concept for Jellyfin. This repository currently contains an **offline, standalone prototype with fictional titles**. It does not connect to Jellyfin or play media yet.
+RetroFin is a physical media inspired interface concept for Jellyfin. This repository currently contains a **standalone prototype with fictional titles** and an optional authenticated local Cover Engine artwork bridge. It does not connect to a Jellyfin media library or play media yet.
 
 ## Run the prototype
 
@@ -20,7 +20,7 @@ For the isolated Integration Alpha worktree, `npm run dev:integration` starts bo
 ## What is here
 
 - A compact horizontal navigation bar and five home sections: Continue Watching, Movies, TV Shows, Collections and Live TV.
-- Cover, Spine and Showcase shelf views, search, filters, and desktop or 10-Foot Mode.
+- Genre-grouped libraries, a functional sort/filter toolbar, Cover, Spine and Showcase views, incremental vertical collection walls, search, and desktop or 10-Foot Mode.
 - Directional keyboard and gamepad browsing with focus restoration after details.
 - DVD and Blu-ray cases with original fictional cinematic artwork and configurable shelf materials.
 - One selected physical case with rotation, front/back/spine inspection, opening, keyboard controls and a static mode.
@@ -30,6 +30,6 @@ For the isolated Integration Alpha worktree, `npm run dev:integration` starts bo
 
 ## Project direction
 
-The next milestone is a tested Jellyfin integration. See [Architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md), [renderer decision](docs/RENDERER.md), [integration](docs/INTEGRATION.md), [roadmap](docs/ROADMAP.md), [performance](docs/PERFORMANCE.md) and [compatibility research](docs/COMPATIBILITY.md). 10-Foot Mode applies to this web prototype; native Jellyfin television clients are untested.
+The product-refinement milestone adds configurable Home sections, per-library browsing preferences, performance presets and a versioned Jellyfin Web parity audit. The next milestone is a tested Jellyfin integration. See [Architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md), [renderer decision](docs/RENDERER.md), [integration](docs/INTEGRATION.md), [roadmap](docs/ROADMAP.md), [performance](docs/PERFORMANCE.md), [browsing](docs/BROWSING.md), [settings](docs/SETTINGS.md), [accessibility](docs/ACCESSIBILITY.md), [feature parity](docs/FEATURE_PARITY.md) and [compatibility research](docs/COMPATIBILITY.md). 10-Foot Mode applies to this web prototype; native Jellyfin television clients are untested.
 
 The proposed license is MIT for RetroFin-authored code, pending a dependency and integration review before public release. No retail cover art is included.

@@ -9,6 +9,7 @@ export interface Title {
   format: Format; genre: string; runtime: string; rating: string; synopsis: string;
   palette: string; mark: string; art: string; shelf: string;
   seasons?: Season[]; progress?: number; resolution?: number;
+  genres?: string[]; studio?: string; director?: string; franchise?: string; tags?: string[]; status?: string; features?: string[]; videoType?: string; hdr?: string; audioLanguages?: string[]; subtitleLanguages?: string[]; communityRating?: number; criticRating?: number; dateAdded?: string; dateShowAdded?: string; dateEpisodeAdded?: string; datePlayed?: string;
 }
 
 export const titles: Title[] = [
@@ -34,9 +35,24 @@ export const titles: Title[] = [
 export const shelves = ['Featured tonight', 'The series collection', 'From the vault'];
 
 const demo4k = new Set(['night-drive', 'silverline', 'sunward', 'northbound']);
-for (const item of titles) {
+for (const [index,item] of titles.entries()) {
   if (item.kind === 'movie') item.resolution = demo4k.has(item.id) ? 2160 : 1080;
+  item.genres = index % 4 === 0 ? ['Adventure'] : index % 5 === 0 ? ['Drama'] : [];
+  item.tags = [item.shelf, index % 2 === 0 ? 'Critics pick' : 'Family night'];
+  item.features = index % 3 === 0 ? ['Commentary','Behind the scenes'] : index % 3 === 1 ? ['Behind the scenes'] : [];
+  item.videoType = index % 4 === 0 ? '4K feature' : 'Feature';
+  item.hdr = item.resolution === 2160 ? 'HDR10' : 'SDR';
+  item.audioLanguages = index % 3 === 0 ? ['English','French'] : ['English'];
+  item.subtitleLanguages = index % 4 === 0 ? ['English','Spanish'] : ['English'];
+  item.status = item.kind === 'series' ? (index % 2 === 0 ? 'Ended' : 'Continuing') : undefined;
+  item.communityRating = 6.5 + (index % 7) * .4;
+  item.criticRating = 60 + (index % 8) * 5;
+  item.datePlayed = item.progress ? `2025-${String(index % 12 + 1).padStart(2,'0')}-25` : undefined;
+  item.dateAdded = `2025-${String(index % 12 + 1).padStart(2,'0')}-15`;
+  item.dateShowAdded = item.kind === 'series' ? `2025-${String(index % 12 + 1).padStart(2,'0')}-20` : item.dateAdded;
+  item.dateEpisodeAdded = item.kind === 'series' ? `2025-${String(index % 12 + 1).padStart(2,'0')}-22` : undefined;
 }
+
 
 export function visualFormat(item: Title, manualOverride?: Format): Format {
   if (manualOverride) return manualOverride;

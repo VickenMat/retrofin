@@ -27,3 +27,7 @@ Never send provider credentials to the browser. Validate image MIME by content, 
 ## ADR 004: local artwork integration
 
 Integration Alpha retains independent frontend and Cover Engine modules. A localhost-only development launcher gives the browser a same-origin, read-only artwork proxy; the engine's cookie and mutation checks remain intact. The browser validates and caches version 1 manifests, asks for small shelf art, and loads larger case textures on selection. See [Integration Alpha](INTEGRATION.md) for the contract, authentication boundary and measured behavior. This local token bridge is not a production Jellyfin authentication design.
+
+## Product refinement browsing module
+
+`src/data/catalog.ts` owns grouping, stable sorting, composable filtering, metadata and saved preference validation. `src/components/browse.ts` renders the toolbar, grouped native-scrolling shelves and incrementally loaded vertical wall. `src/main.ts` delegates controls, persists browser preferences and retains the existing event delegation and Cover Engine manifest flow. `src/components/refinementSettings.ts` defines settings categories and Home controls. The browser benchmark hook is gated by `import.meta.env.DEV` and removed from production builds. No Jellyfin media or playback API is connected; `docs/FEATURE_PARITY.md` tracks the boundary.

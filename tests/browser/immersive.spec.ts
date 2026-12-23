@@ -72,6 +72,7 @@ test('series, television mode and mobile layout', async ({page}) => {
   await page.setViewportSize({width:3840,height:2160});
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.locator('[data-settings-category="TV Mode"]').click();
   await page.locator('[data-presentation-mode]').selectOption('tenfoot');
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await expect(page.locator('#app')).toHaveAttribute('data-mode','tenfoot');
@@ -93,6 +94,7 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   await page.locator('[data-override-title]').selectOption('night-drive');
   await page.locator('[data-override-format]').selectOption('DVD');
+  await page.locator('[data-settings-category="Artwork"]').click();
   await page.locator('[data-wrap-title]').selectOption('night-drive');
   await page.locator('[data-wrap-file]').setInputFiles('references/spectre-full-wrap.webp');
   await page.locator('[data-crop="backEnd"]').fill('47.36');
@@ -121,6 +123,7 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
 test('Disc Launch remains skippable and reports simulated playback', async ({page}) => {
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
+  await page.locator('[data-settings-category="RetroFin animations"]').click();
   await page.locator('[data-launch-mode]').selectOption('full');
   await page.goto('/#night-drive');
   await page.getByRole('button',{name:/Resume demo/}).click();
