@@ -84,11 +84,6 @@
   outline:none;
   touch-action:pan-y;
 }
-#app .case-interaction:focus-visible .viewer-mount {
-  outline:2px solid var(--accent);
-  outline-offset:12px;
-  border-radius:7px;
-}
 #app .floating-case .viewer-floor {
   bottom:5%;
   width:min(63%,348px);

@@ -1,4 +1,4 @@
-import { artworkUrl } from '../artwork/state.ts';
+import { caseArt } from '../artwork/caseArt.ts';
 import { titles } from '../data/media.ts';
 import { cover, escapeHtml } from './render.ts';
 
@@ -85,7 +85,8 @@ export class SpinePreview {
     box.className='spine-preview';
     box.id='spine-preview';
     box.role='tooltip';
-    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,null)}</div>
+    const {front,spine}=caseArt(item);
+    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,null)}${spine?`<img class="preview-spine" src="${escapeHtml(spine)}" loading="lazy" draggable="false" alt="">`:''}</div>
       <div class="preview-facts"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span><span>${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</span>${status?`<span>${status}</span>`:''}${card.hasAttribute('data-resume')?'<span>▶ Resume demo</span>':''}</div>`;
     this.box=box;
     box.addEventListener('pointerenter',()=>window.clearTimeout(this.closeTimer));
@@ -93,8 +94,7 @@ export class SpinePreview {
     this.app.append(box);
     card.setAttribute('aria-describedby',box.id);
     this.place();
-    const texture=artworkUrl(item.id,'front');
-    if(texture && this.box===box) void this.loadFront(box,texture);
+    if(front && this.box===box) void this.loadFront(box,front);
   }
 
   private async loadFront(box:HTMLElement, texture:string):Promise<void> {
@@ -109,6 +109,7 @@ export class SpinePreview {
       const img=document.createElement('img');
       img.className='authentic-front';
       img.alt='';
+      img.draggable=false;
       img.decoding='async';
       img.addEventListener('load',()=>img.parentElement?.classList.add('art-loaded'),{once:true});
       box.querySelector('.cover-art')?.append(img);

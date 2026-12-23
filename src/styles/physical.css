@@ -1,0 +1,220 @@
+/* The beginning and end of the collection sit in normal document flow. */
+#app .immersive-home { padding-block-end:0; }
+#app .room-cap, #app .room-floor { display:none; }
+#app[data-theme="store"] .room-cap {
+  display:grid; justify-items:center; align-content:end;
+  position:relative; height:106px; padding:0 12px 10px;
+  border-bottom:4px solid #0e2343;
+  box-shadow:inset 0 -2px #f6cf48, inset 0 -5px #a55330;
+  background:linear-gradient(180deg,#655333,#8b7342 35px,#c28c27 36px,#dfac39 58px,#ecc043);
+}
+#app[data-theme="store"] .room-cap::before {
+  content:""; position:absolute; inset:0 0 auto; height:36px;
+  border-bottom:2px solid #493e2f;
+  background:
+    linear-gradient(90deg,transparent 25%,#fff8d7 25% 77%,transparent 77%) 0 4px / 31% 15px repeat-x,
+    repeating-linear-gradient(79deg,transparent 0 142px,#514a42 143px 145px,transparent 146px 209px),
+    repeating-linear-gradient(180deg,#a99d87 0 14px,#675f53 15px 16px,#a99d87 17px 21px);
+}
+#app[data-theme="store"] .room-cap span {
+  padding:3px 13px 5px; border:1px solid #3e5d87; border-radius:2px;
+  background:#102956; color:#ffdf65; box-shadow:0 2px 1px #63420c96;
+  font-size:clamp(.96rem,2.1vw,1.7rem); font-weight:850; line-height:1;
+}
+#app .room-cap i {
+  font-style:normal; font:750 .48em/1 system-ui,sans-serif;
+  margin-inline-start:.7em; letter-spacing:.17em; text-transform:uppercase;
+}
+#app[data-theme="store"] .immersive-home {
+  background:repeating-linear-gradient(180deg,transparent 0 31px,#09183284 31px 33px,#4973a05e 33px 34px);
+}
+#app:is([data-theme="store"],[data-theme="theater"]) .room-floor {
+  display:block; height:clamp(42px,6vw,82px); margin-block-start:22px;
+  border-top:8px solid #202225;
+  background:#333940 var(--floor-grain,url('/art/materials/contract-carpet.webp')) 50% 24% / 430px 430px;
+  box-shadow:inset 0 5px 9px #0006;
+}
+#app[data-theme="theater"] .room-floor {
+  border-color:#251c18; background-color:#37302a;
+  background-blend-mode:multiply;
+}
+#app[data-theme="theater"] .room-cap {
+  display:block; height:39px; border-bottom:4px solid #11100f;
+  background:radial-gradient(ellipse 14px 5px at 50% 71%,#fbe0a6 30%,#a9804760 53%,transparent 88%) 0 0/25% 100% repeat-x,
+    linear-gradient(#2a2521,#191614);
+}
+#app[data-theme="theater"] .room-cap span { display:none; }
+
+#app .shelf-niche {
+  --case-width:calc(clamp(105px,11.15vw,154px) * var(--case-scale));
+}
+#app :is(.shelf-track,.wall-track) { padding-block-start:27px; }
+#app :is(.shelf-track,.wall-track).view-showcase {
+  --item-width:calc(clamp(134px,15.7vw,203px) * var(--case-scale));
+}
+#app[data-theme="store"] .shelf-niche {
+  --shelf-top:#44484b; --track-gutter:11px;
+}
+#app[data-theme="store"] .shelf-niche::before {
+  inset-block-start:4px;
+  border-color:#272a2e;
+  background:
+    repeating-linear-gradient(180deg,#0d1823 0 2px,transparent 2px 16px) 2px 0/2px 100% no-repeat,
+    repeating-linear-gradient(180deg,#0d1823 0 2px,transparent 2px 16px) calc(100% - 2px) 0/2px 100% no-repeat,
+    linear-gradient(90deg,#4a5055 0 6px,transparent 6px calc(100% - 6px),#4a5055 calc(100% - 6px)),
+    linear-gradient(180deg,#09132b30,transparent 68%,#0b152a85);
+}
+#app[data-theme="store"] .shelf-edge::after {
+  content:""; position:absolute; z-index:0; inset:-9px 0 auto; height:9px;
+  border-block:1px solid #9fa4a8aa;
+  background:repeating-linear-gradient(90deg,#899399a0 0 1px,transparent 1px 20px);
+  box-shadow:0 1px #10191e;
+}
+#app[data-theme="store"] .shelf-surface { height:9px; }
+#app[data-theme="collector"] .shelf-niche { --shelf-thickness:18px; }
+#app[data-theme="theater"] .shelf-niche { --shelf-thickness:18px; }
+#app[data-theme="theater"] .shelf-niche::before {
+  inset:0 0 calc(var(--shelf-front-offset) + 10px);
+  border:1px solid #252019; border-inline-width:6px;
+  background:linear-gradient(180deg,#c9a07345 0,#1b15119c 22px,#0e0b0a83 100%),
+    url('/art/materials/walnut-veneer.webp') center top/690px 690px;
+}
+#app:is([data-theme="collector"],[data-theme="theater"]) .shelf-edge::after {
+  content:""; position:absolute; inset:100% 2% auto; height:12px;
+  border-top:1px solid #d3a76a90;
+  background:linear-gradient(180deg,#e6b97b37,transparent 86%);
+  pointer-events:none;
+}
+#app[data-theme="collector"] .shelf-edge { box-shadow:0 4px 4px #12151a36; }
+#app[data-theme="theater"] .shelf-edge { box-shadow:inset 0 1px #d6a16b4a,0 5px 5px #0008; }
+
+#app[data-preset="performance"] :is(.main-column,.immersive-home),
+#app[data-preset="performance"] .shelf-niche::before {
+  background-image:none;
+}
+#app[data-preset="performance"] .shelf-niche::before { background-color:transparent; }
+#app[data-preset="performance"] :is(.room-cap,.room-floor) { display:none; }
+#app[data-preset="performance"] .shelf-edge { background-image:none; box-shadow:0 2px #0005; }
+#app[data-preset="performance"] .shelf-edge::after { display:none; }
+
+#app :is(.shelf-track,.wall-track) .case-shell {
+  --plastic-edge:#3a3b3e; --plastic-side:#151719;
+  border-radius:6px 5px 5px 6px;
+  border-inline-end-width:5px;
+  --case-lift:perspective(650px) translateY(-10px) scale(1.063) rotateY(-11deg) rotateZ(-.6deg);
+  --case-lift-shadow:inset 1px 1px #ffffff38,4px 3px var(--plastic-side),8px 12px 11px #0008;
+  transform:perspective(650px) rotateY(-6deg);
+  transition:transform var(--motion-duration,.2s) ease-out, box-shadow var(--motion-duration,.2s) ease-out;
+  box-shadow:inset 1px 1px #ffffff23,2px 2px var(--plastic-side),3px 4px 4px #0005;
+}
+#app :is(.shelf-track,.wall-track) .case-shell.bluray {
+  --plastic-edge:#3880bf; --plastic-side:#103052;
+}
+#app :is(.shelf-track,.wall-track) .case-shell::before {
+  content:""; position:absolute; z-index:6; inset:0; pointer-events:none;
+  border-radius:inherit;
+  box-shadow:inset 1px 1px #f0f5ff33, inset -2px 0 var(--plastic-edge);
+}
+#app :is(.shelf-track,.wall-track) .media-card:focus-visible .case-shell {
+  outline:2px solid var(--accent); outline-offset:1px;
+}
+#app :is(.shelf-track,.wall-track) .media-card:focus-visible .case-shell {
+  transform:var(--case-lift);
+  box-shadow:var(--case-lift-shadow);
+}
+@media (hover:hover) {
+  #app :is(.shelf-track,.wall-track) .media-card:hover .case-shell {
+    transform:var(--case-lift);
+    box-shadow:var(--case-lift-shadow);
+  }
+}
+#app .view-spine .media-card:is(:focus-visible,:hover) .case-spine { outline:none; }
+#app[data-theme="collector"] .media-card:focus-visible .case-shell { outline-color:#48566a; }
+#app .top-nav button:focus-visible { outline:2px solid var(--accent); outline-offset:-4px; }
+#app .top-nav button:focus-visible::after { visibility:hidden; }
+
+#app .view-spine .case-shell { border-inline-end-width:3px; }
+#app .authentic-spine, #app .preview-spine {
+  display:block; position:absolute; inset:0; width:100%; height:100%;
+  object-fit:contain; pointer-events:none;
+}
+#app .spine-loaded b, #app .spine-loaded em { visibility:hidden; }
+#app .preview-spine { right:auto; width:11px; z-index:9; background:#1b1d20; }
+#app .case-interaction:focus-visible :is(.viewer-cover,.viewer-back,.viewer-spine,.viewer-outer,.viewer-interior,.lid-liner) {
+  outline:2px solid var(--inspection-edge,var(--accent));
+  outline-offset:-2px;
+}
+#app .viewer-mount { touch-action:pan-y; user-select:none; }
+#app :is(.viewer-mount,.media-card,.spine-preview) img { pointer-events:none; -webkit-user-drag:none; user-select:none; }
+
+/* These edges meet behind the rounded front and rear shells. */
+#app .beta-tabletop .viewer-case :is(.viewer-cover,.viewer-back,.viewer-interior,.lid-liner) { border-radius:9px 7px 8px 9px; }
+#app .beta-tabletop .viewer-cover::before { inset:1px; border-radius:7px; border-color:#cad9e343; }
+#app .beta-tabletop .viewer-spine,
+#app .beta-tabletop .viewer-outer { width:calc(var(--case-depth) + .5px); }
+#app .beta-tabletop :is(.viewer-top,.viewer-bottom) { height:calc(var(--case-depth) + .5px); }
+#app .beta-tabletop .lid-liner { transform:rotateY(180deg) translateZ(1.2px); }
+#app .beta-tabletop .viewer-case.has-auth-spine .viewer-spine {
+  background-size:contain; background-repeat:no-repeat; background-position:center;
+}
+#app .beta-tabletop .viewer-case.has-auth-back .viewer-back {
+  background-size:contain; background-repeat:no-repeat;
+}
+#app .beta-tabletop .viewer-hinge { width:8px; left:-4px; border-radius:6px; }
+#app .beta-tabletop .disc-hub { border-color:#8b9193 #c3c8c8 #5b6265; box-shadow:0 0 0 2px #3c4245; }
+#app .viewer-interior .authentic-disc { object-fit:contain; }
+
+.launch-tv-picture::before { display:none; }
+.launch-tv-picture > img {
+  position:absolute; inset:0; width:100%; height:100%; z-index:-1; object-fit:cover;
+  animation:polish-tv var(--launch-duration) linear both;
+}
+.launch-cover {
+  position:absolute; inset:-1px; transform:translateZ(1px); border:3px solid #535a62; border-radius:6px;
+  overflow:hidden; background:#1e2126; backface-visibility:hidden;
+}
+.disc-launch[data-case-format="Blu-ray"] .launch-cover { border-color:#215a8d; }
+.launch-lid::before { content:none; }
+.launch-cover .cover-art { position:absolute; inset:0; width:auto; height:auto; }
+.launch-cover .cover-image { background-size:500% auto; }
+.launch-cover .cover-copy { top:60%; bottom:auto; padding:0 4px; }
+.launch-cover .cover-copy strong { font-size:clamp(6px,1.2vw,14px); }
+.launch-cover :is(.cover-copy small,.cover-copy i) { display:none; }
+.launch-cover .authentic-front { object-fit:contain; }
+.launch-edition {
+  position:absolute; z-index:10; top:1px; left:4px; color:white; background:#111822bd;
+  border-radius:2px; padding:0 3px; font-size:clamp(6px,.68vw,9px);
+}
+.launch-spine {
+  position:absolute; height:100%; width:7%; left:0; top:0;
+  transform-origin:left; transform:rotateY(90deg); background:#373e45;
+}
+.launch-back { position:absolute; inset:0; transform:rotateY(180deg) translateZ(2px); background:#272c34; backface-visibility:hidden; }
+.launch-spine img,.launch-back img { width:100%; height:100%; object-fit:contain; }
+.launch-moving-disc img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; border-radius:50%; }
+.launch-moving-disc span { z-index:1; }
+.deck-slot::after {
+  content:""; position:absolute; inset:0; border-radius:inherit; background:#343a45;
+  transform-origin:bottom; animation:slot-flap var(--launch-duration) linear both;
+}
+@keyframes slot-flap {
+  0%,58%,85%,100% { transform:scaleY(1); }
+  64%,78% { transform:scaleY(0); }
+}
+.launch-tray { animation:edition-turn var(--launch-duration) ease-out both; }
+@keyframes edition-turn {
+  0% { transform:rotateX(24deg) rotateZ(-7deg) rotateY(-111deg); }
+  16%,100% { transform:rotateX(24deg) rotateZ(-7deg) rotateY(0deg); }
+}
+
+@media (max-width:700px) {
+  #app[data-theme="store"] .room-cap { height:76px; padding-bottom:9px; }
+  #app[data-theme="store"] .room-cap::before { height:29px; }
+  #app[data-theme="theater"] .room-cap { height:28px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  #app :is(.shelf-track,.wall-track) .case-shell { transition:none; }
+}
+@media (forced-colors:active) {
+  #app { --inspection-edge:Highlight; }
+}

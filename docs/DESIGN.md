@@ -89,3 +89,24 @@ The built-in image generation tool produced two original square swatches. The fi
 | `public/art/walnut-edge.webp` | Existing original dark matte walnut sample from Visual Polish, cropped with horizontal grain for a shelf face. Built-in image generation. | 1.92 KB |
 
 The sample catalog leaves open rack space in short genres and filtered views. Acoustic grain is intentionally faint at television distance. See the local review files for the desktop, mobile and television renders.
+
+## Physical Realism and Environmental Design
+
+The local architectural references were supplied as `references/movie_rentals.png`, `references/home_theater.png` and `references/media_center.png`. Video Store borrows slatwall spacing, rack standards, wire retainers, yellow fascia, acoustic ceiling panels, fluorescent fixtures and commercial carpet. Private Theater uses recessed lights, charcoal acoustic fabric, paneled walnut niches and carpet. Modern Collector uses warm white walls and substantial black floating shelves with a narrow warm light below. The ceiling and floor follow the collection in normal page flow. Niche geometry follows each interactive shelf and repeats as the library grows.
+
+The Modern Analog milestone (`66915fb`) used a 136 × 200 px face, 650 px perspective and a −6° resting yaw. Hover lifted the case 11 px and moved it forward 10 px with a −12° yaw. It also projected a separate dark shadow onto a 12 px shelf deck and 18 px front edge. Immersive Navigation (`d7be668`) kept that profile and gave series boxes greater depth. The updated shelves again turn cases by −6° with 650 px perspective. Balanced Cover View now tops out at 154 px wide at default scale, up from 140 px in Theme Collection. Showcase tops out at 203 px. DVD and Blu-ray share face dimensions and retain their individual edge colors. The hover and keyboard lift is applied to the case, while the card keeps its layout position. Keyboard focus adds one theme-aware outline.
+
+The selected case has beveled edges, overlapping subpixel joins, rounded front and back profiles, a tighter hinge, and a recessed tray with a disc hub. It uses CSS 3D transforms. The launch scene reuses available case artwork and brings the disc toward the slot before masking it and lighting the screen. The preview keeps the existing Quick, Cinematic, Skip and Disabled controls. Playback is simulated.
+
+### Material provenance and use
+
+The three supplied photographs were used to study layout, construction and lighting. The repository distributes no reference photographs, crops, traced signage or other image derivatives from them. Keep the photographs and local Spectre artwork in the ignored directories. RetroFin's own wordmark and CSS geometry supply the architectural signage.
+
+| Original project asset | Source and processing | Payload |
+| --- | --- | ---: |
+| `public/art/materials/contract-carpet.webp` | Original generated square swatch of low-pile charcoal and warm gray commercial carpet, flat diffuse light, without borders or objects. Mirrored edge sample resized to 256 × 256 and compressed with Sharp. Used by Video Store and Private Theater. | 6,498 B |
+| `public/art/materials/walnut-veneer.webp` | Original generated flat swatch of fine dark walnut veneer with subtle straight vertical grain, even lighting and no joints or objects. Mirrored edge sample resized to 512 × 512 and compressed with Sharp. Used by Private Theater. | 3,782 B |
+
+These generated surfaces are supplied as original RetroFin materials. They use no photographic input from the references. Existing project wall and shelf swatches retain the provenance documented above.
+
+The scene models a browsing shelf and its finishes in two dimensions. Depth comes from the shelf front edges, contact shadows and case projection. Any absent authentic packaging surface keeps its existing local fallback. See the ignored `test-artifacts/physical-realism/review/` captures for desktop, touch-size and television layouts.

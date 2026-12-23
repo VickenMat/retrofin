@@ -1,6 +1,7 @@
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
+import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import type { ResumeEntry } from '../data/playback.ts';
@@ -14,18 +15,17 @@ export function artPosition(item: Title): string {
 }
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
-export function cover(item: Title, authentic = artworkUrl(item.id,'front')): string {
-  return `<span class="cover-art ${item.id==='local-reference' ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster)): string {
+  return `<span class="cover-art ${item.id==='local-reference' ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
 }
 
-function displayFormat(item: Title, override?: Format): Format {
+export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.suggestedCase): Format {
   if (override) return override;
-  const suggested=getArtwork(item.id)?.suggestedCase;
   if (suggested==='dvd') return 'DVD';
   if (suggested==='bluray') return 'Blu-ray';
   return visualFormat(item);
 }
-export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry): string {
+export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover'): string {
   const bluray = displayFormat(item,override)==='Blu-ray';
   const name = escapeHtml(item.name);
   const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched (demo)` : `View ${name}, ${item.year}`;
@@ -33,14 +33,16 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
   const meta = resume
     ? `<span class="resume-meta"><span class="resume-progress" aria-hidden="true"><span style="width:${resume.progress}%"></span></span><span>${resume.episode ? escapeHtml(resume.episode) : name}</span><small>${escapeHtml(remaining)}</small></span>`
     : `<span class="card-meta"><strong>${name}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span>`;
-  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item)}<span class="case-spine"><b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume demo</span>':''}</span>`;
+  const spine=view==='spine' ? artworkUrl(item.id,'spine') : null;
+  const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` : '';
+  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${view==='spine'?'':cover(item)}<span class="case-spine">${spineImage}<b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume demo</span>':''}</span>`;
   return `<button class="media-card browse-target ${size}${resume?' continue-card':''}" ${resume?'data-resume':'data-open'}="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="${label}">${face}${meta}</button>`;
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {
   const groups = shelves.map(shelf => ({ shelf, titles: items.filter(item => item.shelf === shelf) })).filter(group => group.titles.length);
   return `<main id="main" class="home"><div class="collection-head"><div><div class="eyebrow muted">YOUR LIBRARY</div><h1>${escapeHtml(section)} <span class="count">${items.length} titles</span></h1></div><div class="view-switch" role="group" aria-label="Browsing view">${(['cover','spine','showcase'] as View[]).map(mode => `<button data-view="${mode}" class="${view === mode ? 'active' : ''}" aria-pressed="${view === mode}" title="${mode} view">${mode === 'cover' ? '▦' : mode === 'spine' ? '▥' : '◫'}<span>${mode[0].toUpperCase()+mode.slice(1)}</span></button>`).join('')}</div></div>
-  ${groups.length ? groups.map(group => `<section class="shelf-section"><div class="shelf-heading"><div><h2>${escapeHtml(group.shelf)}</h2></div><span>${group.titles.length} CASES</span></div><div class="shelf-niche"><div class="shelf-track view-${view}">${group.titles.map(item => mediaCard(item, '', overrides[item.id])).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`).join('') : `<div class="empty-state"><h2>No cases found</h2><p>Try another search or collection filter.</p></div>`}
+  ${groups.length ? groups.map(group => `<section class="shelf-section"><div class="shelf-heading"><div><h2>${escapeHtml(group.shelf)}</h2></div><span>${group.titles.length} CASES</span></div><div class="shelf-niche"><div class="shelf-track view-${view}">${group.titles.map(item => mediaCard(item, '', overrides[item.id],-1,item.id,undefined,view)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`).join('') : `<div class="empty-state"><h2>No cases found</h2><p>Try another search or collection filter.</p></div>`}
   </main>`;
 }
 
@@ -72,7 +74,7 @@ function seasonsView(item: Title, seasonNumber: number): string {
       <select data-season aria-label="Choose season">${item.seasons.map(s=>`<option value="${s.number}" ${s.number===seasonNumber?'selected':''}>Season ${s.number}</option>`).join('')}</select>
     </div>
     <div class="season-cases">${item.seasons.map(s=>`<button class="season-case ${s.number===seasonNumber?'active':''}" data-season-card="${s.number}" aria-pressed="${s.number===seasonNumber}">
-      <span class="season-case-art ${item.format==='DVD'?'season-dvd':''}" style="${artPosition(item)}">${s.artwork ? `<img src="${escapeHtml(s.artwork)}" alt="" loading="lazy"/>` : ''}</span>
+      <span class="season-case-art ${item.format==='DVD'?'season-dvd':''}" style="${artPosition(item)}">${mediaImage(s.artwork) ? `<img draggable="false" src="${escapeHtml(mediaImage(s.artwork)!)}" alt="" loading="lazy"/>` : ''}</span>
       <span>Season ${s.number}</span></button>`).join('')}
     </div>
     <div class="episode-list" aria-label="Season ${seasonNumber} episodes">${episodeRows(item,seasonNumber)}</div>
@@ -101,11 +103,7 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
   const geometry = caseGeometry(format);
   const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
   const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
-  const front = artworkUrl(item.id,'front');
-  const back = artworkUrl(item.id,'back');
-  const spine = artworkUrl(item.id,'spine');
-  const disc = artworkUrl(item.id,'disc');
-  const interior = artworkUrl(item.id,'interior');
+  const {front,back,spine,disc,interior}=caseArt(item);
   const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
   const styles = [
     `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
@@ -119,18 +117,18 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
         <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
           <div class="viewer-case ${format==='DVD'?'dvd':'bluray'} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${front?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
-              ${wrapUrl ? `<img class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
-              ${back ? `<img class="authentic-back" src="${escapeHtml(back)}" alt="" decoding="async"/>` : ''}
+              ${wrapUrl ? `<img draggable="false" class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+              ${back ? `<img draggable="false" class="authentic-back" src="${escapeHtml(back)}" alt="" decoding="async"/>` : ''}
               <div class="back-copy"><small>RETROFIN ORIGINAL</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div>
             </div></div>
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
-              <div class="disc" style="${artPosition(item)}">${disc ? `<img class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
+              <div class="disc" style="${artPosition(item)}">${disc ? `<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
             </div>
             <div class="case-lid"><div class="lid-liner"></div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO'}</div>
-              ${cover(item)}${wrapUrl ? `<img class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+              ${cover(item,front)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
             </div></div>
-            <div class="viewer-spine">${escapeHtml(item.name)}</div><div class="viewer-top"></div>
+            <div class="viewer-spine">${spine||wrapUrl?'':escapeHtml(item.name)}</div><div class="viewer-top"></div>
             <div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div>
           </div>
         </div></div>
@@ -141,15 +139,15 @@ function caseViewer(item: Title, format: Format, angle: number, isOpen: boolean,
   </section>`;
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null): string {
   const format = displayFormat(item,override);
   const info = demoDetails(item);
   const actual = item.id === 'local-reference';
-  const backdrop = mediaArtIds.includes(item.id) ? `/art/backdrops/${item.id}.webp` : '';
+  const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront);
   const genres = [...new Set([item.genre,...(item.genres ?? [])])].join(' / ');
   const spec = (label: string,value: string) => `<div class="spec-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
   return `<main id="main" class="detail polish-detail" style="${artPosition(item)}">
-    <div class="detail-background" aria-hidden="true">${backdrop ? `<img src="${backdrop}" alt="" loading="lazy" decoding="async"/>` : ''}</div>
+    <div class="detail-background" aria-hidden="true">${backdrop ? `<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" loading="lazy" decoding="async"/>` : ''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
       ${caseViewer(item,format,angle,isOpen,staticView,wrapUrl,cropBounds)}

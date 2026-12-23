@@ -130,3 +130,34 @@ A warm follow-up sampled 20 round trips per theme with and without the wall laye
 The production build measured 30.29 KB gzip JavaScript (+0.04 KB) and 24.50 KB gzip CSS (+1.03 KB). Video Store uses a 1.50 KB wall texture. Private Theater uses a 16.93 KB wall texture and the existing 1.92 KB walnut strip. Modern Collector uses CSS finishes. One reusable asset per wall and shared shelf geometry keep each catalog bounded.
 
 Raw timing artifacts and the 30 review screenshots are in ignored `test-artifacts/theme-collection/`. Desktop, 390 × 844 mobile and 1080p TV Mode captures are browser views. Physical display hardware, mobile GPUs and remotes still need device testing.
+
+## Physical Realism measurements
+
+Measured in Chrome 159 on an Apple M2 Mac at 1920 × 1080 with one Playwright worker. The test used the existing grouped catalog and active browser timelines, including real pointer movement for hover. The default genre path now avoids building a normalized list of all genres when a title already has a primary genre and the library has no override for it.
+
+| Theme | 100 titles | 1,000 titles | 10,000 titles | Theme Collection 10,000 | 10,000-title scroll p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 10.7 ms | 16.5 ms | 22.0 ms | 21.4 ms | 16.8 ms |
+| Modern Collector | 11.3 ms | 15.8 ms | 22.3 ms | 21.1 ms | 16.7 ms |
+| Private Theater | 11.1 ms | 16.3 ms | 21.7 ms | 22.0 ms | 16.7 ms |
+
+All nine runs recorded zero long tasks. Each 10,000-title run mounted 160 cases and 2,791 elements, five more elements than the preceding milestone. Video Store recorded one scroll interval over 20 ms at 10,000 titles. The initial 10,000-title JavaScript heap snapshots were 8.38 MB in each theme, compared with 8.22–8.24 MB in Theme Collection.
+
+| Active interaction p95 | Video Store | Modern Collector | Private Theater |
+| --- | ---: | ---: | ---: |
+| Scroll intervals | 16.7 ms | 16.8 ms | 16.8 ms |
+| Pointer hover intervals | 16.8 ms | 16.8 ms | 16.7 ms |
+| Automatic rotation intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Opening intervals | 16.7 ms | 16.7 ms | 16.8 ms |
+| Closing intervals | 16.7 ms | 16.7 ms | 16.8 ms |
+| Quick Disc Launch intervals | 16.7 ms | 16.7 ms | 16.7 ms |
+| Directional handler time | 1.1 ms | 0.5 ms | 0.3 ms |
+| Back-and-open round-trip time | 27.6 ms | 28.3 ms | 21.4 ms |
+
+Each 75-frame hover sample had one interval over 25 ms. Theme Collection also recorded one per theme. Video Store recorded one long task across its active test after a run with zero. Modern Collector and Private Theater recorded zero in the final run. JavaScript heap snapshots after ten browse/detail cycles moved from 9.49, 9.20 and 9.27 MB to about 7.08 MB in each theme. These snapshots depend on garbage collection and omit decoded images and GPU memory.
+
+A separate 20-cycle navigation check measured p95 of 19.4, 18.9 and 18.3 ms with the normal finishes and 17.6, 22.1 and 20.1 ms with environmental background images suppressed. The difference varies by theme and does not isolate a consistent texture cost.
+
+The production build measured 31.44 KB gzip JavaScript (+1.15 KB) and 26.63 KB gzip CSS (+2.13 KB). The two original materials add 10,280 bytes combined. With the default shelf material, Video Store requested 7,994 bytes of environmental images and Private Theater requested 29,132 bytes, including existing images. Modern Collector used CSS finishes exclusively. Performance mode suppresses the textured walls, niches, shelf fronts, ceiling and carpet. The cases retain transform-based lift without reserving a compositing layer per card. Only the active detail case rotates.
+
+Raw timings, the before-fix pointer event trace, desktop/mobile/1080p review captures, and local recordings are kept under ignored `test-artifacts/physical-realism/`. Chrome, Firefox and WebKit exercise the interaction behavior. Physical phones, Fire TV and remotes still need device testing.

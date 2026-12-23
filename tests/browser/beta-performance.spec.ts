@@ -100,7 +100,7 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','theme-collection','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+  const output=join(process.cwd(),'test-artifacts','physical-realism','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,'active-metrics.json'),JSON.stringify({...result,hover},null,2));
 });

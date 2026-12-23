@@ -7,11 +7,12 @@ import './styles/beta.css';
 import './styles/polish.css';
 import './styles/interaction.css';
 import './styles/themes.css';
-import { titles, type Format, type Title, type View } from './data/media.ts';
+import './styles/physical.css';
+import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
 import { detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
-import { discLaunch, launchDuration, launchPreference } from './components/discLaunch.ts';
+import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { shelfCapacity, shelfInsets, sizeHorizontalShelves, stepShelf } from './components/shelfLayout.ts';
 import { brandName, themePreference } from './data/appearance.ts';
@@ -39,8 +40,23 @@ let savedBrowse: HTMLElement | undefined;
 const initialPose = (): CasePose => ({angle:initialCaseAngle, open:false, manual:false});
 let detailArtworkRequest: AbortController | null = null;
 const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined };
-app.addEventListener('load',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');},true);
-app.addEventListener('error',event=>{const image=event.target as HTMLElement;if(image.classList?.contains('authentic-front')||image.classList?.contains('authentic-back')||image.classList?.contains('authentic-disc'))image.remove();},true);
+app.addEventListener('load',event=>{
+  const image=event.target as HTMLElement;
+  if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');
+  if(image.classList?.contains('authentic-spine'))image.closest('.case-spine')?.classList.add('spine-loaded');
+},true);
+app.addEventListener('error',event=>{
+  const image=event.target;
+  if(!(image instanceof HTMLImageElement))return;
+  if(image.dataset.backdrops){
+    const fallbacks:string[]=JSON.parse(image.dataset.backdrops);
+    const next=fallbacks.shift();
+    if(next){image.dataset.backdrops=JSON.stringify(fallbacks);image.src=next;return;}
+    image.remove();
+  }else if(image.matches('.authentic-front,.authentic-back,.authentic-disc,.authentic-spine,.preview-spine')){
+    image.remove();
+  }
+},true);
 async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'> = ['front','back','spine','disc','interior'], signal?: AbortSignal): Promise<ArtworkManifest> {
   const textures={...manifest.textures};
   await Promise.all((['front','back','spine','disc','interior'] as const).map(async kind=>{
@@ -72,8 +88,9 @@ async function loadLocalReference(): Promise<void> {
     if(manifest.availability!=='ready' || !publicTextureUrl(manifest.textures.front)) return;
     const decoded=await decodedManifest(manifest,['front']);
     if(!decoded.textures.front) return;
-    shelfArtwork.set(localReference.id,decoded);
-    setArtwork(localReference.id,decoded);
+    const shelf={...decoded,textures:{...decoded.textures,spine:manifest.textures.spine}};
+    shelfArtwork.set(localReference.id,shelf);
+    setArtwork(localReference.id,shelf);
     if(!titles.some(item=>item.id===localReference.id))titles.push(localReference);
     savedBrowse=undefined;
     if(location.hash==='#local-reference')state.selected=localReference.id;
@@ -93,6 +110,7 @@ async function loadDetailArtwork(id: string): Promise<void> {
     const manifest=await artworkClient.getManifest(id,settings.preset==='performance'?640:1280,controller.signal);
     if(manifest.availability!=='ready')return;
     const decoded=await decodedManifest(manifest,undefined,controller.signal);
+    await caseMotion?.afterPointer();
     const {front,back,spine,disc,interior}=decoded.textures;
     if(controller.signal.aborted||state.selected!==id||!(front||back||spine||disc||interior))return;
     setArtwork(id,decoded);
@@ -142,6 +160,7 @@ const spinePreview = new SpinePreview(app,state.watched);
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
 let launchOverlay: HTMLDialogElement | undefined;
+let launchArtworkRequest: AbortController | undefined;
 
 function saveSettings(): void { localStorage.setItem('retrofin:settings', JSON.stringify({...settings,homeOrder:state.homeOrder,hiddenHome:state.hiddenHome,moviesPrefs:state.libraryPrefs.movies,seriesPrefs:state.libraryPrefs.series})); }
 function currentPrefs():LibraryPrefs { return state.libraryPrefs[state.section==='series'?'series':'movies']; }
@@ -203,7 +222,7 @@ function renderContent(): void {
     layoutShelves();
     return;
   }
-  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd})
+  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front))
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
@@ -263,7 +282,7 @@ function exitInspection(): void {
 
 function toggleCase(): void {
   caseMotion?.toggle();
-  if (!state.pose.open && !app.querySelector('.case-interaction:focus,.viewer-mount:hover')) caseMotion?.resume();
+  if (!state.pose.open && !app.querySelector('.case-interaction:focus-visible')) caseMotion?.resume();
 }
 
 function selectSeason(number: number): void {
@@ -324,6 +343,8 @@ function goHome(restore = true): void {
 function cancelLaunch(): void {
   const wasOpen=Boolean(launchOverlay);
   window.clearTimeout(launchTimer);
+  launchArtworkRequest?.abort();
+  launchArtworkRequest=undefined;
   launchOverlay?.close();
   launchOverlay?.remove();
   launchOverlay = undefined;
@@ -331,7 +352,7 @@ function cancelLaunch(): void {
   if(wasOpen)caseMotion?.refresh();
 }
 
-function launchFor(item:Title, request:PlaybackRequest, resume=false):void {
+function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Season):void {
   cancelLaunch();
   spinePreview.close();
   // A player adapter can prepare this exact item and position while the sequence runs.
@@ -344,7 +365,8 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false):void {
   };
   const mode=motionQuery.matches || state.staticView || settings.animation===0 ? 'off' : settings.launchMode;
   if (mode==='off') {result();return;}
-  const dialog=discLaunch(item,request.title,mode);
+  const override=settings.overrides[item.id];
+  const dialog=discLaunch(item,request.title,mode,season,override);
   const previousFocus=document.activeElement as HTMLElement;
   const finish=()=>{
     cancelLaunch();
@@ -360,6 +382,17 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false):void {
   try { dialog.showModal(); }
   catch { finish(); return; }
   launchTimer=window.setTimeout(finish,launchDuration[mode]);
+  const shelf=shelfArtwork.get(item.id);
+  const artworkId=season?.id ?? (shelf && shelf===getArtwork(item.id) ? item.id : undefined);
+  if(artworkId){
+    const request=new AbortController();
+    launchArtworkRequest=request;
+    void artworkClient.getManifest(artworkId,shelfSize(),request.signal).then(manifest=>{
+      if(!request.signal.aborted && launchOverlay===dialog && manifest.availability==='ready'){
+        paintLaunchArtwork(dialog,item,season,override,manifest);
+      }
+    }).catch(()=>{/* Keep the current edition if the engine is unavailable. */});
+  }
 }
 function launch(episodeIndex?:number):void {
   const item=titles.find(entry=>entry.id===state.selected);
@@ -370,7 +403,7 @@ function launch(episodeIndex?:number):void {
   const resume=resumeEntry(item);
   const request=episode ? {title:episode.title,itemId:item.id,episodeId:episode.id,positionMs:episode.positionMs ?? 0}
     : resume?.request ?? {title:item.name,itemId:item.id,positionMs:0};
-  launchFor(item,request);
+  launchFor(item,request,false,episode ? season : resume?.season ?? season);
 }
 
 function activateMedia(button:HTMLElement):void {
@@ -378,7 +411,7 @@ function activateMedia(button:HTMLElement):void {
   if (!item) return;
   if (button.hasAttribute('data-resume')) {
     const resume=resumeEntry(item);
-    if(resume)launchFor(item,resume.request,true);
+    if(resume)launchFor(item,resume.request,true,resume.season);
   } else openTitle(item.id);
 }
 
@@ -657,16 +690,15 @@ app.addEventListener('keydown', event => {
   }
 });
 app.addEventListener('focusin',event=>{
-  if (!(event.target as HTMLElement).matches('.case-interaction')) return;
+  if (!(event.target as HTMLElement).matches('.case-interaction:focus-visible')) return;
   caseMotion?.pause();
 });
 app.addEventListener('focusout',event=>{
   if (!(event.target as HTMLElement).matches('.case-interaction')) return;
   caseMotion?.resume();
 });
-app.addEventListener('pointerout',event=>{
-  const mount=(event.target as HTMLElement).closest('.viewer-mount');
-  if(mount && !mount.contains(event.relatedTarget as Node|null) && !app.querySelector('.case-interaction:focus')) caseMotion?.resume();
+app.addEventListener('dragstart',event=>{
+  if((event.target as Element).closest('.viewer-mount,.media-card,.spine-preview,.disc-launch'))event.preventDefault();
 });
 // WebKit can omit the compatibility click after a tap on the 3D case.
 app.addEventListener('touchend',event=>{

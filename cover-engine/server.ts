@@ -152,7 +152,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (manifest.availability !== 'ready' || !Object.values(manifest.textures).some(Boolean)) return [];
           return [{
             ...manifest,
-            textures:{front:manifest.textures.front,back:null,spine:null,disc:null,interior:null,original:null},
+            textures:{front:manifest.textures.front,back:null,spine:manifest.textures.spine,disc:null,interior:null,original:null},
             provenance:null,crop:null,alternates:[],generation:null,surfaceProvenance:undefined
           }];
         });

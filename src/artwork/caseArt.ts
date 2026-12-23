@@ -1,0 +1,33 @@
+import type { ArtworkManifest } from '../../cover-engine/manifest.ts';
+import type { Season, Title } from '../data/media.ts';
+import { publicTextureUrl } from './client.ts';
+import { getArtwork } from './state.ts';
+
+const fixtureIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
+
+// Media supplied by an adapter must use a same-origin image route.
+export function mediaImage(value?: string):string | null {
+  return value && /^\/(?!\/)[a-z0-9/_%.?&=+-]+$/i.test(value) ? value : null;
+}
+
+export function caseArt(item:Title, season?:Season, manifest?:ArtworkManifest) {
+  const edition=manifest ?? (season?.id ? getArtwork(season.id) : undefined);
+  const itemArt=getArtwork(item.id);
+  const surface=(kind:'front'|'back'|'spine'|'disc'|'interior')=>
+    publicTextureUrl(edition?.textures[kind]) ?? publicTextureUrl(itemArt?.textures[kind]);
+  return {
+    front:publicTextureUrl(edition?.textures.front) ?? mediaImage(season?.artwork) ?? surface('front') ?? mediaImage(item.poster),
+    back:surface('back'), spine:surface('spine'), disc:surface('disc'), interior:surface('interior'),
+    suggestedCase:edition?.suggestedCase ?? itemArt?.suggestedCase
+  };
+}
+
+export function mediaBackdrops(item:Title, previewFront?:string | null):string[] {
+  return [...new Set([
+    mediaImage(item.backdrop),
+    mediaImage(item.alternateBackdrop),
+    fixtureIds.includes(item.id) ? `/art/backdrops/${item.id}.webp` : null,
+    mediaImage(previewFront ?? undefined),
+    caseArt(item).front
+  ].filter((url):url is string=>Boolean(url)))];
+}

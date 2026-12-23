@@ -21,9 +21,12 @@ export function titleGenres(item: Title): string[] {
 }
 
 export function genreMembership(item: Title, context: QueryContext): string[] {
+  const override = context.genreOverrides?.[item.id];
+  const primary = item.genre.trim();
+  if (!context.allGenres && !override && primary) return [primary];
+
   const genres = titleGenres(item);
   if (context.allGenres) return genres.length ? genres : ['Unknown'];
-  const override = context.genreOverrides?.[item.id];
   return [genres.find(genre => genre === override) ?? genres[0] ?? 'Unknown'];
 }
 const seeded=(id:string)=>{let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);return h>>>0;};

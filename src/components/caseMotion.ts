@@ -8,6 +8,8 @@ export class CaseMotion {
   private visible = false;
   private pointer?: {id: number; x: number; y: number; start: number; moved: boolean};
   private skipClick = false;
+  private mount: HTMLElement;
+  private releaseWaiters: Array<() => void> = [];
 
   constructor(
     private stage: HTMLElement,
@@ -15,6 +17,8 @@ export class CaseMotion {
     readonly pose: CasePose,
     private options: () => {enabled: boolean; staticView: boolean; seconds: number}
   ) {
+    this.mount = stage.querySelector<HTMLElement>('.viewer-mount')!;
+    this.mount.addEventListener('lostpointercapture', this.end);
     this.observer = new IntersectionObserver(([entry]) => {
       this.visible = entry.isIntersecting;
       this.refresh();
@@ -28,15 +32,16 @@ export class CaseMotion {
 
   private stop(): void {
     if (!this.animation) return;
-    const elapsed = Number(this.animation.currentTime ?? 0) % this.duration;
-    this.pose.angle += 360 * elapsed / this.duration;
+    const duration = Number(this.animation.effect?.getTiming().duration) || this.duration;
+    const elapsed = Number(this.animation.currentTime ?? 0) % duration;
+    this.pose.angle = (this.pose.angle + 360 * elapsed / duration) % 360;
     this.animation.cancel();
     this.animation = undefined;
   }
 
   readonly refresh = (): void => {
     const {enabled, staticView} = this.options();
-    const spin = enabled && !staticView && !this.pose.open && !this.pose.manual && this.visible && !document.hidden;
+    const spin = enabled && !staticView && !this.pose.open && !this.pose.manual && !this.pointer && this.visible && !document.hidden;
     if (spin && !this.animation) {
       this.paint();
       this.animation = this.rotator.animate(
@@ -52,7 +57,7 @@ export class CaseMotion {
 
   private paint(): void {
     const staticView = this.options().staticView;
-    this.rotator.style.setProperty('--angle', `${this.pose.open ? -14 : staticView && !this.pose.manual ? 0 : this.pose.angle}deg`);
+    this.rotator.style.setProperty('--angle', `${this.pose.open ? -14 : this.pose.angle}deg`);
     this.stage.classList.toggle('case-static', staticView);
     this.stage.classList.toggle('case-open', this.pose.open);
     this.rotator.classList.toggle('is-open', this.pose.open);
@@ -78,41 +83,64 @@ export class CaseMotion {
   toggle(): void {
     this.pause();
     this.pose.open = !this.pose.open;
-    this.pose.angle = this.pose.open ? -14 : initialCaseAngle;
+    if(!this.pose.open) this.pose.angle = initialCaseAngle;
     this.refresh();
   }
 
   down(event: PointerEvent): void {
-    if (!event.isPrimary || event.button !== 0) return;
+    if (!event.isPrimary || event.button !== 0 || this.pointer) return;
+    if(event.pointerType==='mouse')event.preventDefault();
     this.skipClick = false;
-    this.pause();
-    this.pointer = {id:event.pointerId, x:event.clientX, y:event.clientY, start:this.pose.angle, moved:false};
+    this.pose.manual=false;
+    this.pointer = {id:event.pointerId,x:event.clientX,y:event.clientY,start:this.pose.angle,moved:false};
+    this.refresh();
+    this.pointer.start=this.pose.angle;
+    this.mount.setPointerCapture(event.pointerId);
   }
 
   move(event: PointerEvent): void {
-    const p = this.pointer;
-    if (!p || p.id !== event.pointerId) return;
-    const dx = event.clientX - p.x;
-    const dy = event.clientY - p.y;
-    if (!p.moved && (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(dy))) return;
-    if (!p.moved) this.rotator.setPointerCapture(event.pointerId);
-    p.moved = this.skipClick = true;
-    if (this.pose.open || this.options().staticView) return;
-    this.pose.angle = p.start + dx * 0.7;
-    this.paint();
+    const pointer=this.pointer;
+    if (!pointer || pointer.id!==event.pointerId) return;
+    const dx=event.clientX-pointer.x, dy=event.clientY-pointer.y;
+    if(!pointer.moved && Math.hypot(dx,dy)<5)return;
+    this.skipClick=true;
+    if(!pointer.moved && Math.abs(dy)>Math.abs(dx))return;
+    pointer.moved=true;
+    if(this.pose.open || this.options().staticView)return;
+    this.pose.angle=pointer.start+dx*.7;
+    this.rotator.style.setProperty('--angle',`${this.pose.angle}deg`);
   }
 
-  end(event: PointerEvent): void {
-    if (this.pointer?.id === event.pointerId) this.pointer = undefined;
+  readonly end = (event: PointerEvent):void => {
+    if(this.pointer?.id!==event.pointerId)return;
+    this.pointer=undefined;
+    if(event.type!=='pointerup')this.skipClick=true;
+    this.refresh();
+    this.flushWaiters();
+  };
+
+  afterPointer(): Promise<void> | undefined {
+    if(this.pointer)return new Promise(resolve=>this.releaseWaiters.push(resolve));
+  }
+
+  private flushWaiters():void {
+    if(!this.releaseWaiters.length)return;
+    const waiters=this.releaseWaiters.splice(0);
+    window.setTimeout(()=>{for(const release of waiters)release();},0);
   }
 
   activate(): void {
-    if (!this.skipClick) this.toggle();
+    if (!this.skipClick) {
+      this.toggle();
+      if (!this.pose.open) this.resume();
+    }
     this.skipClick = false;
   }
 
   destroy(): void {
     this.stop();
+    this.mount.removeEventListener('lostpointercapture',this.end);
+    this.flushWaiters();
     this.observer.disconnect();
     document.removeEventListener('visibilitychange', this.refresh);
   }

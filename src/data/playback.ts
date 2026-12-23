@@ -1,4 +1,4 @@
-import type { Title } from './media.ts';
+import type { Season, Title } from './media.ts';
 
 export interface PlaybackRequest {
   title: string;
@@ -11,6 +11,7 @@ export interface ResumeEntry {
   progress: number;
   remaining?: string;
   episode?: string;
+  season?: Season;
   request: PlaybackRequest;
 }
 
@@ -29,7 +30,7 @@ export function resumeEntry(item: Title): ResumeEntry | undefined {
   const positionMs = episode?.positionMs ?? item.positionMs ?? Math.round(duration*60000*progress/100);
   const left = Math.ceil((duration*60000-positionMs)/60000);
   return {
-    progress,
+    progress,season,
     remaining: duration && left>0 ? (left>=60 ? `${Math.floor(left/60)}h ${left%60}m` : `${left}m`) : undefined,
     episode: season && episode ? `S${season.number} E${episodeIndex+1} · ${episode.title}` : undefined,
     request: {title:episode?.title ?? item.name,itemId:item.id,episodeId:episode?.id,positionMs}

@@ -3,12 +3,12 @@ export type Format = 'DVD' | 'Blu-ray';
 export type View = 'cover' | 'spine' | 'showcase';
 
 export interface Episode { id?: string; positionMs?: number; title: string; duration: string; description: string; watched?: boolean; progress?: number }
-export interface Season { number: number; episodes: Episode[]; artwork?: string }
+export interface Season { id?: string; number: number; episodes: Episode[]; artwork?: string }
 export interface Title {
   id: string; name: string; kicker: string; year: number; kind: Kind;
   format: Format; genre: string; runtime: string; rating: string; synopsis: string;
   palette: string; mark: string; art: string; shelf: string;
-  seasons?: Season[]; progress?: number; positionMs?: number; resolution?: number; logo?: string;
+  seasons?: Season[]; progress?: number; positionMs?: number; resolution?: number; logo?: string; backdrop?:string; alternateBackdrop?:string; poster?:string;
   genres?: string[]; studio?: string; director?: string; franchise?: string; tags?: string[]; status?: string; features?: string[]; videoType?: string; hdr?: string; audioLanguages?: string[]; subtitleLanguages?: string[]; communityRating?: number; criticRating?: number; dateAdded?: string; dateShowAdded?: string; dateEpisodeAdded?: string; datePlayed?: string;
 }
 

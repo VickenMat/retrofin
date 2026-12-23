@@ -100,16 +100,18 @@ test('details render the selected backdrop and scroll complete cast cards at mob
 test('one viewport-contained spine preview follows hover and directional focus',async({page})=>{
   await page.setViewportSize({width:760,height:820});
   await page.goto('/');
+  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
   await page.locator('[data-view="spine"]').click();
   const movies=page.locator('[data-shelf=movies]');
   const first=movies.locator('.media-card').first();
   const second=movies.locator('.media-card').nth(1);
-  const before=await second.boundingBox();
+  const position=()=>second.evaluate(el=>[el.offsetLeft,el.offsetTop,el.offsetWidth,el.offsetHeight]);
+  const before=await position();
   await first.hover();
   const popup=page.getByRole('tooltip');
   await expect(popup).toContainText('Night Drive');
   await expect(popup.locator('.cover-image')).toBeVisible();
-  expect(await second.boundingBox()).toEqual(before);
+  expect(await position()).toEqual(before);
   await first.focus();
   await page.keyboard.press('ArrowRight');
   await expect(second).toBeFocused();

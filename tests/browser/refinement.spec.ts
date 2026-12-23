@@ -5,6 +5,7 @@ const artifactDir=join(process.cwd(),'test-artifacts','refinement',process.env.R
 
 test('library grouping, wall, filters, sorting, focus restoration and preferences',async({page})=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto('/');
+ if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
  await expect(page.locator('.shelf-section[data-shelf="Adventure"]')).toBeVisible();
  await expect(page.locator('[data-library-sort]')).toHaveValue('name');
@@ -54,7 +55,7 @@ for(const theme of benchmarkThemes)for(const count of [100,1000,10000])test(`${t
   observer.disconnect();return {count,renderMs,nodes,cards,focusMs,frames,droppedFrames:frames.filter(value=>value>20).length,longTasks,heap};
  },count);
  const sorted=[...result.frames].sort((a,b)=>a-b);const p95=sorted[Math.floor(sorted.length*.95)];
- const output=join(process.cwd(),'test-artifacts','theme-collection','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+ const output=join(process.cwd(),'test-artifacts','physical-realism','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
  mkdirSync(output,{recursive:true});
  writeFileSync(join(output,`synthetic-${count}.json`),JSON.stringify({...result,p95},null,2));
  expect(result.cards).toBeLessThan(250);expect(result.nodes).toBeLessThan(10000);

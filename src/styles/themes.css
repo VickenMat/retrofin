@@ -242,5 +242,5 @@
 }
 @media (forced-colors:active) {
   #app :is(.shelf-surface,.shelf-edge) { border-color:CanvasText; }
-  #app :is(.media-card:focus-visible .case-shell,.case-interaction:focus-visible .viewer-mount) { outline-color:Highlight; }
+  #app .media-card:focus-visible .case-shell { outline-color:Highlight; }
 }

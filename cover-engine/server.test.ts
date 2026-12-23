@@ -76,6 +76,7 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     assert.equal(shelves.length,2);
     assert.equal(shelves[0].textures.front.artworkId,record.id);
     assert.equal(shelves[0].textures.front.height <= 400,true);
+    assert.equal(shelves[0].textures.spine.artworkId,record.id);
     assert.equal(shelves[0].textures.original,null);
     assert.equal((await fetch(`${base}/v1/admin/generation/jobs`,{headers:auth}).then(responseJson)).length,0);
     assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=999`, { headers: { Cookie: cookie } })).status, 400);
