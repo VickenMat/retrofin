@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { Script } from 'node:vm';
 import { startCoverServer } from './server.ts';
+import { mockCatalog } from './manifest.ts';
 const responseJson = async (response: Response): Promise<any> => response.json();
 
 test('admin page JavaScript parses', async () => {
@@ -31,6 +32,9 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     const auth = { ...origin, Cookie: cookie, 'x-cover-admin': '1' };
     const initial = await fetch(`${base}/v1/media/fictional-copper-planet/manifest`, { headers: { Cookie: cookie } });
     assert.equal((await responseJson(initial)).availability, 'missing');
+    const shelfUrl = `${base}/v1/artwork/shelves?size=400`;
+    assert.equal((await fetch(shelfUrl)).status,401);
+    assert.deepEqual(await responseJson(await fetch(shelfUrl,{headers:{Cookie:cookie}})),[]);
     assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: Buffer.from('bad') })).status, 400);
     assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/octet-stream' }, body: image })).status, 403);
     const imported = await fetch(`${base}/v1/media/fictional-copper-planet/artwork`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: image });
@@ -39,6 +43,7 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     assert.equal(record.width, 900);
     assert.equal(record.variants.front_640.width > 0, true);
     assert.equal((await responseJson(await fetch(`${base}/v1/media/fictional-copper-planet/manifest`, { headers: { Cookie: cookie } }))).availability, 'pending_review');
+    assert.deepEqual(await responseJson(await fetch(shelfUrl,{headers:{Cookie:cookie}})),[]);
     const preview = await fetch(`${base}${record.variants.original.url}`, { headers: { Cookie: cookie } });
     assert.equal(preview.headers.get('content-type'), 'image/png');
     assert.deepEqual(Buffer.from(await preview.arrayBuffer()), image);
@@ -56,6 +61,12 @@ test('local HTTP import, preview, crop, confirm, pin and manifest workflow', asy
     const small = await responseJson(await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=400`, { headers: { Cookie: cookie } }));
     assert.equal(small.textures.front.height <= 400, true);
     assert.equal(small.textures.interior, null);
+    const shelves = await responseJson(await fetch(shelfUrl,{headers:{Cookie:cookie}}));
+    assert.equal(shelves.length,1);
+    assert.equal(shelves[0].textures.front.artworkId,record.id);
+    assert.equal(shelves[0].textures.front.height <= 400,true);
+    assert.equal(shelves[0].textures.original,null);
+    assert.equal((await fetch(`${base}/v1/admin/generation/jobs`,{headers:auth}).then(responseJson)).length,0);
     assert.equal((await fetch(`${base}/v1/media/fictional-copper-planet/manifest?size=999`, { headers: { Cookie: cookie } })).status, 400);
     const discImport = await fetch(`${base}/v1/media/fictional-copper-planet/artwork?kind=disc`, { method: 'POST', headers: { ...auth, 'content-type': 'application/octet-stream' }, body: image });
     assert.equal(discImport.status, 201);
@@ -101,7 +112,8 @@ test('watched directory admin endpoints preserve v1 manifest and hide source pat
 
 test('authenticated generation API adds v1 surface provenance without changing legacy fields', async () => {
   const root = await mkdtemp(join(tmpdir(), 'retrofin-http-gen-'));
-  const service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+  const catalog = {...mockCatalog,'beta-title':{itemId:'beta-title',kind:'movie' as const,title:'Beta test title'}};
+  const service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret', catalog });
   try {
     const login = await fetch(`${service.url}/v1/session`, { method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-only-secret' }) });
     const cookie = login.headers.get('set-cookie')!.split(';')[0]!;
@@ -119,5 +131,14 @@ test('authenticated generation API adds v1 surface provenance without changing l
     assert.equal(manifest.generation.status, 'complete');
     const jobs = await responseJson(await fetch(`${service.url}/v1/admin/generation/jobs`, { headers: { Cookie: cookie } }));
     assert.equal(jobs[0].status, 'complete');
+    const beta = await fetch(`${service.url}/v1/admin/generation`, {
+      method:'POST',headers:auth,body:JSON.stringify({mediaId:'beta-title',kinds:['front']})
+    });
+    assert.equal(beta.status,202);
+    await service.generation.drain();
+    const betaSelection = await fetch(`${service.url}/v1/media/beta-title/manifest`,{
+      headers:{Cookie:cookie}
+    }).then(responseJson);
+    assert.equal(betaSelection.textures.front.authenticity,'generated');
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });

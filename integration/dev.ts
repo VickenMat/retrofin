@@ -4,11 +4,25 @@ import { resolve } from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import sharp from 'sharp';
 import { startCoverServer } from '../cover-engine/server.ts';
+import { mockCatalog } from '../cover-engine/manifest.ts';
+import { titles } from '../src/data/media.ts';
 import { proxyArtwork } from './proxy.ts';
 
 const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
 const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
-const engine = await startCoverServer({dataDirectory:resolve('.cover-engine-data'),port:enginePort});
+const catalog = {
+  ...mockCatalog,
+  ...Object.fromEntries(titles.map(item => [item.id,{
+    itemId:item.id, kind:item.kind, title:item.name, year:item.year, videoHeight:item.resolution
+  }]))
+};
+const engine = await startCoverServer({
+  dataDirectory:resolve(process.env.RETROFIN_COVER_DATA ?? '.cover-engine-data'),port:enginePort,catalog,
+  metadata:Object.fromEntries(titles.map(item=>[item.id,{
+    identity:catalog[item.id]!,synopsis:item.synopsis,genres:[item.genre,...(item.genres??[])],
+    contentRating:item.rating,subtitleLanguages:item.subtitleLanguages
+  }]))
+});
 async function importLocalReference(): Promise<void> {
   const path = resolve(process.env.RETROFIN_SPECTRE_PATH ?? '../retrofin/references/spectre-full-wrap.webp');
   let data: Buffer;

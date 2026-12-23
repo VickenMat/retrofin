@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-const shots = join(process.cwd(),'test-artifacts','screenshots');
+const shots = join(process.cwd(),'test-artifacts','screenshots',process.env.RETROFIN_BROWSER || '');
 mkdirSync(shots,{recursive:true});
 const shot = (page: import('@playwright/test').Page, name: string) => page.screenshot({path:join(shots,`${name}.png`),animations:'disabled'});
 
@@ -52,18 +52,15 @@ test('details, geometry and remote viewer controls', async ({page}) => {
   await expect(page.locator('.disc-hub')).toHaveCount(1);
   await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','317px');
   await shot(page,'movie-details');
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await expect(page.locator('.viewer-rotator')).toHaveClass(/face-back/);
-  await expect(page.locator('.viewer-rotator')).toHaveCSS('--angle','180deg');
-  await page.getByRole('button',{name:'Spine',exact:true}).click();
-  await expect(page.locator('.viewer-rotator')).toHaveCSS('--angle','-90deg');
-  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.getByRole('button',{name:'Inspect case'}).click();
+  await expect(page.locator('.viewer-rotator')).toBeFocused();
+  const angle=await page.locator('.viewer-rotator').evaluate(el=>el.style.getPropertyValue('--angle'));
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.viewer-rotator')).not.toHaveCSS('--angle',angle);
+  await page.keyboard.press('Enter');
   await expect(page.locator('.viewer-rotator')).toHaveClass(/is-open/);
-  await page.locator('.viewer-rotator').focus();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button',{name:'Exit inspection'})).toBeFocused();
-  await page.getByRole('button',{name:'Exit inspection'}).click();
-  await expect(page.getByRole('button',{name:'Back to library'})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Inspect case'})).toBeFocused();
   await expect(page.locator('.related .case-shell')).toHaveCount(5);
   await shot(page,'more-like-this');
 });
@@ -88,7 +85,8 @@ test('series, television mode and mobile layout', async ({page}) => {
 });
 
 test('local Spectre wrap maps front, back, spine and open case without tracking art', async ({page}) => {
-  test.skip(!existsSync('references/spectre-full-wrap.webp'), 'Local reference artwork is not distributed with the repository');
+  const reference = process.env.RETROFIN_SPECTRE_PATH ?? 'references/spectre-full-wrap.webp';
+  test.skip(!existsSync(reference), 'Local reference artwork is not distributed with the repository');
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
@@ -96,7 +94,7 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
   await page.locator('[data-override-format]').selectOption('DVD');
   await page.locator('[data-settings-category="Artwork"]').click();
   await page.locator('[data-wrap-title]').selectOption('night-drive');
-  await page.locator('[data-wrap-file]').setInputFiles('references/spectre-full-wrap.webp');
+  await page.locator('[data-wrap-file]').setInputFiles(reference);
   await page.locator('[data-crop="backEnd"]').fill('47.36');
   await page.locator('[data-crop="backEnd"]').dispatchEvent('change');
   await page.locator('[data-crop="spineEnd"]').fill('52.64');
@@ -104,19 +102,12 @@ test('local Spectre wrap maps front, back, spine and open case without tracking 
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.locator('[data-focus-key="movies:night-drive"]').click();
   await expect(page.locator('.viewer-case')).toHaveClass(/has-wrap/);
+  await page.getByRole('button',{name:'Inspect case'}).click();
   await shot(page,'spectre-three-quarter');
-  await page.getByRole('button',{name:'Front',exact:true}).click();
-  await shot(page,'spectre-front');
-  await page.getByRole('button',{name:'Back',exact:true}).click();
-  await page.waitForTimeout(450);
-  await expect(page.locator('.viewer-rotator')).toHaveClass(/face-back/);
-  expect(await page.locator('.viewer-stage').evaluate(element => getComputedStyle(element,'::after').backgroundImage)).toContain('blob:');
-  await shot(page,'spectre-back');
-  await page.getByRole('button',{name:'Spine',exact:true}).click();
-  await expect(page.locator('.viewer-rotator')).toHaveClass(/face-spine/);
-  expect(await page.locator('.viewer-stage').evaluate(element => getComputedStyle(element,'::after').backgroundImage)).toContain('blob:');
-  await shot(page,'spectre-spine');
-  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.locator('.wrap-front-img')).toHaveAttribute('src',/^blob:/);
+  await expect(page.locator('.wrap-back-img')).toHaveAttribute('src',/^blob:/);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.viewer-rotator')).toHaveClass(/is-open/);
   await shot(page,'spectre-open');
 });
 

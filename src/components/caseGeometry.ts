@@ -26,11 +26,3 @@ export function wrapCrop(backEnd: number, spineEnd: number) {
     spinePosition: (back + spine) / 2,
   };
 }
-
-export function visibleFace(angle: number, open: boolean): 'front'|'back'|'spine'|'interior' {
-  if(open) return 'interior';
-  const normalized=((angle%360)+360)%360;
-  if(normalized >= 135 && normalized <= 225) return 'back';
-  if((normalized >= 45 && normalized < 135) || (normalized > 225 && normalized <= 315)) return 'spine';
-  return 'front';
-}

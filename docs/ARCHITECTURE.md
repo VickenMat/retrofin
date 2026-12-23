@@ -31,3 +31,13 @@ Integration Alpha retains independent frontend and Cover Engine modules. A local
 ## Product refinement browsing module
 
 `src/data/catalog.ts` owns grouping, stable sorting, composable filtering, metadata and saved preference validation. `src/components/browse.ts` renders the toolbar, grouped native-scrolling shelves and incrementally loaded vertical wall. `src/main.ts` delegates controls, persists browser preferences and retains the existing event delegation and Cover Engine manifest flow. `src/components/refinementSettings.ts` defines settings categories and Home controls. The browser benchmark hook is gated by `import.meta.env.DEV` and removed from production builds. No Jellyfin media or playback API is connected; `docs/FEATURE_PARITY.md` tracks the boundary.
+
+## ADR 005 • Integration Beta renderer and library layout
+
+Keep CSS 3D for the single selected case. Replace the former decorative open-state panel with a hinge that carries both faces of the lid. Authentic print is painted on the physical back face so it stays readable during rotation. The same renderer works for mouse drag, touch, directional inspection and static views. Browser inspection and active frame sampling gate renderer changes. A second renderer would add a loading path and requires evidence of a geometry or performance failure on target devices.
+
+`CaseMotion` uses a Web Animations API transform on the mounted case. Intersection and document visibility callbacks stop it when it cannot be seen. Manual input, opening and reduced motion suspend it as well. Navigation disposes the observer and animation before replacing the case. Details art can upgrade from a shelf derivative to a larger derivative, and returning restores the shelf derivative, focus and scroll position.
+
+`shelfLayout` uses measured card width, gap and container width to fit complete cases. Horizontal racks use native scroll snapping. Vertical shelves use the same capacity calculation with the saved upper limit. Resize observation and view changes update layout while preserving focus. The default name sort reuses one collator and skips full metadata construction. The artwork and query caches, grouped per-shelf card limit and incremental wall remain in effect.
+
+When moving between a case and its library, retain one detached browse view and restore it with its previous scroll and focus. Invalidate it when user-data filters may change, artwork is updated, the search changes or the user changes sections. This avoids rebuilding a grouped page on each inspection while bounding the retained browse DOM to one page.

@@ -11,20 +11,32 @@ export const defaultLibraryPrefs = ():LibraryPrefs => ({groupBy:'genre',sortBy:'
 export const filterLabels:Record<FilterKey,string>={watched:'Watched',unwatched:'Unwatched',inProgress:'In progress',favorites:'Favorites',status:'Series status',feature:'Features',videoType:'Video type',genre:'Genres',rating:'Parental rating',tag:'Tags',year:'Release year',resolution:'Resolution',hdr:'Dynamic range',audio:'Audio language',subtitle:'Subtitle language',caseType:'Case type',artwork:'Artwork availability',authenticity:'Artwork authenticity'};
 export const filterKeys=Object.keys(filterLabels) as FilterKey[];
 export const nativeFilters=new Set<FilterKey>(['watched','unwatched','inProgress','favorites','status','feature','videoType','genre','rating','tag','year','resolution','hdr','audio','subtitle']);
-export interface QueryContext { favorites:ReadonlySet<string>; watched:ReadonlySet<string>; artwork?:ReadonlyMap<string,string>; overrides?:Readonly<Record<string,Format>>; }
+export interface QueryContext { favorites:ReadonlySet<string>; watched:ReadonlySet<string>; artwork?:ReadonlyMap<string,string>; overrides?:Readonly<Record<string,Format>>; genreOverrides?:Readonly<Record<string,string>>; allGenres?:boolean; }
 export interface CatalogGroup { key:string; items:Title[]; }
-const alpha=(a:string,b:string)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
+const alpha = collator.compare;
+
+export function titleGenres(item: Title): string[] {
+  return [...new Set([item.genre, ...(item.genres ?? [])].map(genre => genre.trim()).filter(Boolean))];
+}
+
+export function genreMembership(item: Title, context: QueryContext): string[] {
+  const genres = titleGenres(item);
+  if (context.allGenres) return genres.length ? genres : ['Unknown'];
+  const override = context.genreOverrides?.[item.id];
+  return [genres.find(genre => genre === override) ?? genres[0] ?? 'Unknown'];
+}
 const seeded=(id:string)=>{let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);return h>>>0;};
 const parseRuntime=(value:string)=>{const h=/([0-9]+)h/.exec(value),m=/([0-9]+)m/.exec(value);return (h?Number(h[1])*60:0)+(m?Number(m[1]):0);};
 export function metadata(item:Title,context:QueryContext) {
   const index=seeded(item.id), details=titles.length>100?{studio:['Horizon Pictures','Northlight Films','Arcway Studio'][index%3],director:['Elena Brooks','Nolan Reeves','Sofia Marin','Daniel Kessler','Mina Cho'][index%5]}:demoDetails(item), collection=collections.find(c=>c.itemIds.includes(item.id));
-  const genres=[item.genre,...(item.genres||[])];
+  const genres=titleGenres(item);
   return {
     genre:genres, studio:item.studio||details.studio, director:item.director||details.director, franchise:item.franchise||collection?.name||'',
     year:String(item.year), parentalRating:item.rating, decade:`${Math.floor(item.year/10)*10}s`, rating:item.rating, tag:item.tags||[item.shelf],
     status:item.kind==='series'?(item.status||'Continuing'):'',feature:item.features||[],videoType:item.videoType||'Video',
     resolution:String(item.resolution||1080)+'p',hdr:item.hdr||'SDR',audio:item.audioLanguages||['English'],subtitle:item.subtitleLanguages||['English'],
-    caseType:visualFormat(item,context.overrides?.[item.id]),artwork:context.artwork?.has(item.id)?'Available':'Generated fallback',authenticity:context.artwork?.get(item.id)||'Generated fallback',
+    caseType:visualFormat(item,context.overrides?.[item.id]),artwork:context.artwork?.has(item.id)?'Available':'Basic fallback',authenticity:context.artwork?.get(item.id)||'Basic fallback',
     watched:context.watched.has(item.id)?'Yes':'No',unwatched:context.watched.has(item.id)?'No':'Yes',
     inProgress:item.progress&&item.progress>0&&item.progress<100?'Yes':'No',favorites:context.favorites.has(item.id)?'Yes':'No',
     communityRating:item.communityRating??(6+(index%34)/10),criticRating:item.criticRating??(50+index%45),
@@ -40,17 +52,24 @@ export function filterCatalog(items:readonly Title[],filters:Filters,context:Que
   });
 }
 export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=false,context:QueryContext={favorites:new Set(),watched:new Set()}):Title[] {
-  return items.map((item,index)=>({item,index,meta:metadata(item,context)})).sort((a,b)=>{
-    const key=sortBy==='releaseDate'?'year':sortBy;
-    const av=key==='name'?a.item.name:a.meta[key],bv=key==='name'?b.item.name:b.meta[key];
-    const comparison=typeof av==='number'&&typeof bv==='number'?av-bv:alpha(String(av),String(bv));
-    return (descending?-comparison:comparison)||a.index-b.index;
-  }).map(entry=>entry.item);
+  const key = sortBy === 'releaseDate' ? 'year' : sortBy;
+  // Name is the default path. Avoid constructing metadata for every item in a large library.
+  const entries = items.map((item, index) => ({
+    item, index,
+    value: key === 'name' ? item.name : key === 'random' ? seeded(item.id) : metadata(item, context)[key]
+  }));
+  entries.sort((a, b) => {
+    const comparison = typeof a.value === 'number' && typeof b.value === 'number'
+      ? a.value - b.value
+      : alpha(String(a.value), String(b.value));
+    return (descending ? -comparison : comparison) || a.index - b.index;
+  });
+  return entries.map(entry => entry.item);
 }
 export function groupCatalog(items:readonly Title[],groupBy:GroupBy,sortBy:SortBy,descending:boolean,context:QueryContext):CatalogGroup[] {
   if(groupBy==='none')return [{key:'All titles',items:sortCatalog(items,sortBy,descending,context)}];
   const groups=new Map<string,Title[]>();
-  for(const item of items){const value=groupBy==='genre'?[item.genre,...(item.genres||[])]:metadata(item,context)[groupBy];for(const key of Array.isArray(value)?value:[value||'Unknown']){
+  for(const item of items){const value=groupBy==='genre'?genreMembership(item,context):metadata(item,context)[groupBy];for(const key of Array.isArray(value)?value:[value||'Unknown']){
     if(!groups.has(key))groups.set(key,[]);groups.get(key)!.push(item);
   }}
   return [...groups].sort(([a],[b])=>alpha(a,b)).map(([key,values])=>({key,items:sortCatalog(values,sortBy,descending,context)}));

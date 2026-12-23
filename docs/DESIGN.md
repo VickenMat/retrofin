@@ -31,3 +31,13 @@ Actions use buttons, controls have accessible names, focus is visible and the vi
 ## Product refinement (2026-12-23)
 
 The default canvas is matte charcoal (`#101113`) with neutral surfaces (`#191b1e`), warm white type (`#f2f2f2`) and subtle amber (`#c9a36c`). Shelf surfaces are dark walnut with a clean edge and low contact shadow. Permanent case shadows are reduced, the decorative viewer halo is removed and the header no longer blurs the page. Material, accent and light controls remain configurable. Genre shelves continue to show physical cases without a marketing hero. The library toolbar uses compact functional controls; see [BROWSING.md](BROWSING.md).
+
+## Integration Beta
+
+Video Store is the default. The deep blue canvas, black racks and muted yellow genre signage frame straight, closely spaced cases. Home Cinema Light and Dark use the same structure and controls. The light variant pairs an off-white canvas with black shelves, and the dark variant pairs charcoal with walnut. Theme tokens set surfaces, text, accents and rack materials. Explicit accent and material overrides are available after choosing a preset. The Theme and Header brand settings persist in the prototype's local browser profile.
+
+Case labels sit below the rack and appear on hover or focus. Each case always has an accessible name. Shelf arrows advance a complete case at a time and touch uses native snap scrolling. The wall wraps into complete rows from the measured layout, up to the user's configured limit. Genre shelves use the catalog's primary genre, the first secondary genre if primary is blank, then Unknown. The browsing settings can choose a different available primary genre or show every matching genre. Filtering still uses all available genres.
+
+Details preserve the right-hand information column at desktop widths. The tabletop uses a single CSS 3D case with proportional DVD and Blu-ray geometry. A continuous left hinge joins the outer art and inner liner of the moving lid. The tray, disc and contact shadow remain grounded while the lid moves. Drag horizontally to rotate, tap or click the case to open it, or use Inspect Case with arrows, Enter and Escape. Manual interaction pauses rotation until Resume Rotation is chosen. Offscreen and hidden views suspend the animation. Reduced motion pauses auto rotation and removes lid transitions.
+
+Disc Launch defaults to Quick for new profiles. Existing Disabled, Quick and Full choices still apply. The local demo dispatches the playback notice independently of the animation, which is optional and skippable.

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const artifactDir=join(process.cwd(),'test-artifacts','refinement');mkdirSync(artifactDir,{recursive:true});
+const artifactDir=join(process.cwd(),'test-artifacts','refinement',process.env.RETROFIN_BROWSER || '');mkdirSync(artifactDir,{recursive:true});
 
 test('library grouping, wall, filters, sorting, focus restoration and preferences',async({page})=>{
  await page.setViewportSize({width:1920,height:1080});await page.goto('/');
@@ -13,7 +13,7 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
  await page.locator('[data-group-value="Drama"]').first().click();
  await expect(page.locator('.wall-mode')).toBeVisible();
  await expect(page.locator('.wall-track')).toHaveCount(1);
- await expect(page.locator('.wall-track .media-card')).toHaveCount(4);
+ await expect(page.locator('.wall-track .media-card')).toHaveCount(2);
  await page.screenshot({path:join(artifactDir,'drama-wall.png'),animations:'disabled'});
  const card=page.locator('.wall-track .media-card').first();await card.focus();const key=await card.getAttribute('data-focus-key');await card.click();
  await page.getByRole('button',{name:'Back to library'}).click();await expect(page.locator(`[data-focus-key="${key}"]`)).toBeFocused();
@@ -45,7 +45,7 @@ for(const count of [100,1000,10000])test(`synthetic catalog ${count} items stays
   let longTasks=0;const observer=new PerformanceObserver(list=>{longTasks+=list.getEntries().length;});try{observer.observe({type:'longtask',buffered:true});}catch{}
   const nodes=document.querySelectorAll('*').length,cards=document.querySelectorAll('.media-card').length;
   const first=document.querySelector('.browse-target') as HTMLElement;first?.focus();const focusStart=performance.now();first?.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));const focusMs=performance.now()-focusStart;
-  const frames:number[]=[];let previous=performance.now();for(let i=0;i<60;i++)await new Promise<void>(resolve=>requestAnimationFrame(now=>{frames.push(now-previous);previous=now;window.scrollBy(0,10);resolve();}));
+  const frames:number[]=[];let previous=performance.now();for(let i=0;i<60;i++)await new Promise<void>(resolve=>requestAnimationFrame(now=>{frames.push(now-previous);previous=now;window.scrollBy({top:10,behavior:'instant'});resolve();}));
   const heap=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize||null;
   observer.disconnect();return {count,renderMs,nodes,cards,focusMs,frames,droppedFrames:frames.filter(value=>value>20).length,longTasks,heap};
  },count);
@@ -60,7 +60,8 @@ test('selected case interaction timing, reduced motion and request activity',asy
   const sample=async(frames=36)=>{const values:number[]=[];let before=performance.now();for(let i=0;i<frames;i++)await new Promise<void>(resolve=>requestAnimationFrame(now=>{values.push(now-before);before=now;resolve();}));values.sort((a,b)=>a-b);return {p95:values[Math.floor(values.length*.95)],dropped:values.filter(value=>value>20).length};};
   const requests=()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('/cover-api/')).length;
   const start=performance.now();(document.querySelector('.browse-target[data-open]') as HTMLElement).click();const selectionMs=performance.now()-start;
-  (document.querySelector('[data-rotate="45"]') as HTMLElement).click();const rotation=await sample();
+  const rotator=document.querySelector('.viewer-rotator') as HTMLElement;
+  rotator.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));const rotation=await sample();
   (document.querySelector('[data-open-case]') as HTMLElement).click();const opening=await sample();
   const beforeIdle=requests();await new Promise(resolve=>setTimeout(resolve,250));const afterIdle=requests();
   const heapBefore=(performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize||null;
@@ -70,15 +71,15 @@ test('selected case interaction timing, reduced motion and request activity',asy
  });
  writeFileSync(join(artifactDir,'selected-case.json'),JSON.stringify(metrics,null,2));
  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/#night-drive');
- await expect(page.locator('.viewer-stage')).toHaveClass(/static-view/);
+ await expect(page.locator('.viewer-stage')).toHaveClass(/case-static/);
  await page.screenshot({path:join(artifactDir,'case-reduced-motion.png'),animations:'disabled'});
 });
 
-test('mobile filtered wall uses two cases per physical shelf without page overflow',async({page})=>{
+test('mobile filtered wall fits complete cases without page overflow',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
  await page.locator('[data-library-group]').selectOption('none');
- await expect(page.locator('.wall-track').first().locator('.media-card')).toHaveCount(2);
+ await expect(page.locator('.wall-track').first().locator('.media-card')).toHaveCount(3);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
  await page.screenshot({path:join(artifactDir,'mobile-wall.png'),animations:'disabled'});
 });

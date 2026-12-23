@@ -5,7 +5,7 @@ import { defaultLibraryPrefs, filterCatalog, groupCatalog, normalizePrefs, sortC
 const context={favorites:new Set(['night-drive']),watched:new Set(['moon-garden'])};
 test('genre groups include multi-genre media and sort alphabetically',()=>{
  const extra:Title={...titles[0]!,id:'extra',name:'A Test Case',genres:['Drama']};
- const groups=groupCatalog([titles[2]!,extra,titles[0]!],'genre','name',false,context);
+ const groups=groupCatalog([titles[2]!,extra,titles[0]!],'genre','name',false,{...context,allGenres:true});
  assert.deepEqual(groups.find(group=>group.key==='Drama')?.items.map(item=>item.name),['A Test Case','Glass Ocean']);
  assert.equal(groups.find(group=>group.key==='Thriller')?.items.length,2);
 });
@@ -27,4 +27,15 @@ test('case-type filter follows displayed case and manual overrides',()=>{
  const item=titles.find(value=>value.id==='glass-ocean')!;
  assert.deepEqual(filterCatalog([item],{caseType:['DVD']},context).map(value=>value.id),[item.id]);
  assert.deepEqual(filterCatalog([item],{caseType:['Blu-ray']},{...context,overrides:{[item.id]:'Blu-ray'}}).map(value=>value.id),[item.id]);
+});
+
+test('the primary genre is deterministic and a valid override is respected', () => {
+ const item: Title = {...titles[0]!, id:'multiple', genre:'Action', genres:['Mystery','Action','Drama']};
+ const groups = (opts: typeof context & {allGenres?:boolean; genreOverrides?:Record<string,string>}) =>
+   groupCatalog([item],'genre','name',false,opts).map(group=>group.key);
+ assert.deepEqual(groups(context),['Action']);
+ assert.deepEqual(groups({...context,genreOverrides:{multiple:'Mystery'}}),['Mystery']);
+ assert.deepEqual(groups({...context,genreOverrides:{multiple:'Wrong'}}),['Action']);
+ assert.deepEqual(groups({...context,allGenres:true}),['Action','Drama','Mystery']);
+ assert.equal(filterCatalog([item],{genre:['Drama']},context).length,1);
 });

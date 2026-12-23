@@ -10,6 +10,7 @@ import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
 import { WatchedArtwork } from './watched.ts';
 import { GenerationService } from './generation-service.ts';
+import { fictionalMetadata, type NormalizedMediaMetadata } from './generation-metadata.ts';
 import { templates, type TemplateId } from './generator.ts';
 import type { GeneratedKind } from './generation-service.ts';
 
@@ -38,14 +39,22 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: typeof mockCatalog; metadata?: Record<string,NormalizedMediaMetadata> }) {
+  const catalog = options.catalog ?? mockCatalog;
   sharp.cache(false);
   sharp.concurrency(2);
   const store = await ArtworkStore.open(options.dataDirectory);
-  const watched = new WatchedArtwork(store, mockCatalog);
+  const watched = new WatchedArtwork(store, catalog);
   await watched.scan();
   watched.start();
-  const generation = new GenerationService(store);
+  const generation = new GenerationService(store, {
+    async getMetadata(id) {
+      const identity = Object.hasOwn(catalog,id) ? catalog[id] : undefined;
+      if (!identity) return undefined;
+      return options.metadata?.[id] ?? fictionalMetadata[id] ?? {identity};
+    },
+    async getArtwork() { return undefined; }
+  });
   void generation.drain();
   const token = options.token ?? randomBytes(32).toString('hex');
   const adminHtml = await readFile(fileURLToPath(new URL('./admin.html', import.meta.url)));
@@ -80,8 +89,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method !== 'GET') checkMutation(req, host, true);
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
         const files = new Map<string, number>();
-        for (const media of Object.values(mockCatalog)) for (const record of store.list(media.itemId)) for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
-        const missingArtwork = Object.values(mockCatalog).filter(media => artworkManifest(store, media).availability === 'missing').length;
+        for (const media of Object.values(catalog)) for (const record of store.list(media.itemId)) for (const output of Object.values(record.derivatives)) files.set(output.path, output.bytes);
+        const missingArtwork = Object.values(catalog).filter(media => artworkManifest(store, media).availability === 'missing').length;
         const imports = watched.overview();
         const generationPending = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status IN ('queued','running','retry') AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
         const generationFailed = Number(store.db.prepare("SELECT COUNT(*) n FROM jobs WHERE status='failed' AND id IN (SELECT job_id FROM generation_requests)").get()?.n ?? 0);
@@ -101,17 +110,17 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
       if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
-      if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, Object.values(mockCatalog).flatMap(media => store.list(media.itemId).map(record => ({ id: record.id, mediaId: media.itemId, title: media.title, kind: record.kind, authenticity: record.authenticity, provider: record.provider, width: record.width, height: record.height, pinned: record.pinned, selected: store.selected(media.itemId, record.kind)?.id === record.id }))));
+      if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, Object.values(catalog).flatMap(media => store.list(media.itemId).map(record => ({ id: record.id, mediaId: media.itemId, title: media.title, kind: record.kind, authenticity: record.authenticity, provider: record.provider, width: record.width, height: record.height, pinned: record.pinned, selected: store.selected(media.itemId, record.kind)?.id === record.id }))));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs());
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req);
         const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true };
         if (url.pathname.endsWith('/bulk')) {
-          if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !mockCatalog[x])) throw new HttpError(400, 'Invalid media IDs');
+          if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !Object.hasOwn(catalog,x))) throw new HttpError(400, 'Invalid media IDs');
           return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
         }
-        if (typeof input.mediaId !== 'string' || !mockCatalog[input.mediaId]) throw new HttpError(404, 'Media item not found');
+        if (typeof input.mediaId !== 'string' || !Object.hasOwn(catalog,input.mediaId)) throw new HttpError(404, 'Media item not found');
         return json(res, 202, { job: await generation.enqueue(input.mediaId, options) });
       }
       const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
@@ -128,15 +137,31 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const { source: _source, ...job } = watched.approve(jobRoute[1]!, input.mediaId, input.pin === true);
         return json(res, 200, job);
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, Object.values(mockCatalog).map(media => {
+      if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, Object.values(catalog).map(media => {
         const manifest = artworkManifest(store, media);
         const missing = (['full_wrap','front','back','spine','disc','interior'] as const).filter(kind => kind === 'full_wrap' ? !manifest.textures.original : kind === 'interior' ? !store.selected(media.itemId, 'interior') : !manifest.textures[kind]);
         return { mediaId: media.itemId, title: media.title, mediaType: media.kind, caseFormat: manifest.suggestedCase, availability: manifest.availability, reviewStatus: watched.listJobs().some(job => job.media_id === media.itemId && job.status === 'needs_review') ? 'needs_review' : 'none', missing, missingAuthentic: !store.list(media.itemId).some(record => record.authenticity === 'verified_retail' && (record.kind === 'full_wrap' || record.kind === 'front')) };
       }));
       if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'User-authorized local files only' }, ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 3, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Pending authorized access and image-use review' }))]);
+      if (method === 'GET' && url.pathname === '/v1/artwork/shelves') {
+        const edge = Number(url.searchParams.get('size') ?? 400);
+        if (![192,400,640,1280].includes(edge)) throw new HttpError(400, 'Invalid image size');
+        const results = Object.values(catalog).flatMap(media => {
+          if (media.itemId === 'local-reference') return [];
+          if (!store.selected(media.itemId,'front') && !store.selected(media.itemId,'full_wrap')) return [];
+          const manifest = artworkManifest(store,media,edge as 192|400|640|1280);
+          if (!manifest.textures.front) return [];
+          return [{
+            ...manifest,
+            textures:{front:manifest.textures.front,back:null,spine:null,disc:null,interior:null,original:null},
+            provenance:null,crop:null,alternates:[],generation:null,surfaceProvenance:undefined
+          }];
+        });
+        return json(res,200,results);
+      }
       const mediaRoute = url.pathname.match(/^\/v1\/media\/([a-z0-9_-]+)\/(manifest|artwork)$/);
       if (mediaRoute) {
-        const media = mockCatalog[mediaRoute[1]!];
+        const media = Object.hasOwn(catalog,mediaRoute[1]!) ? catalog[mediaRoute[1]!] : undefined;
         if (!media) throw new HttpError(404, 'Media item not found');
         if (method === 'GET') { const edge = Number(url.searchParams.get('size') ?? 1280); if (![192,400,640,1280].includes(edge)) throw new HttpError(400, 'Invalid image size'); return json(res, 200, artworkManifest(store, media, edge as 192 | 400 | 640 | 1280)); }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
@@ -153,7 +178,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkRoute[1]);
         if (!row) throw new HttpError(404, 'Artwork not found');
         const record = JSON.parse(String(row.record)) as ArtworkRecord;
-        if (!mockCatalog[record.mediaItemId]) throw new HttpError(403, 'Media access denied');
+        if (!Object.hasOwn(catalog,record.mediaItemId)) throw new HttpError(403, 'Media access denied');
         if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
         if (method === 'GET' && artworkRoute[3]) {
           const variant = artworkRoute[3];
@@ -173,7 +198,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const input = await jsonBody(req);
           store.select(record.mediaItemId, record.id);
           if (input.pin === true) store.pin(record.id, true);
-          return json(res, 200, artworkManifest(store, mockCatalog[record.mediaItemId]!));
+          return json(res, 200, artworkManifest(store, catalog[record.mediaItemId]!));
         }
       }
       throw new HttpError(404, 'Not found');

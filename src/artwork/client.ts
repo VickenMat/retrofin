@@ -24,6 +24,15 @@ export function parseManifest(value: unknown, mediaId: string): ArtworkManifest 
     const entry=alternate as Record<string,unknown>;
     if(typeof entry.id !== 'string' || typeof entry.kind !== 'string' || typeof entry.authenticity !== 'string' || !Number.isSafeInteger(entry.width) || !Number.isSafeInteger(entry.height) || typeof entry.pinned !== 'boolean') throw new Error('Invalid alternate edition');
   }
+  if (m.surfaceProvenance != null) {
+    if (typeof m.surfaceProvenance !== 'object' || Array.isArray(m.surfaceProvenance)) throw new Error('Invalid surface provenance');
+    for (const [surface,value] of Object.entries(m.surfaceProvenance)) {
+      const record = value as Record<string,unknown> | null;
+      if (!['front','back','spine','disc'].includes(surface) || !record || typeof record !== 'object' ||
+          typeof record.artworkId !== 'string' || typeof record.provider !== 'string' ||
+          typeof record.authenticity !== 'string') throw new Error('Invalid surface provenance');
+    }
+  }
   return m as unknown as ArtworkManifest;
 }
 export function publicTextureUrl(ref: TextureRef | null | undefined): string | null {
@@ -61,6 +70,19 @@ export class ArtworkClient {
       if (!response.ok) throw new Error(response.status === 401 ? 'Artwork authentication failed' : `Artwork request failed: ${response.status}`);
       return parseManifest(await response.json(),mediaId);
     } finally { clearTimeout(timeout); signal?.removeEventListener('abort',abort); }
+  }
+  async getShelfManifests(size: ArtworkSize, ids: ReadonlySet<string>): Promise<ArtworkManifest[]> {
+    const response = await this.fetcher(`/cover-api/v1/artwork/shelves?size=${size}`,{
+      signal:AbortSignal.timeout(this.timeoutMs),credentials:'same-origin'
+    });
+    if (!response.ok) throw new Error('Shelf artwork unavailable');
+    const records: unknown = await response.json();
+    if (!Array.isArray(records) || records.length > 200) throw new Error('Invalid shelf artwork list');
+    return records.flatMap(record => {
+      const id = record?.mediaId;
+      if (typeof id !== 'string' || !ids.has(id)) return [];
+      try { return [parseManifest(record,id)]; } catch { return []; }
+    });
   }
   clear(): void { this.cache.clear(); }
 }

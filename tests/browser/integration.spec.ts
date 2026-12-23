@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-const output=join(process.cwd(),'test-artifacts','integration');mkdirSync(output,{recursive:true});
+const output=join(process.cwd(),'test-artifacts','integration',process.env.RETROFIN_BROWSER || '');mkdirSync(output,{recursive:true});
 const integration=Boolean(process.env.RETROFIN_INTEGRATION_TEST);
 const shot=(page:import('@playwright/test').Page,name:string)=>page.screenshot({path:join(output,`${name}.png`),animations:'disabled'});
 test('authentic Spectre textures, physical case faces and preserved navigation',async({page})=>{
@@ -24,13 +24,18 @@ test('authentic Spectre textures, physical case faces and preserved navigation',
   await expect(page.locator('.artwork-source')).toContainText('SHA-256');
   await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/front_1280/,{timeout:15000});
   const caseReadyMs=Date.now()-selectionStart;
-  await shot(page,'spectre-three-quarter');
-  await page.getByRole('button',{name:'Front',exact:true}).click();await shot(page,'spectre-front');
-  await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page.locator('.viewer-rotator')).toHaveClass(/face-back/);await shot(page,'spectre-back');
-  await page.getByRole('button',{name:'Spine',exact:true}).click();await expect(page.locator('.viewer-rotator')).toHaveClass(/face-spine/);await shot(page,'spectre-spine');
-  await page.getByRole('button',{name:'Front',exact:true}).click();for(let n=0;n<8;n++)await page.getByRole('button',{name:'Rotate right'}).click();await expect(page.locator('.viewer-rotator')).toHaveCSS('--angle','360deg');
-  await page.getByRole('button',{name:'Open',exact:true}).click();await shot(page,'spectre-open');
-  await page.getByRole('button',{name:'Close',exact:true}).click();await shot(page,'movie-details');
+  await page.getByRole('button',{name:'Inspect case'}).click();
+  await shot(page,'spectre-tabletop');
+  await expect(page.locator('.viewer-back .authentic-back')).toHaveAttribute('src',/back_1280/);
+  await expect(page.locator('.viewer-stage')).toHaveCSS('--auth-spine-url',/spine_1280/);
+  for(let n=0;n<12;n++) await page.keyboard.press('ArrowRight');
+  await shot(page,'spectre-back');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.case-open')).toBeVisible();
+  await shot(page,'spectre-open');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.case-open')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Back to library'}).click();await expect(shelf).toBeFocused();
   await page.getByRole('button',{name:'Settings',exact:true}).click();await page.locator('[data-settings-category="TV Mode"]').click();await page.locator('[data-presentation-mode]').selectOption('tenfoot');await page.getByRole('button',{name:'Home',exact:true}).click();await shot(page,'ten-foot-mode');
   const frameIntervals=await page.evaluate(()=>new Promise<number[]>(resolve=>{const samples:number[]=[];let previous=0;const frame=(now:number)=>{if(previous)samples.push(now-previous);previous=now;if(samples.length<60)requestAnimationFrame(frame);else resolve(samples);};requestAnimationFrame(frame);}));

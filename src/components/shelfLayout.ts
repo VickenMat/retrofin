@@ -1,0 +1,36 @@
+/** Fit complete items into a shelf. Fractional CSS pixels can differ by layout engine. */
+export function shelfCapacity(width: number, itemWidth: number, gap: number, maximum = Infinity): number {
+  if (itemWidth <= 0) return 1;
+  return Math.max(1, Math.min(maximum, Math.floor((width + gap + 0.01) / (itemWidth + gap))));
+}
+
+export function sizeHorizontalShelves(content: HTMLElement): void {
+  const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track')].flatMap(track => {
+    const card = track.querySelector<HTMLElement>('.media-card');
+    const niche = track.parentElement;
+    if (!card || !niche) return [];
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    const width = card.getBoundingClientRect().width;
+    const available = niche.clientWidth;
+    return [{track,gap,width,available}];
+  });
+  for (const {track,gap,width,available} of measurements) {
+    const count = shelfCapacity(available, width, gap);
+    // Round up to the browser's layout unit so the last item never clips.
+    const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
+    track.style.width = `${Math.min(available, completeWidth)}px`;
+    track.dataset.capacity = String(count);
+    const controls = track.closest('.shelf-section, .related')?.querySelector<HTMLElement>('.shelf-paging');
+    if (controls) controls.hidden = track.childElementCount <= count;
+  }
+}
+
+export function stepShelf(track: HTMLElement, direction: number, smooth: boolean): void {
+  const cards = track.querySelectorAll<HTMLElement>('.media-card');
+  if (cards.length < 2) return;
+  const step = cards[1].offsetLeft - cards[0].offsetLeft;
+  if (step <= 0) return;
+  const count = Number(track.dataset.capacity) || 1;
+  const target = Math.min(cards.length - count, Math.max(0, Math.round(track.scrollLeft / step) + direction));
+  track.scrollTo({left: target * step, behavior: smooth ? 'smooth' : 'instant'});
+}

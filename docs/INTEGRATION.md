@@ -25,3 +25,17 @@ Headless installed Chrome at 1920×1080, Node 24.8.0, warm engine with the priva
 ## Known limits
 
 The engine's local catalog still has fixed IDs. The Spectre entry is a local visual test, not a Jellyfin media item; no actual playback, Live TV, media permission or provider acquisition is integrated. The physical case retains CSS 3D with flat exact back/spine inspection faces for Chrome compositing reliability. Chrome automation and mobile emulation do not establish Safari, Firefox, real TV remote, physical mobile, GPU memory or production performance. The reference scan contains no separate disc or interior art, so those surfaces use generated CSS fallbacks. The private full wrap, derivatives, screenshots and engine database stay ignored by Git.
+
+## Integration Beta
+
+Beta combines Product Refinement and Cover Engine CE-5. The merge retains the version 1 manifest and size variants from Alpha along with CE-5 per-surface provenance, generation state and pinned selections. The optional fields are validated when consumed. Inspection uses larger textures and returns to the original shelf derivative after navigating back.
+
+The integration launcher gives the engine the fictional frontend catalog plus its existing test entries. Missing art is visible to the authenticated Cover Engine administrator in Wanted. Browsing reads selected front textures through `GET /cover-api/v1/artwork/shelves?size=…` and requests detail textures only when there is a known selection. Missing selections fall back to the existing poster and basic case styling. Opening or browsing an item never queues generation. Generation requires an explicit admin action. The proxy forwards only same-origin GET reads for the shelf list, manifests and permitted image paths. Jellyfin is outside this local bridge.
+
+Launch the Beta beside other development servers with:
+
+```sh
+RETROFIN_COVER_DATA=.cover-engine-data/beta COVER_ENGINE_PORT=3212 RETROFIN_INTEGRATION_PORT=5175 npm run dev:integration
+```
+
+Open the review URL at http://127.0.0.1:5175. Beta's private artwork cache lives inside the ignored `.cover-engine-data` directory. Set `VITE_JELLYFIN_SERVER_NAME` on the frontend environment to provide a display name for the optional server-brand preference. This label does not look up or contact the configured server.

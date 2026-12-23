@@ -9,14 +9,6 @@
 @media(prefers-reduced-motion:reduce){.browse-target{scroll-behavior:auto}.viewer-cover,.viewer-rotator{transition:none!important}.continue-card,.collection-box,.channel-card{transition:none!important}}
 /* Full-wrap scans stay unmirrored: print on explicit front/back image planes. */
 .viewer-cover,.viewer-cover *,.viewer-back,.viewer-back *{backface-visibility:hidden}.viewer-case.has-wrap .viewer-cover .cover-art,.viewer-case.has-wrap .viewer-cover .case-top{display:none}.wrap-front-img,.wrap-back-img{position:absolute;top:50%;height:auto;max-width:none;transform:translateY(-50%);z-index:2;display:block}.wrap-front-img{right:0;width:var(--wrap-front-scale)}.wrap-back-img{left:0;width:var(--wrap-back-scale)}.viewer-case.has-wrap .viewer-spine,.viewer-case.has-wrap.bluray .viewer-spine{background-image:var(--wrap-url);background-size:auto 100%;background-position:var(--wrap-spine-position) center;color:transparent}
-/* Exact inspection faces remain readable across browser 3D compositing modes. */
-.viewer-stage:has(.face-back .has-wrap)::after,.viewer-stage:has(.face-spine)::after{content:"";position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);height:var(--case-height);box-shadow:8px 14px 22px #000b}
-.viewer-stage:has(.face-back .has-wrap)::after{width:252px;border:8px solid #151719;border-radius:8px;background-image:var(--wrap-url);background-size:var(--wrap-back-scale) 100%;background-position:left center;background-repeat:no-repeat}
-.viewer-stage:has(.face-spine)::after{width:var(--case-depth);border:1px solid #ffffff52;border-radius:5px;background:linear-gradient(90deg,#080a0b,#4b5052 32%,#0a0c0d 80%)}
-.viewer-stage:has(.face-spine .has-wrap)::after{background-image:var(--wrap-url);background-size:auto 100%;background-position:var(--wrap-spine-position) center;background-repeat:no-repeat}
-.viewer-stage:has(.face-back .has-wrap) .viewer-rotator,.viewer-stage:has(.face-spine) .viewer-rotator{visibility:hidden}
-.viewer-stage:has(.is-open)::after{content:"";position:absolute;z-index:3;left:calc(50% - 340px);top:50%;width:230px;height:var(--case-height);transform:translateY(-50%) perspective(700px) rotateY(-28deg);transform-origin:right center;border:9px solid #161a1c;border-right:13px solid #07090a;border-radius:10px 3px 3px 10px;background:linear-gradient(115deg,#0b0d0f 3%,#34393b 55%,#111416 100%);box-shadow:inset 0 0 0 2px #ffffff31,8px 16px 22px #0009}
-.viewer-stage:has(.is-open .bluray)::after{border-color:#19518b;border-right-color:#0b315b;background:linear-gradient(115deg,#09315c,#327bb5 53%,#0b3869)}
 /* Authenticated Cover Engine derivatives, with the fictional art beneath each image. */
 .authentic-front{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:8;display:block}.cover-art.art-loaded .cover-copy,.cover-art.art-loaded .cover-image,.cover-art.art-loaded .cover-vignette{display:none}
 .viewer-case.has-authentic .viewer-cover .case-top{display:none}.viewer-case.has-authentic .viewer-cover .cover-art{inset:0;width:100%;height:100%}
@@ -24,9 +16,6 @@
 .viewer-case.has-authentic .viewer-spine{background-image:var(--auth-spine-url);background-size:100% 100%;background-position:center;color:transparent}
 .viewer-case.has-authentic .viewer-interior[style]{background-image:var(--auth-interior-url);background-size:cover;background-position:center}
 .authentic-disc{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}.disc:has(.authentic-disc):before{display:none}
-.viewer-stage:has(.face-back .has-authentic)::after{content:"";position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:252px;height:var(--case-height);border:8px solid #151719;border-radius:8px;background-image:var(--auth-back-url);background-size:cover;background-position:center;box-shadow:8px 14px 22px #000b}
-.viewer-stage:has(.face-spine .has-authentic)::after{background-image:var(--auth-spine-url);background-size:100% 100%;background-position:center}
-.viewer-stage:has(.face-back .has-authentic) .viewer-rotator{visibility:hidden}
 .artwork-provenance{font-size:10px;color:#b2a496;margin-top:10px}.artwork-provenance a{color:var(--accent)}
 
 .detail.has-authentic-detail:before{background-image:linear-gradient(90deg,#101113 8%,#101113dd 47%,#101113f0 100%),linear-gradient(0deg,#101113,transparent 75%),var(--auth-detail-url);background-size:auto,auto,cover;background-position:center;filter:blur(4px);opacity:.4}
