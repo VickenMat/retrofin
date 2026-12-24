@@ -6,6 +6,7 @@ export interface LibraryDestination {
   name: string;
   kind: LibraryKind;
   artwork?: string;
+  mixed?: boolean;
   itemIds?: ReadonlySet<string>;
   allowed?: boolean;
 }
@@ -23,7 +24,7 @@ export function accessibleLibraries(libraries:readonly LibraryDestination[]):Lib
 
 export function canBrowseTitle(item:Title,libraries:readonly LibraryDestination[]):boolean {
   const kind=item.kind==='movie'?'movies':'series';
-  return libraries.some(library=>library.allowed!==false && library.kind===kind && (!library.itemIds || library.itemIds.has(item.id)));
+  return libraries.some(library=>library.allowed!==false && (library.kind===kind || library.mixed) && (!library.itemIds || library.itemIds.has(item.id)));
 }
 
 export const homeSectionLabels = {

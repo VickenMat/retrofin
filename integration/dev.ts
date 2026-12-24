@@ -7,6 +7,7 @@ import { startCoverServer } from '../cover-engine/server.ts';
 import { createCoverCatalog, fixtureCatalog } from '../cover-engine/catalog.ts';
 import { titles } from '../src/data/media.ts';
 import { coverSession, proxyArtwork } from './proxy.ts';
+import { createCatalogGateway } from './jellyfin-gateway.ts';
 
 const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
 const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
@@ -41,9 +42,13 @@ async function importLocalReference(): Promise<void> {
   console.log('Local Spectre reference imported and verified (2048x1374; crop 970–1078).');
 }
 try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
+const catalogGateway=createCatalogGateway();
 const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true},plugins:[{
   name:'local-cover-engine-read-proxy',
-  configureServer(server) { server.middlewares.use('/cover-api',(req,res) => { void proxyArtwork(req,res,engine.url,getCoverCookie); }); }
+  configureServer(server) {
+    server.middlewares.use('/cover-api',(req,res) => { void proxyArtwork(req,res,engine.url,getCoverCookie); });
+    server.middlewares.use('/catalog-api',(req,res) => { void catalogGateway(req,res); });
+  }
 }]});
 await frontend.listen();
 console.log(`RetroFin integration: http://127.0.0.1:${frontendPort}`);

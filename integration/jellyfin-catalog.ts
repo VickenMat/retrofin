@@ -1,0 +1,314 @@
+import {randomUUID} from 'node:crypto';
+import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strings,text,type Json} from './jellyfin-wire.ts';
+import type {CatalogCard,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage} from '../src/jellyfin/types.ts';
+import type {Episode,Title} from '../src/data/media.ts';
+
+const listFields='Genres,DateCreated,DateLastMediaAdded,Studios';
+const detailTypes=['Movie','Series','Episode','Season','BoxSet','TvChannel'];
+const order:Record<string,string>={name:'SortName',added:'DateCreated',premiere:'PremiereDate',rating:'CommunityRating',critic:'CriticRating',played:'DatePlayed',episodeAdded:'DateLastContentAdded',runtime:'Runtime',parental:'OfficialRating'};
+const widths={small:'192',cover:'320',large:'640',scene:'1280',portrait:'240'};
+type ImageSize=keyof typeof widths;
+type ImageType='Primary'|'Backdrop'|'Logo';
+type Entry={raw:string;type:string;scope?:string};
+type Image={raw:string;type:ImageType;owner:string;tag:string;size:ImageSize};
+type Library=CatalogSession['libraries'][number];
+type Capability='plays'|'live';
+const key=(value:string)=>/^[a-f0-9-]{36}$/.test(value);
+const unknownItem=()=>new CatalogError(404,'This item is outside the current catalog.');
+const ticks=(value:unknown)=>Math.floor((number(value)??0)/10000);
+const runtime=(value:unknown)=>{
+  const minutes=Math.round(ticks(value)/60000);
+  return minutes>=60?`${Math.floor(minutes/60)}h ${String(minutes%60).padStart(2,'0')}m`:minutes?`${minutes} min`:'';
+};
+const date=(value:unknown)=>text(value,30).match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+const scopeType:Record<string,string>={movies:'Movie',series:'Series',collections:'BoxSet',mixed:'Movie,Series'};
+const libraryKinds:Record<string,Library['kind']>={movies:'movies',tvshows:'series',boxsets:'collections',mixed:'movies',folders:'movies',unknown:'movies','':'movies'};
+const currentDay=()=>new Date().toISOString().slice(0,10)+'T23:59:59Z';
+
+export class JellyfinCatalog {
+  readonly session:CatalogSession;
+  private readonly entries=new Map<string,Entry>();
+  private readonly entryKeys=new Map<string,string>();
+  private readonly libraryRaw=new Map<string,string>();
+  private readonly images=new Map<string,Image>();
+  private readonly imageKeys=new Map<string,string>();
+  private readonly variants=new Map<string,Promise<RawImage>>();
+  private readonly facetGenres=new Map<string,string>();
+  private readonly wire:CatalogWire;
+  private readonly userId:string;
+  private readonly serverId:string;
+  private readonly capabilities:ReadonlySet<Capability>;
+  constructor(wire:CatalogWire,userId:string,serverId:string,version:string,account:string,
+    capabilities:ReadonlySet<Capability>,views:Json[]){
+    this.wire=wire;this.userId=userId;this.serverId=serverId;this.capabilities=capabilities;
+    const libraries:Library[]=[];
+    for(const view of views){
+      const raw=itemId(view.Id),name=text(view.Name),kind=libraryKinds[text(view.CollectionType).toLowerCase()];
+      if(!raw||!name||!kind)continue;
+      const id=this.remember(raw,scopeType[kind]??'Movie,Series');
+      this.libraryRaw.set(id,raw);
+      libraries.push({id,name,kind,artwork:this.image(view,'Primary',id,'cover'),mixed:['mixed','folders','unknown',''].includes(text(view.CollectionType).toLowerCase())});
+    }
+    if(capabilities.has('live'))libraries.push({id:'live',name:'Live TV',kind:'live'});
+    this.session={version,account,libraries,playback:capabilities.has('plays')};
+  }
+  private remember(raw:string,type:string,scope?:string):string{
+    const lookup=type+':'+raw;
+    let id=this.entryKeys.get(lookup);
+    if(!id){id=randomUUID();this.entryKeys.set(lookup,id);}
+    this.entries.delete(id);
+    this.entries.set(id,{raw,type,scope});
+    while(this.entries.size>5000){
+      const oldest=this.entries.entries().next().value!;
+      if(this.libraryRaw.has(oldest[0])){this.entries.delete(oldest[0]);this.entries.set(...oldest);continue;}
+      this.entries.delete(oldest[0]);this.entryKeys.delete(oldest[1].type+':'+oldest[1].raw);
+    }
+    return id;
+  }
+  private image(source:Json,type:ImageType,owner:string,size:ImageSize):string|undefined{
+    const raw=itemId(source.Id);
+    const tags=object(source.ImageTags);
+    const tag=text(type==='Backdrop'?strings(source.BackdropImageTags,1)[0]:tags[type],80);
+    if(!raw||!tag)return;
+    return this.imageUrl(raw,type,tag,owner,size);
+  }
+  private imageUrl(raw:string,type:ImageType,tag:string,owner:string,size:ImageSize):string{
+    const lookup=[raw,type,tag,owner,size].join(':');
+    let id=this.imageKeys.get(lookup);
+    if(!id){id=randomUUID();this.imageKeys.set(lookup,id);}
+    this.images.delete(id);
+    this.images.set(id,{raw,type,tag,owner,size});
+    while(this.images.size>4096){
+      const [old,image]=this.images.entries().next().value!;
+      this.images.delete(old);this.imageKeys.delete([image.raw,image.type,image.tag,image.owner,image.size].join(':'));
+    }
+    return '/catalog-api/art/'+id;
+  }
+  private request(path:string,query:Record<string,string>,signal:AbortSignal){
+    return this.wire.json(path,{...query,userId:this.userId},signal);
+  }
+  private fields(detail=false):Record<string,string>{
+    return {fields:detail?'Overview,Genres,Studios,People,DateCreated,DateLastMediaAdded,Chapters,MediaStreams,Height,Width,Tags,ExternalUrls,RemoteTrailers':listFields,
+      enableUserData:'true',enableImageTypes:'Primary,Backdrop,Logo',imageTypeLimit:'1'};
+  }
+  private card(raw:Json,detail=false,scope?:string):CatalogCard|undefined{
+    const rawId=itemId(raw.Id), title=text(raw.Name), type=text(raw.Type);
+    if(!rawId||!title||!detailTypes.includes(type))return;
+    const mediaId=this.remember(rawId,type,scope);
+    const poster=this.image(raw,'Primary',mediaId,detail?'large':'cover');
+    const user=object(raw.UserData);
+    const base={id:mediaId,title,poster,watched:user.Played===true,favorite:user.IsFavorite===true};
+    if(type==='BoxSet'||type==='TvChannel')return {...base,kind:type==='BoxSet'?'collection':'channel',summary:text(object(raw.CurrentProgram).Name)};
+    const series=type==='Series'||type==='Episode'||type==='Season';
+    const seriesRaw=itemId(raw.SeriesId);
+    const item=series&&seriesRaw?this.remember(seriesRaw,'Series',scope):mediaId;
+    const genres=strings(raw.Genres);
+    const position=ticks(user.PlaybackPositionTicks);
+    const duration=ticks(raw.RunTimeTicks);
+    const progress=Math.round(Math.min(100,number(user.PlayedPercentage)??(position&&duration?100*position/duration:0)));
+    const streams=records(raw.MediaStreams);
+    const people=records(raw.People);
+    const names=(kind:string)=>people.filter(person=>person.Type===kind).map(person=>text(person.Name)).filter(Boolean);
+    const actualPoster=type==='Episode'&&seriesRaw&&text(raw.SeriesPrimaryImageTag)?this.imageUrl(seriesRaw,'Primary',text(raw.SeriesPrimaryImageTag),mediaId,'cover'):poster;
+    const runtimeLabel=series&&type==='Series'&&number(raw.ChildCount)?`${raw.ChildCount} seasons`:runtime(raw.RunTimeTicks);
+    const remaining=duration>position&&position?Math.ceil((duration-position)/60000):0;
+    const media:Title={id:item,name:type==='Episode'?text(raw.SeriesName)||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
+      runtime:runtimeLabel,rating:text(raw.OfficialRating),genre:genres[0]??'',genres,format:'DVD',kicker:'',palette:'',mark:'',art:'',shelf:'',
+      synopsis:text(raw.Overview,8000),premiereDate:date(raw.PremiereDate),dateAdded:date(raw.DateCreated),dateEpisodeAdded:date(raw.DateLastMediaAdded),
+      datePlayed:date(user.LastPlayedDate),studio:text(records(raw.Studios)[0]?.Name),studios:records(raw.Studios).map(value=>text(value.Name)).filter(Boolean),
+      resolution:number(raw.Height)??number(streams.find(value=>value.Type==='Video')?.Height),communityRating:number(raw.CommunityRating),criticRating:number(raw.CriticRating),
+      status:text(raw.Status),videoType:text(raw.VideoType),tags:strings(raw.Tags),poster:actualPoster,spinePoster:this.image(raw,'Primary',mediaId,'small'),connected:true,
+      backdrop:this.image(raw,'Backdrop',mediaId,'scene'),logo:this.image(raw,'Logo',mediaId,'large'),
+      trailer:text(records(raw.RemoteTrailers)[0]?.Url,1200),providerLinks:records(raw.ExternalUrls).map(link=>({name:text(link.Name),url:text(link.Url,1200)})),
+      audioLanguages:streams.filter(value=>value.Type==='Audio').map(value=>text(value.Language)).filter(Boolean),
+      subtitleLanguages:streams.filter(value=>value.Type==='Subtitle').map(value=>text(value.Language)).filter(Boolean),
+      director:names('Director').join(', '),writers:names('Writer'),
+      people:people.flatMap(person=>{
+        const id=itemId(person.Id),name=text(person.Name),tag=text(person.PrimaryImageTag,80);
+        return name?[{name,character:text(person.Role)||text(person.Type),portrait:id&&tag?this.imageUrl(id,'Primary',tag,mediaId,'portrait'):undefined}]:[];
+      }),
+      chapters:records(raw.Chapters).map((chapter,index)=>({title:text(chapter.Name),number:index+1})).filter(chapter=>Boolean(chapter.title))};
+    return {...base,id:item,title:media.name,poster:actualPoster,kind:media.kind,media,remaining:remaining?`${remaining}m left`:undefined,
+      resume:position&&user.Played!==true?{title,positionMs:position,progress,episodeId:type==='Episode'?mediaId:undefined}:undefined};
+  }
+  private items(raw:Json,offset:number,scope?:string):CatalogPage{
+    const items=records(raw.Items);
+    const cards=items.slice(0,48).flatMap(value=>{const card=this.card(value,false,scope);return card?[card]:[];});
+    const total=number(raw.TotalRecordCount)??offset+items.length;
+    return {items:cards,total,next:items.length&&offset+items.length<total?offset+items.length:null};
+  }
+  private shelf(path:string,query:Record<string,string>,offset:number,signal:AbortSignal,scope?:string){
+    return this.request(path,{...this.fields(),enableTotalRecordCount:'true',...query,startIndex:String(offset)},signal)
+      .then(raw=>this.items(raw,offset,scope));
+  }
+  private scoped(query:URLSearchParams):{parentId?:string;type:string;live:boolean}{
+    const library=query.get('library')??'';
+    const entry=this.session.libraries.find(value=>value.id===library);
+    if(entry)return {parentId:this.libraryRaw.get(library),type:scopeType[entry.mixed?'mixed':entry.kind]??'Movie,Series',live:entry.kind==='live'};
+    if(library)throw unknownItem();
+    const collection=query.get('collection');
+    if(collection){
+      const value=this.entries.get(collection);
+      if(value?.type!=='BoxSet')throw unknownItem();
+      return {parentId:value.raw,type:'Movie,Series',live:false};
+    }
+    return {type:'Movie,Series',live:false};
+  }
+  async page(query:URLSearchParams,signal:AbortSignal):Promise<CatalogPage>{
+    const start=Number(query.get('start')??0);
+    if(!Number.isInteger(start)||start<0||start>2_000_000)throw new CatalogError(400,'Invalid catalog page.');
+    const scope=this.scoped(query);
+    const search=text(query.get('search'),150);
+    const size=query.get('rail')==='1'?'24':'48';
+    const rail=query.get('rail');
+    const mediaType=rail==='movies'||rail==='added-movies'?'Movie':rail==='series'||rail==='added-series'?'Series':scope.type;
+    if(scope.live)return this.shelf('LiveTv/Channels',{limit:size,addCurrentProgram:'true'},start,signal);
+    const sort=(rail==='movies'||rail==='series')?'PremiereDate':rail?.startsWith('added-')?'DateCreated':order[query.get('sort')??'name']??'SortName';
+    const final:Record<string,string>={includeItemTypes:mediaType,recursive:'true',collapseBoxSetItems:'false',limit:size,sortBy:sort,sortOrder:rail&&rail!=='1'||query.get('direction')==='desc'?'Descending':'Ascending'};
+    if(scope.parentId){final.parentId=scope.parentId;}
+    if(search){final.searchTerm=search;}
+    for(const [local,remote,valid] of [
+      ['genre','genres',/^[^,]+$/],['year','years',/^\d{4}$/],['rating','officialRatings',/^[^,]+$/],['tag','tags',/^[^,]+$/],['studio','studios',/^[^,]+$/],
+      ['audio','audioLanguages',/^[^,]+$/],['subtitle','subtitleLanguages',/^[^,]+$/]
+    ] as const){
+      const value=text(query.get(local),140);
+      if(value&&valid.test(value)&&(this.session.version.startsWith('12.')||!['audio','subtitle'].includes(local)))final[remote]=value;
+    }
+    const genre= this.facetGenres.get(query.get('genreId')??'');
+    if(genre)final.genreIds=genre;
+    if(query.get('state')==='watched')final.isPlayed='true';
+    if(query.get('state')==='unwatched')final.isPlayed='false';
+    if(query.get('state')==='favorite')final.isFavorite='true';
+    if(query.get('state')==='resume')return this.shelf('UserItems/Resume',{limit:size,...(scope.parentId?{parentId:scope.parentId}:{}),includeItemTypes:'Movie,Episode'},start,signal,scope.parentId);
+    return this.shelf('Items',final,start,signal,scope.parentId);
+  }
+  async facets(query:URLSearchParams,signal:AbortSignal){
+    const scope=this.scoped(query);
+    if(scope.live)return {};
+    const options={includeItemTypes:scope.type,...(scope.parentId?{parentId:scope.parentId}:{})};
+    const [legacy,modern]=await Promise.all([
+      this.request('Items/Filters',options,signal),
+      this.request('Items/Filters2',{...options,recursive:'true'},signal).catch(error=>{
+        if(error instanceof CatalogError&&error.status===404)return {};
+        throw error;
+      })
+    ]);
+    const data=object(modern);
+    const genres=records(data.Genres).flatMap(entry=>{
+      const raw=itemId(entry.Id),name=text(entry.Name);
+      if(!raw||!name)return [];
+      const id=this.remember(raw,'Genre');
+      this.facetGenres.set(id,raw);
+      if(this.facetGenres.size>1000)this.facetGenres.delete(this.facetGenres.keys().next().value!);
+      return [{id,name}];
+    });
+    return {genres,years:Array.isArray(legacy.Years)?legacy.Years.filter(value=>Number.isInteger(value)).slice(0,300):[],
+      ratings:strings(legacy.OfficialRatings,100),tags:strings(legacy.Tags,100),audio:strings(data.AudioLanguages,40),subtitle:strings(data.SubtitleLanguages,40)};
+  }
+  async home(signal:AbortSignal):Promise<CatalogHome>{
+    const video=(includeItemTypes:string,sortBy:string)=>this.shelf('Items',{includeItemTypes,sortBy,sortOrder:'Descending',limit:'16',
+      recursive:'true',collapseBoxSetItems:'false',...(sortBy==='PremiereDate'?{maxPremiereDate:currentDay()}:{} )},0,signal).then(page=>page.items);
+    const resume=await this.shelf('UserItems/Resume',{includeItemTypes:'Movie,Episode',limit:'16'},0,signal);
+    const [movies,series,addedMovies,addedSeries,live]=await Promise.all([
+      video('Movie','PremiereDate'),video('Series','PremiereDate'),video('Movie','DateCreated'),video('Series','DateCreated'),
+      this.capabilities.has('live')?this.shelf('LiveTv/Channels',{limit:'16',addCurrentProgram:'true'},0,signal).then(page=>page.items):[]
+    ]);
+    return {resume:resume.items,movies,series,addedMovies,addedSeries,live};
+  }
+  private async authorize(id:string,signal:AbortSignal):Promise<{entry:Entry;raw:Json}>{
+    const entry=key(id)?this.entries.get(id):undefined;
+    if(!entry||entry.type==='Genre')throw unknownItem();
+    if(entry.type==='TvChannel'&&!this.capabilities.has('live'))throw unknownItem();
+    const raw=await this.request('Items/'+entry.raw,{},signal);
+    if(itemId(raw.Id)!==entry.raw)throw unknownItem();
+    return {entry,raw};
+  }
+  async detail(id:string,signal:AbortSignal):Promise<CatalogDetails>{
+    const {entry,raw}=await this.authorize(id,signal);
+    const detailed=entry.type==='TvChannel'?raw:records((await this.request('Items',{...this.fields(true),ids:entry.raw,limit:'1'},signal)).Items)[0]??raw;
+    const card=this.card(detailed,true,entry.scope);
+    if(!card)throw unknownItem();
+    if(entry.type!=='Series')return {item:card};
+    const seasonRows=await this.request(`Shows/${entry.raw}/Seasons`,{...this.fields(),isMissing:'false'},signal);
+    const seasons=records(seasonRows.Items).slice(0,150).flatMap(season=>{
+      const sid=itemId(season.Id),index=number(season.IndexNumber);
+      if(!sid||index===undefined)return [];
+      const id=this.remember(sid,'Season',entry.raw);
+      return [{id,number:index,artwork:this.image(season,'Primary',id,'cover'),episodes:[]}];
+    });
+    return {item:card,seasons};
+  }
+  async episodes(seriesId:string,seasonId:string,start:number,signal:AbortSignal):Promise<EpisodePage>{
+    const {entry}=await this.authorize(seriesId,signal);
+    const season=this.entries.get(seasonId);
+    if(entry.type!=='Series'||season?.type!=='Season'||season.scope!==entry.raw)throw unknownItem();
+    const raw=await this.request(`Shows/${entry.raw}/Episodes`,{...this.fields(),fields:'Overview',seasonId:season.raw,startIndex:String(start),limit:'30',isMissing:'false'},signal);
+    const values=records(raw.Items);
+    const items=values.slice(0,30).flatMap((ep):Episode[]=>{
+      const rawId=itemId(ep.Id);
+      if(!rawId)return [];
+      const id=this.remember(rawId,'Episode',entry.raw);
+      const user=object(ep.UserData);
+      const positionMs=ticks(user.PlaybackPositionTicks),duration=ticks(ep.RunTimeTicks);
+      return [{id,number:number(ep.IndexNumber),still:this.image(ep,'Primary',id,'cover'),title:text(ep.Name),description:text(ep.Overview,1600),
+        duration:runtime(ep.RunTimeTicks),watched:user.Played===true,progress:number(user.PlayedPercentage)??(duration?100*positionMs/duration:0),positionMs}];
+    });
+    const count=number(raw.TotalRecordCount)??start+values.length;
+    return {items,next:values.length&&start+values.length<count?start+values.length:null};
+  }
+  async artwork(id:string,signal:AbortSignal):Promise<RawImage>{
+    const image=this.images.get(id);
+    if(!image)throw unknownItem();
+    const {entry}=await this.authorize(image.owner,signal);
+    if(!entry)throw unknownItem();
+    let pending=this.variants.get(id);
+    if(!pending){
+      // An active caller can cancel. Private bytes are not persisted on disk or in HTTP caches.
+      pending=this.wire.response(`Items/${image.raw}/Images/${image.type}`,{tag:image.tag,maxWidth:widths[image.size],maxHeight:widths[image.size],quality:'84',format:'Jpg'},signal)
+        .then(async response=>{
+          const mime=response.headers.get('content-type')?.split(';')[0]??'';
+          if(!/^image\/(jpeg|png|webp|avif)$/.test(mime)){await response.body?.cancel();throw unknownItem();}
+          const data=await limitedBytes(response,3*1024*1024);
+          return {mime,data};
+        });
+      this.variants.set(id,pending);
+      void pending.finally(()=>this.variants.delete(id)).catch(()=>{});
+    }
+    return pending;
+  }
+  async handoff(id:string,signal:AbortSignal):Promise<string>{
+    const {entry}=await this.authorize(id,signal);
+    const url=new URL('web/index.html',this.wire.base);
+    if(this.session.version.startsWith('12.'))url.hash='#/details?'+new URLSearchParams({id:entry.raw,serverId:this.serverId}).toString();
+    return url.href;
+  }
+  async logout(signal:AbortSignal):Promise<void>{await this.wire.json('Sessions/Logout',{},signal,{});}
+}
+interface RawImage {mime:string;data:Uint8Array}
+
+export async function connectCatalog(wire:CatalogWire,username:string,password:string,signal:AbortSignal):Promise<JellyfinCatalog>{
+  const {serverId,version}=await wire.probe(signal);
+  const auth=await wire.json('Users/AuthenticateByName',{},signal,{Username:username,Pw:password});
+  const token=text(auth.AccessToken,512);
+  const user=itemId(object(auth.User).Id);
+  if(!token||!user)throw new CatalogError(401,'Jellyfin did not establish a user session.');
+  wire.setToken(token);
+  try{
+    const profile=await wire.json('Users/Me',{},signal);
+    const policy=object(profile.Policy);
+    if(itemId(profile.Id)!==user||policy.IsAdministrator!==false||policy.IsDisabled===true)throw new CatalogError(403,'Use an enabled, dedicated non-administrator Jellyfin account.');
+    const views=await wire.json('UserViews',{userId:user,includeExternalContent:'false',includeHidden:'false'},signal);
+    const capabilities=new Set<Capability>();
+    if(policy.EnableMediaPlayback===true)capabilities.add('plays');
+    if(policy.EnableLiveTvAccess===true){
+      try{
+        const result=await wire.json('LiveTv/Channels',{userId:user,limit:'1'},signal);
+        if(records(result.Items).length)capabilities.add('live');
+      }catch(error){if(!(error instanceof CatalogError)||error.status===401)throw error;}
+    }
+    return new JellyfinCatalog(wire,user,serverId,version,text(profile.Name),capabilities,records(views.Items).slice(0,200));
+  }catch(error){
+    await wire.json('Sessions/Logout',{},AbortSignal.timeout(2500),{}).catch(()=>{});
+    throw error;
+  }
+}
