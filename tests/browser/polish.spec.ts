@@ -43,7 +43,9 @@ test('Showcase selects an aligned featured case, navigates without overflow, and
   for(const width of [390,960,1920]){
     await page.setViewportSize({width,height:900});
     await page.evaluate(zoom=>{document.documentElement.style.zoom=String(zoom);},width===960?1.25:1);
-    await page.locator('[data-view="showcase"]').click();
+    const selector=page.getByRole('combobox',{name:'Browsing view'});
+    if(await selector.isVisible())await selector.selectOption('showcase');
+    else await page.getByRole('button',{name:'Showcase view',exact:true}).click();
     const shelf=page.locator('[data-shelf=movies] .feature-shelf');
     const selected=shelf.locator('[data-feature-position="0"] .media-card');
     await expect(shelf.getByRole('button',{name:'Next title'})).toHaveCount(0);
