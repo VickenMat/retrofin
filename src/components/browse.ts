@@ -3,6 +3,7 @@ import { canBrowseTitle, demoLibraries, homeSectionLabels, newReleases, type Hom
 import { mediaImage } from '../artwork/caseArt.ts';
 import { titles, type Format, type Title, type View } from '../data/media.ts';
 import { artPosition, escapeHtml, mediaCard } from './render.ts';
+import type { GenreShelves } from './genreShelves.ts';
 import type { FeatureShelf } from './featureShelf.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import { resumeEntry } from '../data/playback.ts';
@@ -19,20 +20,20 @@ export interface BrowseOptions {
   overrides: Record<string, Format>;
   focusedKey: string | null;
   collectionId: string | null;
-  watched: ReadonlySet<string>; homeOrder: HomeSection[]; libraries: LibraryDestination[]; library?:LibraryDestination; prefs:LibraryPrefs; panel:LibraryPanel|null; wallLimit:number; wallStart:number; artwork?:ReadonlyMap<string,string>; allGenres?:boolean; genreOverrides?:Record<string,string>; capacity:number; groupPage:number;
+  watched: ReadonlySet<string>; homeOrder: HomeSection[]; libraries: LibraryDestination[]; library?:LibraryDestination; prefs:LibraryPrefs; panel:LibraryPanel|null; wallLimit:number; wallStart:number; artwork?:ReadonlyMap<string,string>; allGenres?:boolean; genreOverrides?:Record<string,string>; capacity:number; genreShelves?:GenreShelves;
 }
 
 function heading(label: string, section: BrowseSection, viewAll = true): string {
   return shelfHeader(label, viewAll ? `<button class="view-all" data-section="${section}" aria-label="View all ${escapeHtml(label)}">View all</button>` : '');
 }
 const nameOrder=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-function rack(cards:string,view:View):string {
+export function rack(cards:string,view:View):string {
   return `<div class="shelf-niche"><div class="shelf-track view-${view}">${cards}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div>`;
 }
 function featureRow(features:FeatureShelf|undefined,id:string,items:readonly Title[],overrides:Record<string,Format>,focus:string|null,resume=false):string {
   return features?.build(id,{
     length:items.length,key:index=>`${id}:${items[index]!.id}`,title:index=>items[index]!.name,
-    facts:index=>{const item=items[index]!,progress=resume?resumeEntry(item):undefined;return [String(item.year||''),item.genre,progress?.episode??item.runtime,progress?.remaining?`${progress.remaining} left`:''];},
+    facts:index=>{const item=items[index]!,progress=resume?resumeEntry(item):undefined;return [String(item.year||''),item.genre,item.runtime,progress?.remaining?`${progress.remaining} left`:''];},
     card:(index,active)=>{const item=items[index]!;return mediaCard(item,'',overrides[item.id],active?0:-1,`${id}:${item.id}`,resume?resumeEntry(item):undefined,'showcase');}
   },focus)??'';
 }
@@ -47,7 +48,7 @@ function continueRow(items:Title[], view:View, row:number, tabs:Record<string,nu
     ${feature||rack(cards,view)}
   </section>`;
 }
-function destinationCard(library:LibraryDestination,tabs:Record<string,number>):string {
+export function destinationCard(library:LibraryDestination,tabs:Record<string,number>):string {
   const key=`libraries:${library.id}`, label=escapeHtml(library.name), artwork=mediaImage(library.artwork);
   const namedArt=demoLibraries.some(entry=>entry.artwork===artwork && entry.name===library.name);
   return `<button class="media-card browse-target library-case" data-library="${escapeHtml(library.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${label} library"><span class="case-shell dvd"><span class="library-sleeve library-${library.kind}">${artwork?`<img src="${escapeHtml(artwork)}" alt="" loading="lazy" draggable="false">`:''}${namedArt?'':`<strong>${label}</strong>`}</span></span><span class="card-meta"><strong>${label}</strong></span></button>`;
@@ -68,7 +69,7 @@ function guideRow(kind:'live'|'collections',label:string,cards:string,row:number
 function destinationToolbar(prefs:LibraryPrefs,kind:'collections'|'live',entries:readonly (Collection|Channel)[]):string {
   return `<div class="library-toolbar"><div class="toolbar-actions"><button data-sort-order aria-label="${prefs.descending?'Descending':'Ascending'} sort order">${prefs.descending?'Z to A':'A to Z'}</button>${kind==='live'?'<button data-live-guide>Program guide</button>':''}${viewSwitch(prefs.view)}</div></div>${kind==='live'?`<details class="live-guide"><summary>Live TV guide (demo)</summary><ul>${entries.filter((entry):entry is Channel=>'program' in entry).map(channel=>`<li><strong>${escapeHtml(channel.name)}</strong> · ${escapeHtml(channel.time)} · ${escapeHtml(channel.program)} · ${escapeHtml(channel.next)}</li>`).join('')}</ul></details>`:''}`;
 }
-function viewSwitch(view:View):string { return `<div class="view-switch" role="group" aria-label="Browsing view">${(['cover','spine','showcase'] as View[]).map(mode=>`<button data-view="${mode}" aria-label="${mode[0].toUpperCase()+mode.slice(1)} view" class="${view===mode?'active':''}" aria-pressed="${view===mode}" title="${mode} view">${mode==='cover'?'▦':mode==='spine'?'▥':'◫'}<span>${mode[0].toUpperCase()+mode.slice(1)}</span></button>`).join('')}</div>`; }
+export function viewSwitch(view:View):string { return `<div class="view-switch" role="group" aria-label="Browsing view">${(['cover','spine','showcase'] as View[]).map(mode=>`<button data-view="${mode}" aria-label="${mode[0].toUpperCase()+mode.slice(1)} view" class="${view===mode?'active':''}" aria-pressed="${view===mode}" title="${mode} view">${mode==='cover'?'▦':mode==='spine'?'▥':'◫'}<span>${mode[0].toUpperCase()+mode.slice(1)}</span></button>`).join('')}</div>`; }
 const groupLabels:Record<GroupBy,string>={genre:'Genre',decade:'Decade',year:'Year',studio:'Studio',director:'Director',franchise:'Collection',none:'None'};
 export type LibraryPanel = 'sort'|'filters'|'view'|'more';
 
@@ -103,7 +104,7 @@ function libraryControls(items:Title[],prefs:LibraryPrefs,context:QueryContext,p
   const label={sort:'Sort',filters:'Filters',view:'View',more:'More library actions'}[panel];
   return {toolbar,chips,dialog:`<dialog class="library-panel" data-current-panel="${panel}" aria-labelledby="library-panel-title"><header><h2 id="library-panel-title">${label}</h2><button data-close-library aria-label="Close ${label}">×</button></header><div class="library-panel-content">${content}</div></dialog>`};
 }
-function renderWall<T>(items:readonly T[],start:number,limit:number,capacity:number,view:View,renderCard:(item:T)=>string):string {
+export function renderWall<T>(items:readonly T[],start:number,limit:number,capacity:number,view:View,renderCard:(item:T)=>string):string {
   const count=Math.min(items.length,limit);
   let rows='';
   for(let index=start;index<count;index+=capacity){
@@ -137,10 +138,7 @@ export function browseView(options: BrowseOptions): string {
   const wall=Boolean(destination||isLibrary&&(prefs.groupBy==='none'||hasActiveFilters(prefs)));
   const groups=isLibrary&&!wall?groupCatalog(filtered,prefs.groupBy,prefs.sortBy,prefs.descending,context):[];
   const sortedWall=isLibrary&&wall?sortCatalog(filtered,prefs.sortBy,prefs.descending,context):[];
-  const groupsPerPage=8;
-  const lastPage=Math.max(0,Math.ceil(groups.length/groupsPerPage)-1);
-  const groupPage=Math.min(options.groupPage,lastPage);
-  const shownGroups=groups.slice(groupPage*groupsPerPage,(groupPage+1)*groupsPerPage);
+  options.genreShelves?.clear();
   const resumeItems=section==='continue'||home&&homeOrder.includes('continue')?source.filter(item=>resumeEntry(item)).slice(0,60):[];
   const collectionLibrary=libraries.find(entry=>entry.kind==='collections');
   const liveLibrary=libraries.find(entry=>entry.kind==='live');
@@ -158,7 +156,7 @@ export function browseView(options: BrowseOptions): string {
   const add=(key:string,items:readonly {id:string}[])=>{for(const item of items)keys.push(`${key}:${item.id}`);};
   if(destination)add(destination,entries.slice(wallStart,wallLimit));
   else if(wall)add('wall',sortedWall.slice(wallStart,wallLimit));
-  else if(isLibrary)for(const group of shownGroups)add(`${section}:${group.key}`,group.items.slice(0,40));
+  else if(isLibrary)for(const group of groups.slice(0,4))add(`${section}:${group.key}`,group.items.slice(0,40));
   else if(home){
     const keyItems={libraries,continue:resumeItems,movies:movieRelease,series:seriesRelease,live:homeChannels,collections:homeCollections,
       'added-movies':addedMovies,'added-series':addedSeries,favorites:favoriteItems};
@@ -184,7 +182,19 @@ export function browseView(options: BrowseOptions): string {
   }else if(wall){
     rows=renderWall(sortedWall,wallStart,wallLimit,options.capacity,prefs.view,item=>mediaCard(item,'',overrides[item.id],tabs[`wall:${item.id}`]??-1,`wall:${item.id}`,undefined,prefs.view));
   }else if(isLibrary){
-    rows=shownGroups.map((group,row)=>`<section class="browse-row shelf-section" data-row="${row}" data-shelf="${escapeHtml(group.key)}" aria-label="${escapeHtml(group.key)}">${shelfHeader(group.key,`<button class="view-all" data-group-value="${escapeHtml(group.key)}" aria-label="View all ${escapeHtml(group.key)} cases">View all</button>`)}${(prefs.view==='showcase'?featureRow(features,`${section}:${group.key}`,group.items,overrides,focusedKey):'')||rack(group.items.slice(0,40).map(item=>{const key=`${section}:${group.key}:${item.id}`;return mediaCard(item,section==='series'?'box-set-card':'',overrides[item.id],tabs[key]??-1,key,undefined,prefs.view);}).join(''),prefs.view)}</section>`).join('');
+    rows=groups.map((group,row)=>{
+      const id=`${section}:${group.key}`;
+      const cards=()=> (prefs.view==='showcase'?featureRow(features,id,group.items,overrides,focusedKey):'')||
+        rack(group.items.slice(0,40).map(item=>{
+          const key=`${id}:${item.id}`;
+          return mediaCard(item,section==='series'?'box-set-card':'',overrides[item.id],key===focusedKey?0:tabs[key]??-1,key,undefined,prefs.view);
+        }).join(''),prefs.view);
+      options.genreShelves?.add(id,cards);
+      const mounted=row<4||focusedKey?.startsWith(id+':');
+      return `<section class="browse-row shelf-section" data-row="${row}" data-shelf="${escapeHtml(group.key)}" data-local-genre="${escapeHtml(id)}" aria-label="${escapeHtml(group.key)}">
+        ${shelfHeader(group.key,`<button class="view-all" data-group-value="${escapeHtml(group.key)}" aria-label="View all ${escapeHtml(group.key)} cases">View all</button>`)}
+        <div data-genre-items class="catalog-genre-placeholder">${mounted?cards():''}</div></section>`;
+    }).join('');
   }else if(home){
     rows=homeOrder.map((key,row)=>{
       if(key==='libraries')return libraries.length?`<section class="browse-row shelf-section library-destinations" data-row="${row}" data-shelf="libraries" aria-label="Your Collection">${shelfHeader('Your Collection',viewSwitch(options.view),1)}${rack(libraries.map(item=>destinationCard(item,tabs)).join(''),'cover')}</section>`:'';
@@ -204,5 +214,5 @@ export function browseView(options: BrowseOptions): string {
   const libraryUi=isLibrary?libraryControls(source,prefs,context,panel,section==='series'?'series':'movies'):null;
   const controls=isLibrary||destination||!home
     ?`<div class="collection-head"><div><h1>${escapeHtml(title)} <span class="count">${count} ${count===1?'title':'titles'}</span></h1></div>${libraryUi?.toolbar??(!destination?viewSwitch(options.view):'')}</div>`:'';
-  return `<main id="main" class="home immersive-home ${wall&&prefs.view!=='showcase'?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${groupPage>0?'<button class="load-more" data-group-page="0">First genres</button>':''}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}${groupPage<lastPage?`<button class="load-more" data-group-page="${groupPage+1}">More genres</button>`:''}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;
+  return `<main id="main" class="home immersive-home ${wall&&prefs.view!=='showcase'?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;
 }

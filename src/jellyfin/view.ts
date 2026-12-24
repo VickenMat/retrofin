@@ -1,0 +1,97 @@
+import {escapeHtml as e} from '../components/html.ts';
+import {destinationCard, rack, renderWall, viewSwitch} from '../components/browse.ts';
+import {mediaCard} from '../components/render.ts';
+import {shelfHeader} from '../components/shelfHeader.ts';
+import type {FeatureShelf} from '../components/featureShelf.ts';
+import {homeSectionLabels,type HomeSection,type LibraryDestination} from '../data/home.ts';
+import type {View} from '../data/media.ts';
+import {mediaImage} from '../artwork/caseArt.ts';
+import type {Facets} from './client.ts';
+import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
+
+export interface CatalogControls {sort:string;direction:string;group:string;genreId:string;year:string;rating:string;tag:string;audio:string;subtitle:string;state:string;}
+export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',group:'',genreId:'',year:'',rating:'',tag:'',audio:'',subtitle:'',state:''});
+export function connectionView(session:CatalogSession|null,expired:boolean):string {
+  if(session)return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
+    <p>Connected as <strong>${e(session.account)}</strong> · Jellyfin ${e(session.version)} · read-only browsing</p>
+    <button data-catalog-disconnect>Sign out and open demo</button></section>`;
+  return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
+    <p>${expired?'Your session expired. Sign in again with the dedicated viewer.':'Connect a dedicated non-administrator account for read-only browsing.'}</p>
+    <form data-catalog-connect method="post" action="/catalog-api/connect" autocomplete="off">
+      <label>Jellyfin server address<input type="url" data-catalog-url required spellcheck="false"></label>
+      <label>Username<input data-catalog-username autocomplete="off" maxlength="200"></label>
+      <label>Password<input type="password" data-catalog-password autocomplete="off" maxlength="500"></label>
+      <div class="catalog-actions"><button type="button" data-catalog-probe>Test connection</button><button type="submit">Connect</button>${expired?'<button type="button" data-catalog-disconnect>Open demo</button>':''}</div>
+      <p role="status" data-catalog-status></p>
+    </form></section>`;
+}
+export function catalogCard(item:CatalogCard,row:string,view:View,tabIndex:number):string{
+  const key=row+':'+item.id;
+  if(item.media){
+    const resume=item.resume&&row==='continue'?{
+      progress:item.resume.progress,episode:item.resume.episodeId?item.resume.title:undefined,remaining:item.remaining?.replace(/ left$/,''),
+      request:{itemId:item.id,episodeId:item.resume.episodeId,title:item.resume.title,positionMs:item.resume.positionMs}
+    }:undefined;
+    const card=mediaCard(item.media,'',undefined,tabIndex,key,resume,view);
+    return resume?card.replace('data-resume=',`data-native-item="${e(item.resume?.episodeId??item.id)}" data-resume=`):card;
+  }
+  const art=mediaImage(item.poster);
+  return `<button class="media-card browse-target category-list-case" ${item.kind==='collection'?'data-catalog-collection':'data-native-item'}="${e(item.id)}" data-focus-key="${e(key)}" tabindex="${tabIndex}" aria-label="${e(item.title)}">
+    <span class="case-shell dvd"><span class="library-sleeve library-${item.kind==='collection'?'collections':'live'}">${art?`<img src="${e(art)}" alt="" loading="lazy" decoding="async">`:''}<strong>${e(item.title)}</strong></span>
+    <span class="case-spine"><b>${e(item.title)}</b></span></span><span class="card-meta"><strong>${e(item.title)}</strong><span>${e(item.summary??'')}</span></span></button>`;
+}
+function feature(items:CatalogCard[],id:string,focus:string|null,features:FeatureShelf){
+  return features.build(id,{length:items.length,key:index=>id+':'+items[index]!.id,title:index=>items[index]!.title,
+    facts:index=>{const item=items[index]!;return [String(item.media?.year||''),item.media?.runtime??'',item.media?.genre??'',item.remaining??''];},
+    card:(index,active)=>catalogCard(items[index]!,id,'showcase',active?0:-1)},focus);
+}
+export function catalogRack(items:CatalogCard[],id:string,view:View,focus:string|null,features:FeatureShelf):string{
+  return view==='showcase'?feature(items,id,focus,features):rack(items.map((item,index)=>catalogCard(item,id,view,(focus?focus===id+':'+item.id:index===0)?0:-1)).join(''),view);
+}
+const frame=(html:string,wall=false)=>`<main id="main" class="home immersive-home ${wall?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${html}</div><div class="room-floor" aria-hidden="true"></div></main>`;
+export function catalogHome(session:CatalogSession,data:CatalogHome|undefined,order:HomeSection[],view:View,focus:string|null,features:FeatureShelf):string{
+  const map:Partial<Record<HomeSection,CatalogCard[]>>={continue:data?.resume,movies:data?.movies,series:data?.series,
+    'added-movies':data?.addedMovies,'added-series':data?.addedSeries,live:data?.live};
+  const rows=order.map((id,index)=>{
+    if(id==='libraries')return `<section data-row="${index}" class="browse-row shelf-section library-destinations" data-shelf="libraries">${shelfHeader('Your Collection',viewSwitch(view),1)}
+      ${rack(session.libraries.map((library,i)=>destinationCard(library,{['libraries:'+library.id]:focus===('libraries:'+library.id)||!focus&&i===0?0:-1})).join(''),'cover')}</section>`;
+    const items=map[id];
+    if(!items?.length)return '';
+    const kind=id==='movies'||id==='added-movies'?'movies':id==='series'||id==='added-series'?'series':id==='live'?'live':'continue';
+    const action=id==='live'?`<button data-section="live">View all</button>`:
+      `<button data-catalog-home="${e(id)}">View all</button>`;
+    return `<section data-row="${index}" data-shelf="${e(id)}" class="browse-row shelf-section ${id==='continue'?'resume-shelf':''}">${shelfHeader(homeSectionLabels[id],action)}
+      ${catalogRack(items,id,view,focus,features)}</section>`;
+  }).join('');
+  return frame(rows+(data?'':'<p role="status" class="catalog-notice">Loading Jellyfin catalog…</p>'));
+}
+function options(label:string,name:keyof CatalogControls,value:string,items:readonly [string,string][]){
+  return `<label>${e(label)} <select data-catalog-control="${name}">${items.map(([id,label])=>`<option value="${e(id)}" ${value===id?'selected':''}>${e(label)}</option>`).join('')}</select></label>`;
+}
+export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
+    features:FeatureShelf; capacity:number; start:number; pending:boolean; filters:boolean; rail:string}):string{
+  const {name,library,page,facets,controls,view,focus,features,capacity,start,pending,filters,rail}=args;
+  const isLive=library?.kind==='live';
+  const sorts: [string,string][]=[['name','Name'],['added','Date added'],['premiere','Release date'],['rating','Community rating'],['critic','Critic rating'],['played','Date played'],['runtime','Runtime'],['parental','Parental rating']];
+  if(library?.kind==='series'||library?.mixed)sorts.push(['episodeAdded','Date episode added']);
+  const filter=(name:keyof CatalogControls,label:string,values:(string|number)[]=[])=>
+    values.length?options(label,name,controls[name],[['','All'],...values.map(value=>[String(value),String(value)] as [string,string])]):'';
+  const filtersMarkup=filters&&!isLive?`<div class="catalog-filter-options">
+    ${options('Status','state',controls.state,[['','All'],['watched','Watched'],['unwatched','Unwatched'],['favorite','Favorites'],['resume','In progress']])}
+    ${options('Genre','genreId',controls.genreId,[['','All'],...(facets?.genres??[]).map(genre=>[genre.id,genre.name] as [string,string])])}
+    ${filter('year','Year',facets?.years)}${filter('rating','Parental rating',facets?.ratings)}${filter('tag','Tags',facets?.tags)}
+    ${filter('audio','Audio language',facets?.audio)}${filter('subtitle','Subtitle language',facets?.subtitle)}</div>`:'';
+  const grouped=controls.group==='genre'&&!controls.genreId&&!controls.state&&!controls.year&&!controls.rating&&!controls.tag&&!controls.audio&&!controls.subtitle&&facets?.genres?.length;
+  const content=grouped?facets!.genres!.map((genre,index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-genre="${e(genre.id)}">
+    ${shelfHeader(genre.name,`<button data-catalog-genre-view="${e(genre.id)}">View all</button>`)}<div data-genre-items class="catalog-genre-placeholder"></div></section>`).join(''):
+    page?.items.length?(view==='showcase'?feature(page.items,'catalog-wall',focus,features):
+      renderWall(page.items,0,page.items.length,capacity,view,item=>catalogCard(item,'catalog-wall',view,focus===('catalog-wall:'+item.id)||!focus&&item===page.items[0]?0:-1))):'';
+  return frame(`<div class="collection-head"><h1>${e(name)}</h1><div class="catalog-actions">
+    ${viewSwitch(view)}${!isLive?`${options('Sort','sort',controls.sort,sorts)}
+      <button data-catalog-order aria-label="${controls.direction==='asc'?'Ascending':'Descending'} order">${controls.direction==='asc'?'A–Z':'Z–A'}</button>
+      <button data-catalog-filters aria-expanded="${filters}">Filters</button>
+      ${facets?.genres?.length&&!rail?options('Shelves','group',controls.group,[['','All titles'],['genre','Genres']]):''}`:''}</div></div>
+    ${filtersMarkup}${content||`<p class="catalog-notice" role="status">${pending?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`}
+    ${!grouped&&page&&(start||page.next!==null)?`<div class="catalog-actions catalog-pagination">${start?`<button data-catalog-page="${Math.max(0,start-48)}">Previous cases</button>`:''}
+      <span>${start+1}–${start+page.items.length} of ${page.total}</span>${page.next!==null?`<button data-catalog-page="${page.next}">More cases</button>`:''}</div>`:''}` ,!grouped&&view!=='showcase');
+}

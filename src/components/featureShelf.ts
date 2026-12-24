@@ -15,6 +15,7 @@ export class FeatureShelf {
   constructor(private motionAllowed:()=>boolean) {}
 
   clear():void {this.rows.clear();}
+  forget(id:string):void {this.rows.delete(id);}
 
   build(id:string,catalog:FeatureCatalog,focusKey:string|null):string {
     if(!catalog.length)return '';
@@ -57,6 +58,6 @@ export class FeatureShelf {
     }
     const facts=catalog.facts(index).filter(Boolean).map(value=>`<span>${escapeHtml(value)}</span>`).join('');
     return `<div class="shelf-niche"><div class="shelf-track feature-track view-showcase">${slots}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div>
-      <div class="feature-note"><button data-feature-step="-1" aria-label="Previous title" ${index===0?'disabled':''}>‹</button><div aria-live="polite"><strong>${escapeHtml(catalog.title(index))}</strong><div class="feature-facts">${facts}</div></div><button data-feature-step="1" aria-label="Next title" ${index===catalog.length-1?'disabled':''}>›</button></div>`;
+      <div class="feature-caption" aria-live="polite"><strong>${escapeHtml(catalog.title(index))}</strong><div class="feature-facts">${facts}</div></div>`;
   }
 }

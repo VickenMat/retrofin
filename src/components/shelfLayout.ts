@@ -9,6 +9,27 @@ export function shelfCapacity(width: number, itemWidth: number, gap: number, max
   return Math.max(1, Math.min(maximum, Math.floor((width + gap + 0.01) / (itemWidth + gap))));
 }
 
+const spineTimers=new WeakMap<HTMLElement,number>();
+function markSpineEdges(track:HTMLElement):void {
+  const bounds=track.getBoundingClientRect();
+  for(const card of track.children){
+    const box=card.getBoundingClientRect();
+    card.toggleAttribute('data-spine-occluded',box.left<bounds.left-.5||box.right>bounds.right+.5);
+  }
+  track.removeAttribute('data-spine-scrolling');
+}
+function observeSpine(track:HTMLElement):void {
+  if(!track.hasAttribute('data-spine-settling')){
+    track.setAttribute('data-spine-settling','');
+    track.addEventListener('scroll',()=>{
+      track.setAttribute('data-spine-scrolling','');
+      window.clearTimeout(spineTimers.get(track));
+      spineTimers.set(track,window.setTimeout(()=>markSpineEdges(track),120));
+    },{passive:true});
+  }
+  markSpineEdges(track);
+}
+
 export function sizeHorizontalShelves(content: HTMLElement): void {
   const measurements = [...content.querySelectorAll<HTMLElement>('.shelf-track:not(.feature-track),.collection-track,.channel-track,[data-cast-track]')].flatMap(track => {
     const card = track.firstElementChild;
@@ -26,6 +47,7 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
     track.style.width = `${Math.min(available, completeWidth+insets)}px`;
     track.dataset.capacity = String(count);
+    if(track.classList.contains('view-spine'))observeSpine(track);
   }
 }
 

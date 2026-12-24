@@ -17,7 +17,7 @@ function icon(type:keyof typeof icons):string {
   return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${icons[type]}</svg>`;
 }
 
-export function headerControls(query:string, searchOpen:boolean, menuOpen:boolean):string {
+export function headerControls(query:string, searchOpen:boolean, menuOpen:boolean, connected=false):string {
   const menuButton = (label:string,symbol:keyof typeof icons,attributes:string,placeholder=false) =>
     `<button role="menuitem" ${attributes}>${icon(symbol)}<span>${label}</span>${placeholder?'<small>Connect</small>':''}</button>`;
   return `<div class="header-end">
@@ -29,13 +29,13 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
         ${menuButton('Settings','settings','data-section="settings"')}
         ${menuButton('Favorites','favorite','data-section="favorites"')}
         ${menuButton('Continue Watching','resume','data-section="continue"')}
-        ${menuButton('Surprise Me','surprise','data-surprise')}
+        ${connected?'':menuButton('Surprise Me','surprise','data-surprise')}
         <div role="separator"></div>
-        ${menuButton('Dashboard','dashboard','data-account="Dashboard"',true)}
-        ${menuButton('Metadata Manager','metadata','data-account="Metadata Manager"',true)}
+        ${connected?'':menuButton('Dashboard','dashboard','data-account="Dashboard"',true)}
+        ${connected?'':menuButton('Metadata Manager','metadata','data-account="Metadata Manager"',true)}
         <div role="separator"></div>
         ${menuButton('Quick Connect','connect','data-account="Quick Connect"',true)}
-        ${menuButton('Sign Out','signout','data-account="Sign Out"',true)}
+        ${connected?menuButton('Sign Out','signout','data-catalog-disconnect'):menuButton('Sign Out','signout','data-account="Sign Out"',true)}
       </div>
     </div>
   </div>

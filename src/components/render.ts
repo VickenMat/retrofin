@@ -29,14 +29,17 @@ export function displayFormat(item: Title, override?: Format, suggested=getArtwo
 export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover'): string {
   const bluray = displayFormat(item,override)==='Blu-ray';
   const name = escapeHtml(item.name);
-  const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched (demo)` : `View ${name}, ${item.year}`;
+  const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched${item.connected?'':' (demo)'}` : `View ${name}${item.year?`, ${item.year}`:''}`;
   const remaining = resume?.remaining ? `${resume.remaining} left` : `${resume?.progress}% watched`;
   const meta = resume
     ? `<span class="resume-meta"><span class="resume-progress" aria-hidden="true"><span style="width:${resume.progress}%"></span></span><span>${resume.episode ? escapeHtml(resume.episode) : name}</span><small>${escapeHtml(remaining)}</small></span>`
     : `<span class="card-meta"><strong>${name}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span>`;
   const spine=view==='spine' ? artworkUrl(item.id,'spine') : null;
-  const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` : '';
-  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${view==='spine'?'':cover(item)}<span class="case-spine">${spineImage}<b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume demo</span>':''}</span>`;
+  const fragment=mediaImage(item.spinePoster??item.poster);
+  const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` :
+    view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
+    view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
+  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${view==='spine'?'':cover(item)}<span class="case-spine">${spineImage}<b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?`<span class="case-resume-overlay" aria-hidden="true">▶ Resume${item.connected?'':' demo'}</span>`:''}</span>`;
   return `<button class="media-card browse-target ${size}${resume?' continue-card':''}" ${resume?'data-resume':'data-open'}="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="${label}">${face}${meta}</button>`;
 }
 
@@ -65,7 +68,8 @@ export function episodeRows(item: Title, seasonNumber: number): string {
         <span class="episode-status">${escapeHtml(episode.duration)} <span aria-hidden="true">·</span> ${episode.watched ? 'Watched' : progress ? `${progress}% viewed` : 'Unwatched'}</span>
         ${progress ? `<progress value="${progress}" max="100" aria-label="Episode playback progress"></progress>` : ''}
       </div>
-      <button data-episode="${index}" aria-label="${verb} ${escapeHtml(episode.title)} demo"><span aria-hidden="true">▶</span> ${verb}</button>
+      ${item.connected&&episode.id?`<button data-native-item="${escapeHtml(episode.id)}" aria-label="Open ${escapeHtml(episode.title)} in Jellyfin">Open in Jellyfin</button>`:
+      `<button data-episode="${index}" aria-label="${verb} ${escapeHtml(episode.title)} demo"><span aria-hidden="true">▶</span> ${verb}</button>`}
     </article>`;
   }).join('');
 }
@@ -170,8 +174,8 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
   const providers=item.providerLinks?.flatMap(provider=>{const url=externalLink(provider.url);return url?[`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(provider.name)}</a>`]:[];})??[];
   const resume=resumeEntry(item);
   const extras=item.features??info?.extras??[];
-  const related=relatedTitles(item,undefined,value=>(item.kind!=='series'||value.kind==='series')&&Boolean(permittedTitle?.(value)??true));
-  return `<main id="main" class="detail polish-detail screening-detail ${item.kind==='series'?'series-detail':'movie-detail'}" style="${artPosition(item)}">
+  const related=item.connected?[]:relatedTitles(item,undefined,value=>(item.kind!=='series'||value.kind==='series')&&Boolean(permittedTitle?.(value)??true));
+  return `<main id="main" class="detail polish-detail screening-detail ${item.connected?'connected-detail':''} ${item.kind==='series'?'series-detail':'movie-detail'}" style="${artPosition(item)}">
     <div class="detail-background" aria-hidden="true">${backdrop?`<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" decoding="async"/>`:''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
@@ -184,10 +188,11 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
           ${item.criticRating===undefined?'':`<span aria-label="Critic rating ${item.criticRating} percent">${item.criticRating}% critics</span>`}
         </div>
         <div class="detail-actions">
-          <button class="play-button" data-launch>▶ <span>${resume?'Resume':item.kind==='series'?'Play episode':'Play'} <small>demo</small></span></button>
+          ${item.connected?`<button class="play-button" data-native-item="${escapeHtml(item.id)}">Open in Jellyfin</button>`:
+          `<button class="play-button" data-launch>▶ <span>${resume?'Resume':item.kind==='series'?'Play episode':'Play'} <small>demo</small></span></button>`}
           ${trailer?`<a class="secondary-button" href="${escapeHtml(trailer)}" target="_blank" rel="noopener noreferrer">Trailer</a>`:fictional?'<button class="secondary-button" data-trailer>Trailer <small>demo</small></button>':''}
-          <button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
-          <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>
+          ${item.connected?'':`<button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
+          <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>`}
         </div>
         ${resume?.episode?`<p class="detail-resume">${escapeHtml(resume.episode)}${resume.remaining?` · ${escapeHtml(resume.remaining)} left`:''}</p>`:''}
         ${item.synopsis?`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}

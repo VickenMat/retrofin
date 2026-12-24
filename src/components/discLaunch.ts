@@ -32,21 +32,21 @@ export function paintLaunchArtwork(dialog:HTMLDialogElement,item:Title,season?:S
   }
 }
 
-export function discLaunch(item: Title, title: string, mode: Exclude<LaunchMode,'off'>, season?:Season, override?:Format, still?:string): HTMLDialogElement {
+export function discLaunch(item: Title, title: string, mode: Exclude<LaunchMode,'off'>, season?:Season, override?:Format, still?:string, handoff=false): HTMLDialogElement {
   const dialog = document.createElement('dialog');
   dialog.className = 'disc-launch';
-  dialog.setAttribute('aria-label','Disc Launch demo');
+  dialog.setAttribute('aria-label',handoff?'Disc Launch':'Disc Launch demo');
   dialog.dataset.mode = mode;
   dialog.style.setProperty('--launch-duration',`${launchDuration[mode]}ms`);
   dialog.innerHTML = `<div class="disc-launch-scene" aria-hidden="true">
-    <div class="launch-tv"><div class="launch-tv-picture"><span>Playback demo</span></div></div>
+    <div class="launch-tv"><div class="launch-tv-picture"><span>${handoff?'Jellyfin':'Playback demo'}</span></div></div>
     <div class="launch-deck-top"></div><div class="launch-deck"><span class="deck-slot"></span><span class="deck-eject"></span><span class="deck-led"></span></div>
     <div class="launch-tray"><div class="launch-tray-ring"></div><div class="launch-back"></div>
       <div class="launch-lid"><div class="launch-cover"></div><div class="launch-spine"></div></div>
     </div>
     <div class="launch-disc-path"><div class="launch-moving-disc"><span></span></div></div>
   </div>
-  <div class="disc-launch-caption"><div><strong>${escapeHtml(title)}</strong><p>Simulated playback</p></div><button data-skip autofocus>Skip animation</button></div>`;
+  <div class="disc-launch-caption"><div><strong>${escapeHtml(title)}</strong><p>${handoff?'Opening details in Jellyfin':'Simulated playback'}</p></div>${handoff?'<button data-native-cancel>Cancel</button>':''}<button data-skip autofocus>Skip animation</button></div>`;
   paintLaunchArtwork(dialog,item,season,override,undefined,still);
   return dialog;
 }

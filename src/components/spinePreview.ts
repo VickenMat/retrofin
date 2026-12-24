@@ -1,3 +1,4 @@
+import { requestLifetime } from '../navigation/requestLifetime.ts';
 import { caseArt } from '../artwork/caseArt.ts';
 import { titles } from '../data/media.ts';
 import { cover, escapeHtml } from './render.ts';
@@ -11,7 +12,7 @@ export class SpinePreview {
   private request?: AbortController;
   private imageUrl?: string;
 
-  constructor(private app:HTMLElement, private watched:ReadonlySet<string>) {
+  constructor(private app:HTMLElement, private watched:ReadonlySet<string>, private resolveTitle=(id:string)=>titles.find(item=>item.id===id)) {
     app.addEventListener('pointerover',event=>{
       if (event.pointerType!=='mouse') return;
       const card=(event.target as Element).closest<HTMLElement>(spineSelector);
@@ -79,7 +80,7 @@ export class SpinePreview {
 
   private paint(card:HTMLElement):void {
     if(!card.isConnected){this.close();return;}
-    const item=titles.find(entry=>entry.id===(card.dataset.open ?? card.dataset.resume));
+    const item=this.resolveTitle(card.dataset.open ?? card.dataset.resume ?? '');
     if(!item){this.close();return;}
     const bluray=Boolean(card.querySelector('.bluray'));
     const status=this.watched.has(item.id) ? 'Watched' : item.progress ? `${item.progress}% watched` : '';
@@ -102,8 +103,9 @@ export class SpinePreview {
   private async loadFront(box:HTMLElement, texture:string):Promise<void> {
     const request=new AbortController();
     this.request=request;
+    const lifetime=requestLifetime(2000,[request.signal]);
     try {
-      const response=await fetch(texture,{signal:AbortSignal.any([request.signal,AbortSignal.timeout(2000)])});
+      const response=await fetch(texture,{signal:lifetime.signal});
       if(!response.ok) return;
       const blob=await response.blob();
       if(this.box!==box || request.signal.aborted) return;
@@ -117,6 +119,7 @@ export class SpinePreview {
       box.querySelector('.cover-art')?.append(img);
       img.src=this.imageUrl;
     } catch { /* Keep the local cover when the selected texture is unavailable. */ }
+    finally{lifetime.dispose();}
   }
 
   private place():void {

@@ -39,15 +39,17 @@ test('hover and remote focus lift a case without changing neighboring layout',as
 
 test('Showcase selects an aligned featured case, navigates without overflow, and restores focus',async({page})=>{
   await page.goto('/');
+  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
   for(const width of [390,960,1920]){
     await page.setViewportSize({width,height:900});
     await page.evaluate(zoom=>{document.documentElement.style.zoom=String(zoom);},width===960?1.25:1);
     await page.locator('[data-view="showcase"]').click();
     const shelf=page.locator('[data-shelf=movies] .feature-shelf');
     const selected=shelf.locator('[data-feature-position="0"] .media-card');
-    const next=shelf.getByRole('button',{name:'Next title'});
-    await next.click();
-    await next.click();
+    await expect(shelf.getByRole('button',{name:'Next title'})).toHaveCount(0);
+    await selected.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
     await expect(selected).toBeFocused();
     const key=await selected.getAttribute('data-focus-key');
     await page.keyboard.press('ArrowRight');

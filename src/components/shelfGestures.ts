@@ -3,6 +3,21 @@ import { stepShelf } from './shelfLayout.ts';
 export function bindShelfGestures(root:HTMLElement,moveFeature:(track:HTMLElement,direction:number)=>void):void {
   let drag:{track:HTMLElement;pointer:number;x:number;y:number;left:number;captured:boolean}|undefined;
   let suppress:HTMLElement|undefined;
+  let wheelX=0,lastWheel=0;
+  root.addEventListener('wheel',event=>{
+    const track=(event.target as Element).closest<HTMLElement>('.feature-track');
+    if(!track)return;
+    const lateral=event.shiftKey?(event.deltaX||event.deltaY):Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:0;
+    if(!lateral)return;
+    event.preventDefault();
+    if(event.timeStamp-lastWheel>280)wheelX=0;
+    lastWheel=event.timeStamp;
+    wheelX+=lateral*(event.deltaMode===1?16:event.deltaMode===2?60:1);
+    if(Math.abs(wheelX)>=45){
+      moveFeature(track,wheelX>0?1:-1);
+      wheelX=0;
+    }
+  },{passive:false});
   root.addEventListener('pointerdown',event=>{
     suppress=undefined;
     const track=(event.target as Element).closest<HTMLElement>('.shelf-track');
