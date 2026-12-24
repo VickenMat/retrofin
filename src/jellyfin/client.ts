@@ -1,5 +1,5 @@
 import { requestLifetime } from '../navigation/requestLifetime.ts';
-import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage} from './types.ts';
+import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage,GuideProgram} from './types.ts';
 
 export interface Facets {
   genres?:{id:string;name:string}[];
@@ -59,6 +59,7 @@ export class CatalogClient {
   items(params:URLSearchParams,signal:AbortSignal){return this.read<CatalogPage>('/items?'+params,signal);}
   facets(params:URLSearchParams,signal:AbortSignal){return this.read<Facets>('/facets?'+params,signal);}
   detail(id:string,signal:AbortSignal){return this.read<CatalogDetails>('/item/'+encodeURIComponent(id),signal);}
+  guide(id:string,signal:AbortSignal){return this.request<GuideProgram[]>('/guide/'+encodeURIComponent(id),signal);}
   episodes(id:string,season:string,start:number,signal:AbortSignal){
     return this.read<EpisodePage>(`/episodes/${encodeURIComponent(id)}/${encodeURIComponent(season)}?start=${start}`,signal);
   }

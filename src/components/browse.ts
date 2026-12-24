@@ -53,10 +53,11 @@ export function destinationCard(library:LibraryDestination,tabs:Record<string,nu
   const namedArt=demoLibraries.some(entry=>entry.artwork===artwork && entry.name===library.name);
   return `<button class="media-card browse-target library-case" data-library="${escapeHtml(library.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${label} library"><span class="case-shell dvd"><span class="library-sleeve library-${library.kind}">${artwork?`<img src="${escapeHtml(artwork)}" alt="" loading="lazy" draggable="false">`:''}${namedArt?'':`<strong>${label}</strong>`}</span></span><span class="card-meta"><strong>${label}</strong></span></button>`;
 }
-function collectionCard(collection:Collection,tabs:Record<string,number>,view:View='cover'):string {
+function collectionCard(collection:Collection,tabs:Record<string,number>,permitted:(item:Title)=>boolean,view:View='cover'):string {
   const key='collections:'+collection.id;
+  const members=collectionTitles(collection).filter(permitted);
   return categoryCase({id:collection.id,key,title:collection.name,action:'data-collection',tabIndex:tabs[key]??-1,view,
-    kind:'collection',member:titles.find(item=>item.id===collection.featureId)});
+    kind:'collection',member:members.find(item=>item.id===collection.featureId)??members[0]});
 }
 function channelCard(channel:Channel,tabs:Record<string,number>,view:View='cover'):string {
   const key='live:'+channel.id;
@@ -170,13 +171,13 @@ export function browseView(options: BrowseOptions): string {
   if(destination&&prefs.view==='showcase'&&entries.length&&features){
     const id=destination;
     const feature=features.build(id,{length:entries.length,key:index=>`${id}:${entries[index]!.id}`,
-      title:index=>entries[index]!.name,facts:index=>{const item=entries[index]!;return ['program' in item?item.program:`${item.itemIds.length} titles`];},
-      card:(index,active)=>{const item=entries[index]!,tab={[`${id}:${item.id}`]:active?0:-1};return 'program' in item?channelCard(item,tab):collectionCard(item,tab);}
+      title:index=>entries[index]!.name,facts:index=>{const item=entries[index]!;return ['program' in item?item.program:`${collectionTitles(item).filter(permitted).length} titles`];},
+      card:(index,active)=>{const item=entries[index]!,tab={[`${id}:${item.id}`]:active?0:-1};return 'program' in item?channelCard(item,tab):collectionCard(item,tab,permitted,'showcase');}
     },focusedKey);
     rows=`<section class="browse-row shelf-section feature-row" data-row="0" aria-label="${escapeHtml(title)}">${feature}</section>`;
   }else if(destination){
     rows=renderWall<Collection|Channel>(entries,wallStart,wallLimit,options.capacity,prefs.view,entry=>'program' in entry
-      ? channelCard(entry,tabs,prefs.view) : collectionCard(entry,tabs,prefs.view));
+      ? channelCard(entry,tabs,prefs.view) : collectionCard(entry,tabs,permitted,prefs.view));
   }else if(wall&&prefs.view==='showcase'&&sortedWall.length&&features){
     rows=`<section class="browse-row shelf-section feature-row" data-row="0" aria-label="${escapeHtml(title)}">${featureRow(features,'wall',sortedWall,overrides,focusedKey)}</section>`;
   }else if(wall){
@@ -199,7 +200,7 @@ export function browseView(options: BrowseOptions): string {
     rows=homeOrder.map((key,row)=>{
       if(key==='libraries')return libraries.length?`<section class="browse-row shelf-section library-destinations" data-row="${row}" data-shelf="libraries" aria-label="Your Collection">${shelfHeader('Your Collection',viewSwitch(options.view),1)}${rack(libraries.map(item=>destinationCard(item,tabs)).join(''),'cover')}</section>`:'';
       if(key==='continue')return continueRow(resumeItems,options.view,row,tabs,overrides,true,options.view==='showcase'?featureRow(features,'continue',resumeItems,overrides,focusedKey,true):'');
-      if(key==='collections')return homeCollections.length?guideRow('collections','Collections',homeCollections.map(item=>collectionCard(item,tabs)).join(''),row):'';
+      if(key==='collections')return homeCollections.length?guideRow('collections','Collections',homeCollections.map(item=>collectionCard(item,tabs,permitted)).join(''),row):'';
       if(key==='live')return homeChannels.length?guideRow('live','Live',homeChannels.map(item=>channelCard(item,tabs)).join(''),row):'';
       const items={movies:movieRelease,series:seriesRelease,'added-movies':addedMovies,'added-series':addedSeries,favorites:favoriteItems}[key];
       const target=key==='added-movies'?'movies':key==='added-series'?'series':key;

@@ -28,7 +28,7 @@ import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
-import { caseArt } from './artwork/caseArt.ts';
+import { caseArt, mediaImage } from './artwork/caseArt.ts';
 import { ConnectedDisplay } from './jellyfin/display.ts';
 import { catalogHome, catalogLibrary, connectionView, type CatalogControls } from './jellyfin/view.ts';
 import type { CatalogDetails, CatalogSession } from './jellyfin/types.ts';
@@ -69,7 +69,9 @@ app.addEventListener('error',event=>{
     if(next){image.dataset.backdrops=JSON.stringify(fallbacks);image.src=next;return;}
     image.remove();
   }else if(image.matches('.authentic-front,.authentic-back,.authentic-disc,.authentic-spine,.preview-spine')){
-    image.remove();
+    const fallback=mediaImage(image.dataset.artworkFallback);
+    if(fallback){delete image.dataset.artworkFallback;image.src=fallback;}
+    else image.remove();
   }
 },true);
 async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'|'insert'> = ['front','back','spine','disc','interior','insert'], signal?: AbortSignal): Promise<ArtworkManifest> {
@@ -117,23 +119,25 @@ async function loadLocalReference(): Promise<void> {
   } catch (error) { console.warn("Local artwork fallback:", error); }
 }
 async function loadDetailArtwork(id: string): Promise<void> {
-  if(!shelfArtwork.has(id))return;
+  const scoped=connected.engaged;
+  if(!scoped&&!shelfArtwork.has(id))return;
   detailArtworkRequest?.abort();
   const controller=new AbortController();detailArtworkRequest=controller;
   try {
-    const manifest=await artworkClient.getManifest(id,settings.preset==='performance'?640:1280,controller.signal);
+    const size=settings.preset==='performance'?640:1280;
+    const manifest=await (scoped?artworkClient.getConnectedManifest(id,size,controller.signal):artworkClient.getManifest(id,size,controller.signal));
     if(manifest.availability!=='ready')return;
-    const decoded=await decodedManifest(manifest,undefined,controller.signal);
+    const decoded=scoped?manifest:await decodedManifest(manifest,undefined,controller.signal);
     await caseMotion?.afterPointer();
     const {front,back,spine,disc,interior,insert}=decoded.textures;
-    if(controller.signal.aborted||state.selected!==id||!(front||back||spine||disc||interior||insert))return;
+    if(controller.signal.aborted||scoped!==connected.engaged||state.selected!==id||!(front||back||spine||disc||interior||insert))return;
     setArtwork(id,decoded);
     const active = document.activeElement as HTMLElement;
-    const control = active.hasAttribute('data-open-case');
+    const control = active.hasAttribute('data-open-case')?'[data-open-case]':active.hasAttribute('data-back')?'[data-back]':'';
     const inspecting = active.classList.contains('case-interaction');
     renderContent();
     if (inspecting) app.querySelector<HTMLElement>('.case-interaction')?.focus({preventScroll:true});
-    else if (control) app.querySelector<HTMLElement>('[data-open-case]')?.focus({preventScroll:true});
+    else if(control)app.querySelector<HTMLElement>(control)?.focus({preventScroll:true});
   } catch { /* Keep the previously decoded shelf texture or fictional fallback. */ }
 }
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
@@ -288,7 +292,7 @@ function connectedScope(){
   return {home:state.section==='home'&&!state.query&&!connectedRail,library:state.libraryId??undefined,
     collection:state.collectionId??undefined,search:state.query||undefined,rail:connectedRail||undefined,favorite:state.section==='favorites'};
 }
-function loadConnected(reset=true):void{connected.load(connectedScope(),reset);}
+function loadConnected(reset=true):void{guideRequest?.abort();connected.load(connectedScope(),reset);}
 function observeConnectedGenres():void{
   if(state.selected||state.section==='settings')return;
   if(connected.engaged)connected.observeGenres(app,state.view,features,layoutShelves);
@@ -360,6 +364,33 @@ async function disconnectCatalog():Promise<void>{
 function openNative(id:string):void{
   if(connected.session&&/^[a-f0-9-]{36}$/.test(id))window.open('/catalog-api/open/'+id,'_blank','noopener,noreferrer');
 }
+let guideRequest:AbortController|undefined;
+async function showGuide(button:HTMLElement):Promise<void>{
+  const guide=button.closest('[data-connected-guide]');
+  const channel=guide?.querySelector<HTMLSelectElement>('[data-guide-channel]')?.value;
+  const result=guide?.querySelector<HTMLElement>('[data-guide-schedule]');
+  if(!channel||!result)return;
+  guideRequest?.abort();
+  const request=new AbortController();
+  guideRequest=request;
+  result.textContent='Loading schedule…';
+  try{
+    const schedule=await connected.client.guide(channel,request.signal);
+    if(request.signal.aborted||!result.isConnected)return;
+    if(!schedule.length){result.textContent='No listings in the next six hours.';return;}
+    const format=new Intl.DateTimeFormat(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'});
+    const list=document.createElement('ul');
+    list.className='guide-programs';
+    for(const program of schedule){
+      const row=document.createElement('li');
+      row.textContent=format.formatRange(program.start,program.end)+' · '+program.title;
+      list.append(row);
+    }
+    result.replaceChildren(list);
+  }catch(error){
+    if(!request.signal.aborted&&result.isConnected)result.textContent=error instanceof Error?error.message:'The schedule is unavailable.';
+  }
+}
 function connectedAction(button:HTMLElement):boolean{
   if(button.hasAttribute('data-catalog-probe')){const form=button.closest('form');if(form)void connectFromForm(form,true);return true;}
   if(button.hasAttribute('data-catalog-disconnect')){void disconnectCatalog();return true;}
@@ -376,6 +407,7 @@ function connectedAction(button:HTMLElement):boolean{
     }else openNative(button.dataset.nativeItem);
     return true;
   }
+  if(button.hasAttribute('data-catalog-guide')){void showGuide(button);return true;}
   if(button.dataset.catalogCollection){
     collectionName=button.getAttribute('aria-label')??'Collection';
     state.collectionId=button.dataset.catalogCollection;state.libraryId=null;state.section='collections';
@@ -417,6 +449,7 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
     window.scrollTo(0,0);
     app.querySelector<HTMLElement>('[data-back]')?.focus({preventScroll:true});
     void loadConnectedEpisodes(data.seasons?.[0]?.id);
+    void loadDetailArtwork(id);
   }catch(error){if(!request.signal.aborted)connected.failure(error);}
 }
 async function loadConnectedEpisodes(seasonId?:string,start=0):Promise<void>{
@@ -532,7 +565,8 @@ function layoutShelves(): void {
   if (wall && card) {
     const wallTop=wall.getBoundingClientRect().top+window.scrollY;
     const roomy=window.innerWidth>=1000 && window.innerHeight>=680;
-    const faceWidth=roomy?Math.max(92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-75)/caseDisplayRatio))):undefined;
+    const compactWall=wall.childElementCount<=6&&!wall.closest('.wall-shelf')?.nextElementSibling;
+    const faceWidth=roomy?Math.max(compactWall?160:92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-75)/caseDisplayRatio))):undefined;
     const dimension=faceWidth?`${faceWidth}px`:'';
     if(app.style.getPropertyValue('--fitted-wall-face')!==dimension)app.style.setProperty('--fitted-wall-face',dimension);
     const gap = parseFloat(getComputedStyle(wall).columnGap) || 0;
@@ -888,6 +922,54 @@ function chooseSection(section:Section,libraryId?:string):void {
   window.scrollTo(0,0);
   if(connected.engaged&&section!=='settings')loadConnected();
 }
+function pageDemoWall(forward:boolean,restore?:()=>void):void{
+  const focusIndex=forward?state.wallLimit:Math.max(0,state.wallStart-48);
+  state.wallLimit+=forward?48:-48;
+  state.wallStart=Math.max(0,state.wallLimit-144);
+  renderContent();
+  if(restore){restore();return;}
+  const next=app.querySelectorAll<HTMLElement>('.wall-track .browse-target')[focusIndex-state.wallStart];
+  if(next)focusTarget(next);
+}
+
+function holdWallPosition():()=>void{
+  const anchor=[...app.querySelectorAll<HTMLElement>('.wall-track > :first-child')].find(card=>{
+    const rect=card.getBoundingClientRect();
+    return rect.bottom>85&&rect.top<innerHeight;
+  });
+  const key=anchor?.dataset.focusKey;
+  const top=anchor?.getBoundingClientRect().top;
+  return ()=>{
+    const card=key&&findBrowseTarget(key);
+    if(card&&top!==undefined)window.scrollBy({top:card.getBoundingClientRect().top-top,behavior:'instant'});
+  };
+}
+
+let wallScrollIntent=0;
+let wallScrollY=scrollY;
+let wallScrollFrame=0;
+window.addEventListener('wheel',event=>{
+  if(Math.abs(event.deltaY)>Math.abs(event.deltaX))wallScrollIntent=performance.now()+750;
+},{passive:true});
+window.addEventListener('touchmove',()=>{wallScrollIntent=performance.now()+1300;},{passive:true});
+window.addEventListener('scroll',()=>{
+  const previous=wallScrollY;
+  wallScrollY=scrollY;
+  if(performance.now()>wallScrollIntent||wallScrollFrame||previous===scrollY||state.selected)return;
+  const forward=scrollY>previous;
+  wallScrollFrame=requestAnimationFrame(()=>{
+    wallScrollFrame=0;
+    const edge=app.querySelector<HTMLElement>(forward?'[data-load-more],[data-page-edge="next"]':'[data-wall-previous],[data-page-edge="previous"]');
+    if(!edge||!app.querySelector('.wall-track'))return;
+    const threshold=edge.getBoundingClientRect().top;
+    if(forward?threshold>innerHeight+120:threshold<0||threshold>innerHeight*.65)return;
+    wallScrollIntent=0;
+    const restore=holdWallPosition();
+    if(connected.engaged)void connected.extend(forward,restore);
+    else pageDemoWall(forward,restore);
+  });
+},{passive:true});
+
 app.addEventListener('click', event => {
   const target = event.target as HTMLElement;
   const button = target.closest<HTMLElement>('button');
@@ -960,13 +1042,7 @@ app.addEventListener('click', event => {
   if (button.dataset.removeFilter) { const key=button.dataset.removeFilter as FilterKey;currentPrefs().filters[key]=(currentPrefs().filters[key]||[]).filter(value=>value!==button.dataset.filterValue);updateLibrary();return; }
   if (button.hasAttribute('data-sort-order')) { currentPrefs().descending=!currentPrefs().descending;updateLibrary();return; }
   if(button.hasAttribute('data-load-more')||button.hasAttribute('data-wall-previous')){
-    const forward=button.hasAttribute('data-load-more');
-    const focusIndex=forward?state.wallLimit:Math.max(0,state.wallStart-48);
-    state.wallLimit+=forward?48:-48;
-    state.wallStart=Math.max(0,state.wallLimit-144);
-    renderContent();
-    const next=app.querySelectorAll<HTMLElement>('.wall-track .browse-target')[focusIndex-state.wallStart];
-    if(next)focusTarget(next);
+    pageDemoWall(button.hasAttribute('data-load-more'));
     return;
   }
   if (button.dataset.alpha) { currentPrefs().alpha=button.dataset.alpha;updateLibrary();window.scrollTo(0,0);return; }

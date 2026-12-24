@@ -13,13 +13,15 @@ const installment={Id:episode,Name:'A Room by the Water',Type:'Episode',SeriesId
   IndexNumber:1,Overview:'A late arrival changes the rehearsal.',RunTimeTicks:30_000_000_000,UserData:{PlaybackPositionTicks:7_500_000_000,PlayedPercentage:25},ImageTags:{Primary:'fixture'}};
 const seasonCard={Id:season,Name:'Season 1',Type:'Season',IndexNumber:1,SeriesId:series,ImageTags:{Primary:'fixture'}};
 const box={Id:collection,Name:'Harbor and Mountain',Type:'BoxSet'};
-const live={Id:channel,Name:'Fixture Channel',Type:'TvChannel',CurrentProgram:{Name:'Fictional bulletin'}};
+const program=(title:string,offset:number)=>({Id:id(80+offset),ChannelId:channel,Name:title,Type:'Program',
+  StartDate:new Date(Date.now()+offset*60000).toISOString(),EndDate:new Date(Date.now()+(offset+60)*60000).toISOString(),ImageTags:{Primary:'fixture'}});
+const live={Id:channel,Name:'Fixture Channel',Type:'TvChannel',ChannelNumber:'12',ImageTags:{Logo:'fixture'},CurrentProgram:program('Fictional bulletin',-10)};
 const secondary={Id:id(11),Name:'Paper Astronomy',Type:'Movie',Genres:['Science fiction'],ProductionYear:2021};
 const access={Id:id(2),Name:'Fixture viewer',Policy:{IsAdministrator:false,IsDisabled:false,EnableMediaPlayback:true,EnableLiveTvAccess:true}};
 const denied={Id:id(99),Name:'Private fixture title',Type:'Movie',Path:'/fixture/private/blocked.mkv'};
 export interface FixtureRequest {method:string;path:string;query:URLSearchParams;}
 export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean}={}){
-  let revoked=false,admin=false,logouts=0;
+  let revoked=false,blockedFilm=false,admin=false,logouts=0;
   const calls:FixtureRequest[]=[];
   const generated=Array.from({length:Math.max(0,(options.count??2)-2)},(_,index)=>({Id:id(100+index),Name:`Fixture Film ${String(index+1).padStart(5,'0')}`,
     Type:'Movie',Genres:[['Drama','Mystery','Action','Comedy'][index%4]],ProductionYear:1980+index%45}));
@@ -65,16 +67,21 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
       let list=parent===collectionsView||type==='BoxSet'?[box]:type==='Series'||parent===seriesView?[show]:parent===collection?[movie,show]:
         type==='Movie'||parent===view?[movie,secondary,...generated]:[movie,secondary,show,...generated];
       if(query.get('genreIds'))list=list.filter(value=>'Genres' in value&&Array.isArray(value.Genres)&&value.Genres.includes(query.get('genreIds')===id(40)?'Drama':'Mystery'));
-      items(list.filter(value=>value.Name.toLowerCase().includes(search)));return;
+      items(list.filter(value=>(!blockedFilm||value.Id!==film)&&value.Name.toLowerCase().includes(search)));return;
     }
     if(path==='/UserItems/Resume'){items([movie,installment]);return;}
     if(path==='/LiveTv/Channels'){items(options.hideLive?[]:[live]);return;}
+    if(path==='/LiveTv/Channels/'+channel){json(options.hideLive?{}:live,options.hideLive?403:200);return;}
+    if(path==='/LiveTv/Programs/'+live.CurrentProgram.Id){json(options.hideLive?{}:live.CurrentProgram,options.hideLive?403:200);return;}
+    if(path==='/LiveTv/Programs'&&query.get('channelIds')===channel){
+      items(options.hideLive?[]:[program('Fictional bulletin',-10),program('Evening magazine',50),{...program('Private fixture guide',110),ChannelId:id(99)}]);return;
+    }
     if(path===`/Shows/${series}/Seasons`){items([seasonCard]);return;}
     if(path===`/Shows/${series}/Episodes`&&query.get('seasonId')===season){items([installment]);return;}
     const detail=/^\/Items\/([0-9a-f]{32})$/.exec(path);
     if(detail){
       const match=known.find(item=>item.Id===detail[1])??generated.find(item=>item.Id===detail[1]);
-      if(detail[1]===denied.Id||!match){json({},404);return;}
+      if(detail[1]===denied.Id||blockedFilm&&detail[1]===film||!match){json({},404);return;}
       json(match);return;
     }
     if(/^\/Items\/[a-f0-9]{32}\/Images\/(Primary|Logo|Backdrop)$/.test(path)){
@@ -85,6 +92,6 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
   await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   const addr=server.address();
   if(!addr||typeof addr==='string')throw new Error('Fixture failed to start');
-  return {url:`http://127.0.0.1:${addr.port}/fixture`, calls,revoke:()=>{revoked=true;},logouts:()=>logouts,
+  return {url:`http://127.0.0.1:${addr.port}/fixture`, calls,blockFilm:()=>{blockedFilm=true;},revoke:()=>{revoked=true;},logouts:()=>logouts,
     close:()=>new Promise<void>((resolve,reject)=>{server.close(error=>error?reject(error):resolve());server.closeAllConnections();})};
 }

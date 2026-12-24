@@ -2,6 +2,8 @@ import {randomBytes} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {isDirectLoopback} from '../cover-engine/admin-session.ts';
 import {connectCatalog,JellyfinCatalog} from './jellyfin-catalog.ts';
+import type {CatalogArtwork} from './catalog-artwork.ts';
+import type {ArtworkSize} from '../src/artwork/manifest.ts';
 import {CatalogError,CatalogWire,object,text,trustedBase} from './jellyfin-wire.ts';
 
 const cookieName='retrofin_catalog';
@@ -34,7 +36,12 @@ async function read(req:IncomingMessage){
   catch{throw new CatalogError(400,'Invalid connection input.');}
 }
 
-export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number}={}){
+function sendImage(res:ServerResponse,image:{mime:string;data:Uint8Array}){
+  res.writeHead(200,{'content-type':image.mime,'content-length':image.data.length,'cache-control':'private, no-store',
+    'x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
+  res.end(image.data);
+}
+export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork}={}){
   const now=options.now??Date.now;
   const sessions = new Map<string,Session>();
   let credentialRequests=0;
@@ -105,6 +112,8 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         if(path==='/home'){send(res,200,await catalog.home(signal));return;}
         if(path==='/items'){send(res,200,await catalog.page(url.searchParams,signal));return;}
         if(path==='/facets'){send(res,200,await catalog.facets(url.searchParams,signal));return;}
+        const guide=/^\/guide\/([a-f0-9-]{36})$/.exec(path);
+        if(guide){send(res,200,await catalog.guide(guide[1]!,signal));return;}
         const details=/^\/item\/([a-f0-9-]{36})$/.exec(path);
         if(details){send(res,200,await catalog.detail(details[1]!,signal));return;}
         const season=/^\/episodes\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
@@ -113,11 +122,19 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           if(!Number.isInteger(start)||start<0||start>5000)throw new CatalogError(400,'Invalid episode page.');
           send(res,200,await catalog.episodes(season[1]!,season[2]!,start,signal));return;
         }
+        const cover=/^\/cover\/([a-f0-9-]{36})\/(manifest|texture\/([a-z]+))$/.exec(path);
+        if(cover){
+          if(!options.artwork)throw new CatalogError(404,'Selected artwork is unavailable.');
+          const size=Number(url.searchParams.get('size')??400);
+          if(![192,400,640,1280].includes(size))throw new CatalogError(400,'Invalid artwork size.');
+          const access=await catalog.artworkAccess(cover[1]!,signal);
+          if(cover[3])sendImage(res,await options.artwork.artwork(access,cover[3],size as ArtworkSize,signal));
+          else send(res,200,await options.artwork.manifest(access,cover[1]!,size as ArtworkSize,signal));
+          return;
+        }
         const art=/^\/art\/([a-f0-9-]{36})$/.exec(path);
         if(art){
-          const image=await catalog.artwork(art[1]!,signal);
-          res.writeHead(200,{'content-type':image.mime,'content-length':image.data.length,'cache-control':'private, no-store','x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
-          res.end(image.data);return;
+          sendImage(res,await catalog.artwork(art[1]!,signal));return;
         }
         const handoff=/^\/open\/([a-f0-9-]{36})$/.exec(path);
         if(handoff){

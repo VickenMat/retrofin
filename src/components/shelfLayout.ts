@@ -9,12 +9,11 @@ export function shelfCapacity(width: number, itemWidth: number, gap: number, max
   return Math.max(1, Math.min(maximum, Math.floor((width + gap + 0.01) / (itemWidth + gap))));
 }
 
-type ShelfEdges = {start:number; end:number; stride:number; width:number; frame:number; hidden:Set<Element>};
+type ShelfEdges = {start:number; end:number; stride:number; width:number; viewport:number; frame:number; hidden:Set<Element>};
 const shelfEdges=new WeakMap<HTMLElement,ShelfEdges>();
 
-function markShelfEdges(track:HTMLElement,edges:ShelfEdges):void {
-  const offset=track.scrollLeft;
-  const right=offset+track.clientWidth-edges.end;
+function markShelfEdges(track:HTMLElement,edges:ShelfEdges,offset:number):void {
+  const right=offset+edges.viewport-edges.end;
   const first=Math.max(0,Math.floor(offset/edges.stride));
   const last=Math.min(track.children.length-1,Math.floor((right-edges.start)/edges.stride));
   const hidden=new Set<Element>();
@@ -34,21 +33,21 @@ function markShelfEdges(track:HTMLElement,edges:ShelfEdges):void {
   edges.hidden=hidden;
 }
 
-function observeShelf(track:HTMLElement,start:number,end:number,stride:number,width:number):void {
+function observeShelf(track:HTMLElement,start:number,end:number,stride:number,width:number,viewport:number,offset:number):void {
   let edges=shelfEdges.get(track);
   if(!edges){
-    edges={start,end,stride,width,frame:0,hidden:new Set()};
+    edges={start,end,stride,width,viewport,frame:0,hidden:new Set()};
     shelfEdges.set(track,edges);
     const state=edges;
     track.addEventListener('scroll',()=>{
       if(state.frame)return;
       state.frame=requestAnimationFrame(()=>{
         state.frame=0;
-        if(track.isConnected)markShelfEdges(track,state);
+        if(track.isConnected)markShelfEdges(track,state,track.scrollLeft);
       });
     },{passive:true});
-  }else Object.assign(edges,{start,end,stride,width});
-  markShelfEdges(track,edges);
+  }else Object.assign(edges,{start,end,stride,width,viewport});
+  markShelfEdges(track,edges,offset);
 }
 
 export function sizeHorizontalShelves(content: HTMLElement): void {
@@ -63,15 +62,17 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const width = parseFloat(getComputedStyle(card).width) || card.offsetWidth;
     const insets=start+end;
     const available = niche.clientWidth;
-    return [{track,gap,width,available,insets,start,end}];
+    return [{track,gap,width,available,insets,start,end,offset:track.scrollLeft}];
   });
-  for (const {track,gap,width,available,insets,start,end} of measurements) {
+  for (const {track,gap,width,available,insets,start,end,offset} of measurements) {
     const count = shelfCapacity(available-insets, width, gap);
     // Round up to the browser's layout unit so the last item never clips.
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
-    track.style.width = `${Math.min(available, completeWidth+insets)}px`;
-    track.dataset.capacity = String(count);
-    if(track.classList.contains('shelf-track'))observeShelf(track,start,end,width+gap,width);
+    const viewport=Math.min(available,completeWidth+insets);
+    const inlineWidth=viewport+'px';
+    if(track.style.width!==inlineWidth)track.style.width=inlineWidth;
+    if(track.dataset.capacity!==String(count))track.dataset.capacity=String(count);
+    if(track.classList.contains('shelf-track'))observeShelf(track,start,end,width+gap,width,viewport,offset);
   }
 }
 

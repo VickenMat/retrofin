@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strings,text,type Json} from './jellyfin-wire.ts';
-import type {CatalogCard,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage} from '../src/jellyfin/types.ts';
+import type {CatalogCard,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage,GuideProgram} from '../src/jellyfin/types.ts';
 import type {Episode,Title} from '../src/data/media.ts';
 
 const listFields='Genres,DateCreated,DateLastMediaAdded,Studios';
@@ -91,6 +91,10 @@ export class JellyfinCatalog {
     return {fields:detail?'Overview,Genres,Studios,People,DateCreated,DateLastMediaAdded,Chapters,MediaStreams,Height,Width,Tags,ExternalUrls,RemoteTrailers':listFields,
       enableUserData:'true',enableImageTypes:'Primary,Backdrop,Logo',imageTypeLimit:'1'};
   }
+  private guideProgram(raw:Json):GuideProgram|undefined{
+    const title=text(raw.Name),start=Date.parse(text(raw.StartDate,40)),end=Date.parse(text(raw.EndDate,40));
+    return title&&Number.isFinite(start)&&Number.isFinite(end)&&end>start?{title,start,end}:undefined;
+  }
   private card(raw:Json,detail=false,scope?:string):CatalogCard|undefined{
     const rawId=itemId(raw.Id), title=text(raw.Name), type=text(raw.Type);
     if(!rawId||!title||!detailTypes.includes(type))return;
@@ -98,7 +102,15 @@ export class JellyfinCatalog {
     const poster=this.image(raw,'Primary',mediaId,detail?'large':'cover');
     const user=object(raw.UserData);
     const base={id:mediaId,title,poster,watched:user.Played===true,favorite:user.IsFavorite===true};
-    if(type==='BoxSet'||type==='TvChannel')return {...base,kind:type==='BoxSet'?'collection':'channel',summary:text(object(raw.CurrentProgram).Name)};
+    if(type==='BoxSet')return {...base,kind:'collection'};
+    if(type==='TvChannel'){
+      const program=object(raw.CurrentProgram), window=this.guideProgram(program);
+      const now=Date.now();
+      const progress=window&&window.start<=now&&now<window.end?Math.round(100*(now-window.start)/(window.end-window.start)):undefined;
+      const programArtwork=itemId(program.ChannelId)===rawId?this.image(program,'Primary',mediaId,'cover'):undefined;
+      return {...base,kind:'channel',logo:this.image(raw,'Logo',mediaId,'cover'),poster:poster??programArtwork,
+        summary:text(program.Name),channelNumber:text(raw.ChannelNumber,32),progress};
+    }
     const series=type==='Series'||type==='Episode'||type==='Season';
     const seriesRaw=itemId(raw.SeriesId);
     const item=series&&seriesRaw?this.remember(seriesRaw,'Series',scope):mediaId;
@@ -158,6 +170,8 @@ export class JellyfinCatalog {
     const start=Number(query.get('start')??0);
     if(!Number.isInteger(start)||start<0||start>2_000_000)throw new CatalogError(400,'Invalid catalog page.');
     const scope=this.scoped(query);
+    const collection=query.get('collection');
+    if(collection)await this.authorize(collection,signal);
     const search=text(query.get('search'),150);
     const size=query.get('rail')==='1'?'24':'48';
     const rail=query.get('rail');
@@ -184,6 +198,8 @@ export class JellyfinCatalog {
   }
   async facets(query:URLSearchParams,signal:AbortSignal){
     const scope=this.scoped(query);
+    const collection=query.get('collection');
+    if(collection)await this.authorize(collection,signal);
     if(scope.live)return {};
     const options={includeItemTypes:scope.type,...(scope.parentId?{parentId:scope.parentId}:{})};
     const [legacy,modern]=await Promise.all([
@@ -219,9 +235,26 @@ export class JellyfinCatalog {
     const entry=key(id)?this.entries.get(id):undefined;
     if(!entry||entry.type==='Genre')throw unknownItem();
     if(entry.type==='TvChannel'&&!this.capabilities.has('live'))throw unknownItem();
-    const raw=await this.request('Items/'+entry.raw,{},signal);
+    const route=entry.type==='TvChannel'?'LiveTv/Channels/':'Items/';
+    const raw=await this.request(route+entry.raw,{},signal);
     if(itemId(raw.Id)!==entry.raw)throw unknownItem();
     return {entry,raw};
+  }
+  async guide(id:string,signal:AbortSignal):Promise<GuideProgram[]>{
+    const {entry}=await this.authorize(id,signal);
+    if(entry.type!=='TvChannel')throw unknownItem();
+    const now=Date.now(), until=now+6*60*60*1000;
+    const page=await this.request('LiveTv/Programs',{channelIds:entry.raw,minEndDate:new Date(now).toISOString(),
+      maxStartDate:new Date(until).toISOString(),sortBy:'StartDate',sortOrder:'Ascending',limit:'32',enableImages:'false'},signal);
+    return records(page.Items).slice(0,32).flatMap(raw=>{
+      const program=itemId(raw.ChannelId)===entry.raw?this.guideProgram(raw):undefined;
+      return program&&program.end>now&&program.start<=until?[program]:[];
+    });
+  }
+  async artworkAccess(id:string,signal:AbortSignal){
+    const {entry}=await this.authorize(id,signal);
+    if(entry.type!=='Movie'&&entry.type!=='Series')throw unknownItem();
+    return {serverId:this.serverId,userId:this.userId,mediaId:entry.raw};
   }
   async detail(id:string,signal:AbortSignal):Promise<CatalogDetails>{
     const {entry,raw}=await this.authorize(id,signal);
@@ -260,7 +293,10 @@ export class JellyfinCatalog {
     const image=this.images.get(id);
     if(!image)throw unknownItem();
     const {entry}=await this.authorize(image.owner,signal);
-    if(!entry)throw unknownItem();
+    if(entry.type==='TvChannel'&&image.raw!==entry.raw){
+      const program=await this.request('LiveTv/Programs/'+image.raw,{},signal);
+      if(itemId(program.Id)!==image.raw||itemId(program.ChannelId)!==entry.raw)throw unknownItem();
+    }
     let pending=this.variants.get(id);
     if(!pending){
       // An active caller can cancel. Private bytes are not persisted on disk or in HTTP caches.

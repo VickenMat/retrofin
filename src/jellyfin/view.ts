@@ -1,11 +1,10 @@
 import {escapeHtml as e} from '../components/html.ts';
 import {destinationCard, rack, renderWall, viewSwitch} from '../components/browse.ts';
-import {mediaCard} from '../components/render.ts';
+import {categoryCase,mediaCard} from '../components/render.ts';
 import {shelfHeader} from '../components/shelfHeader.ts';
 import type {FeatureShelf} from '../components/featureShelf.ts';
 import {homeSectionLabels,type HomeSection,type LibraryDestination} from '../data/home.ts';
 import type {View} from '../data/media.ts';
-import {mediaImage} from '../artwork/caseArt.ts';
 import type {Facets} from './client.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 
@@ -35,10 +34,9 @@ export function catalogCard(item:CatalogCard,row:string,view:View,tabIndex:numbe
     const card=mediaCard(item.media,'',undefined,tabIndex,key,resume,view);
     return resume?card.replace('data-resume=',`data-native-item="${e(item.resume?.episodeId??item.id)}" data-resume=`):card;
   }
-  const art=mediaImage(item.poster);
-  return `<button class="media-card browse-target category-list-case" ${item.kind==='collection'?'data-catalog-collection':'data-native-item'}="${e(item.id)}" data-focus-key="${e(key)}" tabindex="${tabIndex}" aria-label="${e(item.title)}">
-    <span class="case-shell dvd"><span class="library-sleeve library-${item.kind==='collection'?'collections':'live'}">${art?`<img src="${e(art)}" alt="" loading="lazy" decoding="async">`:''}<strong>${e(item.title)}</strong></span>
-    <span class="case-spine"><b>${e(item.title)}</b></span></span><span class="card-meta"><strong>${e(item.title)}</strong><span>${e(item.summary??'')}</span></span></button>`;
+  const kind=item.kind==='channel'?'channel':'collection';
+  return categoryCase({id:item.id,key,title:item.title,action:kind==='channel'?'data-native-item':'data-catalog-collection',
+    kind,view,tabIndex,art:item.poster,logo:item.logo,program:item.summary,number:item.channelNumber,progress:item.progress});
 }
 function feature(items:CatalogCard[],id:string,focus:string|null,features:FeatureShelf){
   return features.build(id,{length:items.length,key:index=>id+':'+items[index]!.id,title:index=>items[index]!.title,
@@ -91,7 +89,11 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
       <button data-catalog-order aria-label="${controls.direction==='asc'?'Ascending':'Descending'} order">${controls.direction==='asc'?'A–Z':'Z–A'}</button>
       <button data-catalog-filters aria-expanded="${filters}">Filters</button>
       ${facets?.genres?.length&&!rail?options('Shelves','group',controls.group,[['','All titles'],['genre','Genres']]):''}`:''}</div></div>
+    ${isLive&&page?.items.length?'<details class="live-guide" data-connected-guide><summary>Program guide</summary>'+
+      '<label>Channel <select data-guide-channel>'+page.items.map(item=>'<option value="'+e(item.id)+'">'+
+      (item.channelNumber?e(item.channelNumber)+' · ':'')+e(item.title)+'</option>').join('')+
+      '</select></label><button data-catalog-guide>Show schedule</button><div aria-live="polite" data-guide-schedule></div></details>':''}
     ${filtersMarkup}${content||`<p class="catalog-notice" role="status">${pending?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`}
-    ${!grouped&&page&&(start||page.next!==null)?`<div class="catalog-actions catalog-pagination">${start?`<button data-catalog-page="${Math.max(0,start-48)}">Previous cases</button>`:''}
-      <span>${start+1}–${start+page.items.length} of ${page.total}</span>${page.next!==null?`<button data-catalog-page="${page.next}">More cases</button>`:''}</div>`:''}` ,!grouped&&view!=='showcase');
+    ${!grouped&&page&&(start||page.next!==null)?`<div class="catalog-actions catalog-pagination">${start?`<button data-catalog-page="${Math.max(0,start-48)}" data-page-edge="previous">Previous cases</button>`:''}
+      <span>${start+1}–${start+page.items.length} of ${page.total}</span>${page.next!==null?`<button data-catalog-page="${page.next}" data-page-edge="next">More cases</button>`:''}</div>`:''}` ,!grouped&&view!=='showcase');
 }

@@ -20,6 +20,7 @@ export class ConnectedDisplay {
   scope:BrowseScope={home:true};
   start=0;
   private nav?:AbortController;
+  private paging?:AbortController;
   private observer?:IntersectionObserver;
   private readonly mounted=new Map<Element,AbortController>();
   private readonly visible=new Map<string,CatalogCard>();
@@ -32,6 +33,8 @@ export class ConnectedDisplay {
   }
   clear(){
     this.nav?.abort();
+    this.paging?.abort();
+    this.paging=undefined;
     this.resetGenres();
     this.client.clear();
     this.visible.clear();
@@ -67,6 +70,8 @@ export class ConnectedDisplay {
   load(scope:BrowseScope,reset=true):void{
     if(!this.session)return;
     this.nav?.abort();
+    this.paging?.abort();
+    this.paging=undefined;
     this.resetGenres();
     if(reset){
       this.controls=defaultControls();this.start=0;this.filters=false;
@@ -98,11 +103,35 @@ export class ConnectedDisplay {
       this.pending=false;
       this.update();
     }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
-    if(reset&&!scope.rail&&!scope.search&&!scope.collection&&scope.library!=='live')void this.client.facets(params,request.signal).then(facets=>{
+    if(reset&&!scope.rail&&!scope.search&&scope.library!=='live')void this.client.facets(params,request.signal).then(facets=>{
       if(request.signal.aborted)return;
       this.facets=facets;
       this.update();
     }).catch(error=>{if(!request.signal.aborted&&error instanceof ConnectionError&&error.status===401)this.failure(error);});
+  }
+  async extend(forward:boolean,restore:()=>void):Promise<void>{
+    if(this.pending||this.paging||!this.page)return;
+    const start=forward?this.page.next:Math.max(0,this.start-48);
+    if(start===null||!forward&&this.start===0)return;
+    const request=new AbortController();
+    this.paging=request;
+    try{
+      const page=await this.client.items(this.params({start:String(start)}),request.signal);
+      if(request.signal.aborted||!this.page||!page.items.length)return;
+      const joined=forward?[...this.page.items,...page.items]:[...page.items,...this.page.items];
+      const trim=forward?Math.max(0,joined.length-144):0;
+      this.start=forward?this.start+trim:start;
+      const items=joined.slice(trim,trim+144);
+      const end=this.start+items.length;
+      this.page={items,total:page.total,next:end<page.total?end:null};
+      this.track(items);
+      this.update();
+      restore();
+    }catch(error){
+      if(!request.signal.aborted)this.failure(error);
+    }finally{
+      if(this.paging===request)this.paging=undefined;
+    }
   }
   change(control:keyof CatalogControls,value:string):void{
     this.controls[control]=value;

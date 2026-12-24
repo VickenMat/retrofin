@@ -8,11 +8,15 @@ export interface CatalogCard {
   media?:Title;
   poster?:string;
   summary?:string;
+  logo?:string;
+  channelNumber?:string;
+  progress?:number;
   remaining?:string;
   resume?:{title:string; positionMs:number; progress:number; episodeId?:string};
   watched?:boolean;
   favorite?:boolean;
 }
+export interface GuideProgram {title:string;start:number;end:number;}
 export interface CatalogSession {
   version:string;
   account:string;
