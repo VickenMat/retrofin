@@ -130,7 +130,7 @@ test('touch can preview a spine and activate the same title on the second tap',a
   try{
     const page=await context.newPage();
     await page.goto('/');
-    await page.locator('[data-view="spine"]').tap();
+    await page.getByRole('combobox',{name:'Browsing view'}).selectOption('spine');
     if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
     const card=page.locator('[data-focus-key="movies:night-drive"]');
     await card.tap();

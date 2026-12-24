@@ -77,7 +77,7 @@ export class SearchOverlay {
       const image=hit.poster&&/^\/(?!\/)[a-z0-9/_%.?&=+-]+$/i.test(hit.poster)?hit.poster:undefined;
       const label=kindLabel[hit.kind]??'Title';
       return '<button class="search-suggestion" type="button" data-search-suggestion="'+e(hit.id)+'">'+
-        '<span class="search-thumb'+(!image&&hit.art?' search-thumb-demo':'')+'"'+(!image&&hit.art?' style="'+e(hit.art)+'"':'')+' aria-hidden="true">'+(image?'<img alt="" width="36" height="52" draggable="false" decoding="async" src="'+e(image)+'">':'')+'</span>'+
+        '<span class="search-thumb'+(!image&&hit.art?' search-thumb-demo':'')+'"'+(!image&&hit.art?' style="'+e(hit.art)+'"':'')+' aria-hidden="true">'+(image?'<img alt="" width="36" height="52" fetchpriority="high" draggable="false" decoding="async" src="'+e(image)+'">':'')+'</span>'+
         '<span><strong>'+e(hit.title)+'</strong><small>'+[hit.year||'',label].filter(Boolean).join(' · ')+'</small></span></button>';
     }).join('')+(!hits.length?'<p role="status">'+(pending?'Searching…':error||'No matching titles.')+'</p>':'')+
       '<button class="search-all" type="submit">View all results</button>';

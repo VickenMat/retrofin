@@ -31,7 +31,7 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
  await expect(page.locator('.active-filters')).toContainText('Favorites: Yes');await expect(page.locator('.empty-state')).toBeVisible();
  await page.locator('[data-reset-filters]').click();await expect(page.locator('.active-filters')).toHaveCount(0);
  await page.reload();await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
- const view=await libraryPanel(page,'view');await expect(view.locator('[data-library-group]')).toHaveValue('none');await view.locator('[data-close-library]').click();
+ const view=await libraryPanel(page,'more');await expect(view.locator('[data-library-group]')).toHaveValue('none');await view.locator('[data-close-library]').click();
  await libraryPanel(page,'sort');await expect(sort.locator('[data-library-sort]')).toHaveValue('releaseDate');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });

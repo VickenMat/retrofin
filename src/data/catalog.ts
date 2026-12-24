@@ -90,7 +90,7 @@ export function filterCatalog(items:readonly Title[],filters:Filters,context:Que
     active.every(([key,values])=>valuesOf(catalogValue(item,key,context)).some(value=>values.includes(value))));
 }
 export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=false,context:QueryContext={favorites:new Set(),watched:new Set()}):Title[] {
-  if(sortBy==='name')return [...items].sort((a,b)=>(descending?-1:1)*alpha(a.name,b.name) || alpha(a.id,b.id));
+  if(sortBy==='name')return [...items].sort((a,b)=>(descending?-1:1)*alpha(a.sortName??a.name,b.sortName??b.name) || alpha(a.id,b.id));
   const key = sortBy;
   // Name is the default path. Avoid constructing metadata for every item in a large library.
   const entries = items.map((item, index) => ({

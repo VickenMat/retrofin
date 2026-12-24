@@ -86,9 +86,7 @@ for(const [theme,count] of [['store',100],['store',1000],['store',10000],['store
     measure('openFilters',()=>select('[data-library-panel="filters"]').click());
     measure('filter',()=>select('[data-library-filter="genre"][value="Drama"]').click());
     select('[data-close-library]').click();
-    select('[data-library-panel="view"]').click();
     measure('showcase',()=>select('[data-view="showcase"]').click());
-    select('[data-close-library]').click();
     select('[data-feature-position="0"] .browse-target').focus();
     const feature=await sample(48,i=>{
       if(i%8===0)document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));

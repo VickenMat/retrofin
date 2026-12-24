@@ -6,6 +6,8 @@ export interface Episode { id?: string; number?:number; still?:string; positionM
 export interface Season { id?: string; number: number; episodes: Episode[]; artwork?: string }
 export interface Title {
   connected?: boolean;
+  sortName?: string;
+  posterRatio?: number;
   tagline?:string;
   id: string; name: string; kicker: string; year: number; kind: Kind;
   format: Format; genre: string; runtime: string; rating: string; synopsis: string;

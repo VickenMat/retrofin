@@ -18,15 +18,19 @@ export function artPosition(item: Title): string {
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
 export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster), viewer=false): string {
-  const fallback=authentic?.startsWith('/catalog-api/cover/')?mediaImage(item.poster):null;
-  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${viewer&&fallback?`<img class="front-fallback" draggable="false" src="${escapeHtml(fallback)}"${responsivePoster(fallback,false)} alt="" decoding="async"/>`:''}${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+  const approved=Boolean(authentic?.startsWith('/catalog-api/cover/')||authentic?.startsWith('/cover-api/'));
+  const fallback=approved?mediaImage(item.poster):null;
+  const composed=item.connected&&!approved&&item.posterRatio!==undefined&&item.posterRatio>1.08;
+  const fit=item.name.length>55?.62:item.name.length>35?.76:item.name.length>22?.9:1;
+  const style=artPosition(item)+(item.connected?';'+spineDesign(item.name).style+';--sleeve-fit:'+fit:'');
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''} ${composed?'landscape-package':''}" style="${style}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>${item.connected?item.year||'':'RETROFIN · '+item.year}</i></span>${viewer&&fallback?`<img class="front-fallback" draggable="false" src="${escapeHtml(fallback)}"${responsivePoster(fallback,false)} alt="" decoding="async"/>`:''}${authentic ? `<img class="authentic-front" ${approved?'data-approved-front':''} draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="${viewer?'eager':'lazy'}" ${viewer?'fetchpriority="high"':''} decoding="async"/>` : ''}</span>`;
 }
 
 function responsivePoster(url:string,viewer:boolean):string{
   if(!/^\/catalog-api\/art\/[a-f0-9-]{36}$/.test(url))return '';
   const widths=viewer?[192,320,640]:[192,320];
   const candidates=widths.map(width=>url+'?w='+width+' '+width+'w').join(', ');
-  return ' srcset="'+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'(max-width: 580px) 115px, 190px')+'"';
+  return ' srcset="'+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'auto, (max-width: 580px) 115px, 190px')+'"';
 }
 
 export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.displayCase??(item.connected?undefined:getArtwork(item.id)?.suggestedCase)): Format {
@@ -71,7 +75,41 @@ export function categoryCase(args:{
     '<span class="card-meta"><strong>'+name+'</strong>'+(info?'<span>'+info+'</span>':'')+'</span>'});
 }
 
-export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover'): string {
+export type RatingMark='community'|'critic';
+export function ratingMark(sort:string):RatingMark|undefined{
+  if(sort==='rating'||sort==='communityRating')return 'community';
+  if(sort==='critic'||sort==='criticRating')return 'critic';
+}
+function caseRating(item:Title,kind:RatingMark|undefined):string{
+  if(!kind)return '';
+  const value=kind==='critic'?item.criticRating:item.communityRating;
+  const label=kind==='critic'?'Critic rating':'Community rating';
+  const valid=typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=(kind==='critic'?100:10);
+  const score=valid?(kind==='critic'?Math.round(value)+'%':value.toFixed(1)):'—';
+  const spoken=valid?(kind==='critic'?score:score+' out of 10'):'unavailable';
+  return `<span class="case-rating ${valid?'':'rating-missing'}" aria-label="${label} ${spoken}"><span aria-hidden="true">${kind==='critic'?'':'★'}</span> ${score}</span>`;
+}
+function spineDesign(title:string):{style:string;treatment:number}{
+  let hash=0;
+  for(let i=0;i<title.length;i++)hash=(Math.imul(hash,31)+title.charCodeAt(i))>>>0;
+  const palette=[12,26,37,154,178,206,222,254,285,334];
+  const hue=palette[hash%palette.length];
+  const size=title.length>52?9:title.length>36?10:title.length>24?11:13;
+  return {style:`--sleeve-hue:${hue};--spine-font:${size}px`,treatment:hash%4};
+}
+function spinePrint(item:Title,format:Format):string{
+  const {style,treatment}=spineDesign(item.name);
+  const tall=item.name.length>36?' long':'';
+  const words=item.name.split(/ +/);
+  const split=tall&&words.length>2?Math.round(words.length/2):0;
+  const name=split?[words.slice(0,split).join(' '),words.slice(split).join(' ')]:[item.name];
+  const cap=format==='Blu-ray'?'BLU-RAY':format==='UHD'?'UHD':'DVD';
+  return `<span class="spine-print treatment-${treatment}${tall}" style="${style}">
+    <b class="spine-title">${name.map(value=>'<span>'+escapeHtml(value)+'</span>').join('')}</b><span class="spine-format">${cap}</span>
+  </span>`;
+}
+
+export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover', rating?:RatingMark): string {
   const format=displayFormat(item,override);
   const name = escapeHtml(item.name);
   const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched${item.connected?'':' (demo)'}` : `View ${name}${item.year?`, ${item.year}`:''}`;
@@ -86,8 +124,8 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
     view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
     view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
   return shelfCase({id:item.id,key:focusKey,label,tabIndex,action:resume?'data-resume':'data-open',size:size+(resume?' continue-card':''),
-    format,header:caseLabel(format),art:view==='spine'?'':cover(item),spine:spineImage+'<b>'+name+'</b><em>'+
-    (format==='UHD'?'U':format==='Blu-ray'?'B':'D')+'</em>',meta,overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
+    format,header:caseLabel(format),art:view==='spine'?'':cover(item),spine:spineImage+(view==='spine'?spinePrint(item,format):'<b>'+name+'</b>'),
+    meta:meta+caseRating(item,rating),overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {
@@ -271,10 +309,10 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
           <strong>${escapeHtml(person.name)}</strong>${person.character?`<small>${escapeHtml(person.character)}</small>`:''}
         </div>`;}).join('')}</div>
       </section>`:''}
-      ${item.connected?'<section class="screening-extras"><button data-catalog-supplement>Related titles and extras</button><div data-catalog-supplement-content aria-live="polite"></div></section>':''}
+      ${item.connected?'<div data-catalog-supplement-content></div>':''}
       ${extras.length?`<section class="screening-extras"><h2>Extras</h2><ul class="extras-list">${extras.map(extra=>`<li>${escapeHtml(extra)}</li>`).join('')}</ul></section>`:''}
     </div>
-    ${related.length?`<section class="related browse-row" data-row="0" aria-label="${item.kind==='series'?'Related shows':'More like this'}">${shelfHeader(item.kind==='series'?'Related shows':'More like this')}<div class="shelf-niche"><div class="shelf-track view-cover">${related.map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`:''}
+    ${related.length?`<section class="related browse-row" data-row="0" aria-label="${item.kind==='series'?'Related shows':'More like this'}">${shelfHeader(item.kind==='series'?'Related shows':'More like this','<button data-related-view-all>View all</button>')}<div class="shelf-niche"><div class="shelf-track view-cover">${related.map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`:''}
   </main>`;
 }
 

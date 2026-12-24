@@ -1,3 +1,5 @@
+import type {View} from '../data/media.ts';
+
 const icons = {
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   profile:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -15,7 +17,18 @@ function icon(type:keyof typeof icons):string {
   return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${icons[type]}</svg>`;
 }
 
-export function headerControls(_query:string, searchOpen:boolean, menuOpen:boolean, connected=false):string {
+const viewNames={cover:'Cover',spine:'Spine',showcase:'Showcase'} as const;
+const viewModes=Object.entries(viewNames);
+export function navigationViews(view:View):string{
+  return `<div class="nav-views" data-nav-views>
+    <div class="nav-view-buttons" role="group" aria-label="Browsing view">${viewModes.map(([mode,label])=>
+      `<button type="button" data-view="${mode}" aria-label="${label} view" aria-pressed="${view===mode}">${label}</button>`).join('')}</div>
+    <select data-nav-view aria-label="Browsing view">${viewModes.map(([mode,label])=>
+      `<option value="${mode}" ${view===mode?'selected':''}>${label}</option>`).join('')}</select>
+  </div>`;
+}
+
+export function headerControls(searchOpen:boolean, menuOpen:boolean, connected=false):string {
   const menuButton = (label:string,symbol:keyof typeof icons,attributes:string,placeholder=false) =>
     `<button role="menuitem" ${attributes}>${icon(symbol)}<span>${label}</span>${placeholder?'<small>Connect</small>':''}</button>`;
   return `<div class="header-end">

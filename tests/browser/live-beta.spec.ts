@@ -27,15 +27,20 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
     await expect(page.locator('.catalog-pagination span')).toHaveText('97–130 of 130');
     await expect(next).toHaveCount(0);
     expect(fixture.calls.filter(call=>call.path==='/Items'&&call.query.has('parentId')).map(call=>call.query.get('startIndex'))).toEqual(['0','48','96']);
+    await page.getByRole('button',{name:/^Sort:/}).click();
     await page.getByRole('combobox',{name:'Sort',exact:true}).selectOption('premiere');
     await expect.poll(()=>fixture.calls.some(call=>call.query.get('sortBy')?.startsWith('PremiereDate,')??false)).toBeTruthy();
     await page.getByRole('combobox',{name:'Sort',exact:true}).selectOption('added');
     await expect.poll(()=>fixture.calls.some(call=>call.query.get('sortBy')?.startsWith('DateCreated,')??false)).toBeTruthy();
+    await page.getByRole('button',{name:'Close Sort'}).click();
     await page.getByRole('button',{name:'Filters',exact:true}).click();
     await page.getByRole('combobox',{name:'Genre',exact:true}).selectOption({label:'Drama'});
     expect(await page.locator('.wall-track .media-card').count()).toBeLessThanOrEqual(48);
+    await page.getByRole('button',{name:'Close Filters'}).click();
     await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Fixture Movies'}).click();
+    await page.getByRole('button',{name:'More library actions'}).click();
     await page.getByRole('combobox',{name:'Shelves'}).selectOption('genre');
+    await page.getByRole('button',{name:'Close Library options'}).click();
     await expect(page.locator('[data-catalog-genre]')).toHaveCount(2);
     await page.getByRole('button',{name:'Search',exact:true}).click();
     await page.getByRole('searchbox').fill('Fixture Film 00128');
@@ -51,7 +56,6 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
     await expect(select).toHaveValue(/[a-f0-9-]{36}/);
     await page.getByText('More actions and media information').click();
     await expect(page.locator('.detail-more')).toContainText('fra');
-    await page.getByRole('button',{name:'Related titles and extras'}).click();
     await expect(page.getByText('Studio interview')).toBeVisible();
     await expect(page.getByRole('button',{name:/View Paper Astronomy/})).toBeVisible();
     await page.getByRole('button',{name:'Resume in Jellyfin'}).click();

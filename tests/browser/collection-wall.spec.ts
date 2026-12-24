@@ -19,7 +19,7 @@ test('the default Home opens full libraries and keeps release and resume shelves
   expect(await page.locator('.view-all').evaluateAll(nodes=>nodes.every(node=>node.textContent?.trim()==='View all'))).toBe(true);
   await page.getByRole('button',{name:'Open Movies library',exact:true}).click();
   await expect(page.getByRole('button',{name:'Sort: A–Z'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'View: Cover'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Cover view'})).toBeVisible();
   const cases=page.locator('.wall-track [data-open]');
   await expect(cases.first()).toHaveAttribute('data-open','borrowed-time');
 });

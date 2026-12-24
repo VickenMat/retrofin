@@ -5,7 +5,7 @@ const id=(n:number)=>n.toString(16).padStart(32,'0');
 const view=id(3),seriesView=id(4),collectionsView=id(5),film=id(10),series=id(20),season=id(21),episode=id(22),collection=id(24),channel=id(26),person=id(28);
 const tiny=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU6AAAAAASUVORK5CYII=','base64');
 const personCard={Id:person,Name:'Rowan Example',Type:'Actor',Role:'Morgan',PrimaryImageTag:'fixture'};
-const movie={Id:film,Name:'Orchard Signal',Type:'Movie',Genres:['Mystery','Science fiction'],ProductionYear:2024,OfficialRating:'PG',
+const movie={Id:film,Name:'Orchard Signal',Type:'Movie',Genres:['Mystery','Science fiction'],ProductionYear:2024,OfficialRating:'PG',CommunityRating:7.4,CriticRating:91,
   Overview:'A shortwave signal reaches a small mountain town.',Taglines:['Listen after midnight.'],
   MediaSources:[
     {Id:id(70),Name:'Workshop cut',MediaStreams:[{Type:'Video',Height:2160},{Type:'Audio',Language:'eng'}]},
@@ -21,43 +21,49 @@ const box={Id:collection,Name:'Harbor and Mountain',Type:'BoxSet'};
 const program=(title:string,offset:number)=>({Id:id(80+offset),ChannelId:channel,Name:title,Type:'Program',
   StartDate:new Date(Date.now()+offset*60000).toISOString(),EndDate:new Date(Date.now()+(offset+60)*60000).toISOString(),ImageTags:{Primary:'fixture'}});
 const live={Id:channel,Name:'Fixture Channel',Type:'TvChannel',ChannelNumber:'12',ImageTags:{Logo:'fixture'},CurrentProgram:program('Fictional bulletin',-10)};
-const secondary={Id:id(11),Name:'Paper Astronomy',Type:'Movie',Genres:['Science fiction'],ProductionYear:2021};
+const secondary={Id:id(11),Name:'Paper Astronomy',Type:'Movie',Genres:['Science fiction'],ProductionYear:2021,CommunityRating:8.2,CriticRating:72};
 const access={Id:id(2),Name:'Fixture viewer',Policy:{IsAdministrator:false,IsDisabled:false,EnableMediaPlayback:true,EnableLiveTvAccess:true}};
 const denied={Id:id(99),Name:'Private fixture title',Type:'Movie',Path:'/fixture/private/blocked.mkv'};
 export interface FixtureRequest {method:string;path:string;query:URLSearchParams;}
 export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean;moviesOnly?:boolean;reviewTitles?:boolean;imageDelay?:number}={}){
   let revoked=false,blockedFilm=false,admin=false,logouts=0;
   const calls:FixtureRequest[]=[];
-  const generated=Array.from({length:Math.max(0,(options.count??2)-2)},(_,index)=>({Id:id(100+index),Name:`Fixture Film ${String(index+1).padStart(5,'0')}`,
+  const generated=Array.from({length:Math.max(0,(options.count??2)-2)},(_,index)=>({Id:id(1000+index),Name:`Fixture Film ${String(index+1).padStart(5,'0')}`,
     Type:'Movie',Genres:[['Drama','Mystery','Action','Comedy'][index%4]],ProductionYear:1980+index%45}));
   const reviewTitles=[
     {key:201,title:'Spectre',year:2015,packaging:'dvd',backdrops:['review']},
     {key:202,title:'Interstellar',year:2014,packaging:'blu-ray',backdrops:['bad','review']},
     {key:203,title:'The Godfather',year:1972,packaging:'dvd',backdrops:['review']},
     {key:204,title:'The Dark Knight Rises',year:2012,packaging:'blu-ray',backdrops:[]},
-    {key:205,title:'Dune: Part Two',year:2024,packaging:'uhd',backdrops:['review']}
+    {key:205,title:'Dune: Part Two',year:2024,packaging:'uhd',backdrops:['review']},
+    {key:206,title:'The Assassination of Jesse James by the Coward Robert Ford',year:2007,packaging:'dvd',backdrops:[]}
   ].map(({key,title,year,packaging,backdrops})=>({
     Id:id(key),Name:key===205?'Dune.Part.Two.2024.2160p.WEBRip.x265-GALAXYRG.mkv':title,OriginalTitle:title,
-    Type:'Movie',Genres:['Drama'],ProductionYear:year,OfficialRating:'PG-13',Tags:['RetroFin case: '+packaging],
-    ImageTags:{Primary:'review',...(key===203?{}:{Logo:'review'})},BackdropImageTags:backdrops,
+    Type:'Movie',SortName:title.replace(/^The /,''),Genres:['Drama'],ProductionYear:year,OfficialRating:'PG-13',
+    CommunityRating:key===206?undefined:8+(key%10)*.1,CriticRating:key===206?undefined:88+(key%6),
+    PrimaryImageAspectRatio:key===206?undefined:.69,Tags:['RetroFin case: '+packaging],
+    ImageTags:key===206?{Thumb:'review'}:{Primary:'review',...(key===203?{}:{Logo:'review'})},BackdropImageTags:backdrops,
     Taglines:['An authorized detail fixture'],Overview:'A fixture synopsis supplied by this synthetic Jellyfin catalog.',RunTimeTicks:7_200_000_0000,
     People:[personCard,{Id:id(29),Name:'Riley Example',Type:'Director'},{Id:id(30),Name:'Morgan Example',Type:'Writer'}],
     Studios:[{Name:'Example Studio'}],Chapters:key===205?[{Name:'Arrival'},{Name:'Dune.Part.Two.2024.2160p.x265-GALAXYRG.mkv'}]:[]
   }));
   const known=[movie,secondary,show,seasonCard,installment,box,live,...(options.reviewTitles?reviewTitles:[])];
+  const numberField=(value:object,field:string)=>Object.hasOwn(value,field)?Number(Reflect.get(value,field))||0:0;
+  const nameField=(value:{Name:string})=>'SortName' in value?String(value.SortName):value.Name;
   const pictures=new Map<string,Promise<Buffer>>();
   function picture(key:string,width:number,height:number,alpha:boolean){
     let output=pictures.get(key);
     if(output)return output;
     const pixels=Buffer.alloc(width*height*(alpha?4:3));
     const channels=alpha?4:3;
+    const shade=Number(key.split(':',1)[0])||0;
     for(let y=0;y<height;y++)for(let x=0;x<width;x++){
       const index=(y*width+x)*channels;
       const stripe=Math.abs((x/width)*2-y/height-.52)<.23;
       const slope=x/width*.7+y/height*.3;
-      pixels[index]=alpha?236:Math.floor(39+80*slope+(stripe?56:0));
-      pixels[index+1]=alpha?225:Math.floor(52+79*slope+(stripe?30:0));
-      pixels[index+2]=alpha?206:Math.floor(100+24*slope);
+      pixels[index]=alpha?236:Math.floor(30+shade*11+71*slope+(stripe?56:0));
+      pixels[index+1]=alpha?225:Math.floor(58-shade*7+72*slope+(stripe?30:0));
+      pixels[index+2]=alpha?206:Math.floor(69+shade*12+51*slope);
       if(alpha)pixels[index+3]=x>width*.13&&x<width*.87&&y>height*.28&&y<height*.72?255:0;
     }
     output=sharp(pixels,{raw:{width,height,channels}}).png().toBuffer();
@@ -99,12 +105,17 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
       json(path.endsWith('2')?{Genres:[{Id:id(40),Name:'Drama'},{Id:id(41),Name:'Mystery'}],AudioLanguages:['English']}
         :{Years:[2024,2022],OfficialRatings:['PG'],Tags:['Fixture']});return;
     }
-    if(path==='/Items/'+film+'/Similar'){items([secondary]);return;}
+    if(path==='/Items/'+film+'/Similar'){items(options.reviewTitles?[secondary,reviewTitles[0],reviewTitles[2]]:[secondary]);return;}
     if(path==='/Items/'+film+'/SpecialFeatures'){json([{Name:'Studio interview',Path:'/fixture/private/extra.mkv'}]);return;}
     if(path==='/Items'){
       const type=query.get('includeItemTypes'), parent=query.get('parentId'),search=query.get('searchTerm')?.toLowerCase()??'';
       const ids=query.get('ids');
-      if(ids){items([...known,...generated].filter(value=>value.Id===ids&&(!blockedFilm||value.Id!==film)));return;}
+      if(ids){
+        const allowed=new Set(ids.split(','));
+        const results=[...known,...generated].filter(value=>allowed.has(value.Id)&&(!blockedFilm||value.Id!==film));
+        results.sort((a,b)=>nameField(a).localeCompare(nameField(b)));
+        items(results);return;
+      }
       let list=parent===collectionsView||type==='BoxSet'?[box]:type==='Series'||parent===seriesView?[show]:parent===collection?[movie,show]:
         type==='Movie'||parent===view?[movie,secondary,...generated]:[movie,secondary,show,...generated];
       if(options.reviewTitles&&!parent?.startsWith(collectionsView)&&type!=='Series'&&type!=='BoxSet'&&parent!==collection)list=[...reviewTitles,...list];
@@ -115,7 +126,8 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
         const order=query.get('sortOrder')==='Descending'?-1:1;
         if(sort==='PremiereDate')list.sort((a,b)=>order*(Number('ProductionYear' in a?a.ProductionYear:0)-Number('ProductionYear' in b?b.ProductionYear:0)));
         else if(sort==='DateCreated')list.sort((a,b)=>order*String('DateCreated' in a?a.DateCreated:'').localeCompare(String('DateCreated' in b?b.DateCreated:'')));
-        else list.sort((a,b)=>order*a.Name.localeCompare(b.Name));
+        else if(sort==='CommunityRating'||sort==='CriticRating')list.sort((a,b)=>order*(numberField(a,sort)-numberField(b,sort))||nameField(a).localeCompare(nameField(b)));
+        else list.sort((a,b)=>order*nameField(a).localeCompare(nameField(b)));
       }
       if(query.get('filters')==='IsResumable')list=list.filter(value=>value.Id===film);
       items(list.filter(value=>(!blockedFilm||value.Id!==film)&&(value.Name.toLowerCase().includes(search)||('OriginalTitle' in value&&String(value.OriginalTitle).toLowerCase().includes(search)))));return;
@@ -135,7 +147,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
       if(detail[1]===denied.Id||blockedFilm&&detail[1]===film||!match){json({},404);return;}
       json(match);return;
     }
-    const asset=/^\/Items\/([a-f0-9]{32})\/Images\/(Primary|Logo|Backdrop)(?:\/(\d+))?$/.exec(path);
+    const asset=/^\/Items\/([a-f0-9]{32})\/Images\/(Primary|Thumb|Logo|Backdrop)(?:\/(\d+))?$/.exec(path);
     if(asset){
       if(options.imageDelay)await new Promise(resolve=>setTimeout(resolve,options.imageDelay));
       if(options.reviewTitles&&reviewTitles.some(value=>value.Id===asset[1])){
@@ -148,7 +160,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
           const max=Number(query.get('maxWidth')??320);
           const width=Math.min(max||320,type==='Backdrop'?500:type==='Logo'?192:320);
           const height=Math.round(width*(type==='Primary'?1.45:type==='Logo'?.38:.56));
-          data=await picture(type+':'+width,width,height,type==='Logo'&&query.get('format')==='Png');
+          data=await picture(String(Number.parseInt(asset[1].slice(-3),16)-200)+':'+type+':'+width,width,height,type==='Logo'&&query.get('format')==='Png');
         }
         res.writeHead(200,{'content-type':'image/png'}).end(data);return;
       }

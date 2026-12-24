@@ -2,10 +2,11 @@ import {CatalogClient, ConnectionError, type Facets} from './client.ts';
 import {catalogRack,defaultControls, type CatalogControls} from './view.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 import type {FeatureShelf} from '../components/featureShelf.ts';
+import {ratingMark} from '../components/render.ts';
 import type {Format,View} from '../data/media.ts';
 import type {HomeSection} from '../data/home.ts';
 
-export interface BrowseScope {library?:string;collection?:string; search?:string;rail?:string;favorite?:boolean;home:boolean;homeSections?:HomeSection[]}
+export interface BrowseScope {library?:string;collection?:string; related?:string;search?:string;rail?:string;favorite?:boolean;home:boolean;homeSections?:HomeSection[]}
 export class ConnectedDisplay {
   readonly client=new CatalogClient();
   session:CatalogSession|null=null;
@@ -71,21 +72,21 @@ export class ConnectedDisplay {
     this.update();
   }
   params(extra?:Record<string,string>):URLSearchParams {
-    const {library,collection,search,rail,favorite}=this.scope;
+    const {library,collection,related,search,rail,favorite}=this.scope;
     const params=new URLSearchParams({start:String(this.start),...this.controls});
-    for(const [name,value] of Object.entries({library,collection,search,rail,...extra})){if(value)params.set(name,value);}
+    for(const [name,value] of Object.entries({library,collection,related,search,rail,...extra})){if(value)params.set(name,value);}
     if(favorite)params.set('state','favorite');
     if(rail==='continue')params.set('state','resume');
     return params;
   }
-  load(scope:BrowseScope,reset=true):void{
+  load(scope:BrowseScope,reset=true,defaultSort='name'):void{
     if(!this.session)return;
     this.nav?.abort();
     this.paging?.abort();
     this.paging=undefined;
     this.resetGenres();
     if(reset){
-      this.controls=defaultControls();this.start=0;this.filters=false;
+      this.controls={...defaultControls(),sort:defaultSort};this.start=0;this.filters=false;
       this.page=undefined;this.facets=undefined;
     }
     this.scope=scope;
@@ -152,6 +153,11 @@ export class ConnectedDisplay {
       if(this.paging===request)this.paging=undefined;
     }
   }
+  enterGenre(id:string,sort:string):void{
+    this.controls={...defaultControls(),genreId:id,sort};
+    this.start=0;
+    this.load(this.scope,false);
+  }
   change(control:keyof CatalogControls,value:string):void{
     this.controls[control]=value;
     if(control==='group'){
@@ -199,10 +205,10 @@ export class ConnectedDisplay {
         const request=new AbortController();
         this.mounted.set(slot,request);
         const genreId=slot.dataset.catalogGenre!;
-        void this.client.items(this.params({genreId,rail:'1',start:'0'}),request.signal).then(page=>{
+        void this.client.items(this.params({genreId,rail:'1',start:'0'}),this.nav?.signal??request.signal).then(page=>{
           if(!slot.isConnected||request.signal.aborted)return;
           this.track(page.items);
-          surface.innerHTML=catalogRack(page.items,'genre:'+genreId,view,null,features);
+          surface.innerHTML=catalogRack(page.items,'genre:'+genreId,view,null,features,ratingMark(this.controls.sort));
           if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(slot.isConnected)layout();});
         }).catch(error=>{
           if(request.signal.aborted)return;

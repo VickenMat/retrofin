@@ -5,9 +5,9 @@ import {createCatalogGateway} from './jellyfin-gateway.ts';
 import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage} from '../src/jellyfin/types.ts';
 import {startJellyfinFixture} from './jellyfin-fixture.ts';
 
-async function setup(t:import('node:test').TestContext,count=85){
+async function setup(t:import('node:test').TestContext,count=85,imageDelay=0){
   let clock=Date.now();
-  const fixture=await startJellyfinFixture({count});
+  const fixture=await startJellyfinFixture({count,imageDelay});
   const gateway=createCatalogGateway({now:()=>clock});
   const server=createServer((req,res)=>void gateway(req,res));
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -80,6 +80,18 @@ test('rejects incorrect and admin logins, blocks cross-origin writes, and expire
   assert(fixture.logouts()>=2);
 });
 
+test('artwork bursts queue successfully and still recheck access after revocation',async t=>{
+  const {fixture,call,connect}=await setup(t,85,35);
+  const session=await (await connect()).json() as CatalogSession;
+  const page=await (await call('/items?library='+session.libraries[0].id)).json() as CatalogPage;
+  const image=page.items[0].poster!.replace('/catalog-api','');
+  const responses=await Promise.all(Array.from({length:22},(_,index)=>call(image+'?w='+(index%2?96:192))));
+  assert(responses.every(response=>response.status===200));
+  for(const response of responses)await response.arrayBuffer();
+  fixture.revoke();
+  assert.equal((await call(image+'?w=96')).status,401);
+});
+
 test('variant reuse remains scoped after authorization, and server loss returns a retryable error',async t=>{
   const {fixture,call,connect}=await setup(t);
   const connected=await connect();
@@ -94,8 +106,14 @@ test('variant reuse remains scoped after authorization, and server loss returns 
   await response.arrayBuffer();
   assert.equal((await call(path,undefined,{'if-none-match':etag})).status,304);
   assert.equal(fixture.calls.filter(request=>request.path.endsWith('/Images/Primary')).length,1);
+  const thumbnail=path.replace('w=192','w=96');
+  const small=await call(thumbnail);
+  assert.equal(small.status,200);
+  const smallTag=small.headers.get('etag');
+  assert(smallTag);
   fixture.blockFilm();
   assert.equal((await call(path,undefined,{'if-none-match':etag})).status,404);
+  assert.equal((await call(thumbnail,undefined,{'if-none-match':smallTag})).status,404);
   // Simulate losing the connection with an unauthenticated probe to a closed fixture port.
   const stopped=await startJellyfinFixture();
   await stopped.close();

@@ -67,6 +67,8 @@ for(const theme of ['store','collector','theater']){
     await page.getByRole('button',{name:'Skip animation'}).click();
     await expect(page.getByText('Simulated resume · A Room for Rain · 10:42')).toBeVisible();
     await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
+    await expect(page.getByRole('button',{name:'Showcase view',exact:true})).toHaveAttribute('aria-pressed','true');
+    await page.getByRole('button',{name:'Cover view',exact:true}).click();
     await setGroup(page,'genre');
     await page.locator('[data-group-value="Adventure"]').click();
     await expect(page.locator('.wall-track').first()).toBeVisible();

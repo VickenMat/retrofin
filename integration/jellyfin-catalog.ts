@@ -6,12 +6,12 @@ import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strin
 import type {CatalogCard,CatalogEdition,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from '../src/jellyfin/types.ts';
 import type {Episode,Title} from '../src/data/media.ts';
 
-const listFields='Genres,DateCreated,DateLastMediaAdded,Studios,OriginalTitle,Tags';
+const listFields='Genres,DateCreated,DateLastMediaAdded,Studios,OriginalTitle,SortName,PrimaryImageAspectRatio,Tags';
 const detailTypes=['Movie','Series','Episode','Season','BoxSet','TvChannel'];
 const order:Record<string,string>={name:'SortName',added:'DateCreated',premiere:'PremiereDate',rating:'CommunityRating',critic:'CriticRating',played:'DatePlayed',episodeAdded:'DateLastContentAdded',runtime:'Runtime',parental:'OfficialRating'};
 const widths={small:192,cover:320,large:640,scene:1280,portrait:240};
 type ImageSize=keyof typeof widths;
-type ImageType='Primary'|'Backdrop'|'Logo';
+type ImageType='Primary'|'Thumb'|'Backdrop'|'Logo';
 type Entry={raw:string;type:string;scope?:string};
 type Image={raw:string;type:ImageType;owner:string;tag:string;size:ImageSize;index:number};
 type Library=CatalogSession['libraries'][number];
@@ -94,8 +94,8 @@ export class JellyfinCatalog {
     return this.wire.json(path,{...query,userId:this.userId},signal);
   }
   private fields(detail=false):Record<string,string>{
-    return {fields:detail?'Overview,Genres,Studios,People,DateCreated,DateLastMediaAdded,Chapters,MediaStreams,MediaSources,Height,Width,Tags,Taglines,ExternalUrls,RemoteTrailers,OriginalTitle,SortName':listFields,
-      enableUserData:'true',enableImageTypes:'Primary,Backdrop,Logo',imageTypeLimit:detail?'2':'1'};
+    return {fields:detail?'Overview,Genres,Studios,People,DateCreated,DateLastMediaAdded,Chapters,MediaStreams,MediaSources,Height,Width,Tags,Taglines,ExternalUrls,RemoteTrailers,OriginalTitle,SortName,PrimaryImageAspectRatio':listFields,
+      enableUserData:'true',enableImageTypes:'Primary,Thumb,Backdrop,Logo',imageTypeLimit:detail?'2':'1'};
   }
   private guideProgram(raw:Json):GuideProgram|undefined{
     const title=text(raw.Name),start=Date.parse(text(raw.StartDate,40)),end=Date.parse(text(raw.EndDate,40));
@@ -105,7 +105,8 @@ export class JellyfinCatalog {
     const rawId=itemId(raw.Id), title=catalogDisplayTitle(text(raw.Name),text(raw.OriginalTitle),text(raw.SortName)), type=text(raw.Type);
     if(!rawId||!title||!detailTypes.includes(type))return;
     const mediaId=this.remember(rawId,type,scope);
-    const poster=this.image(raw,'Primary',mediaId,detail?'large':'cover');
+    const direct=this.image(raw,'Primary',mediaId,detail?'large':'cover');
+    const poster=direct??(type==='Movie'||type==='Series'?this.image(raw,'Thumb',mediaId,detail?'large':'cover')??this.image(raw,'Backdrop',mediaId,detail?'large':'cover'):undefined);
     const user=object(raw.UserData);
     const base={id:mediaId,title,poster,watched:user.Played===true,favorite:user.IsFavorite===true};
     if(type==='BoxSet')return {...base,kind:'collection'};
@@ -133,7 +134,7 @@ export class JellyfinCatalog {
     const actualPoster=type==='Episode'&&seriesRaw&&text(raw.SeriesPrimaryImageTag)?this.imageUrl(seriesRaw,'Primary',text(raw.SeriesPrimaryImageTag),mediaId,'cover'):poster;
     const runtimeLabel=series&&type==='Series'&&number(raw.ChildCount)?`${raw.ChildCount} seasons`:runtime(raw.RunTimeTicks);
     const remaining=duration>position&&position?Math.ceil((duration-position)/60000):0;
-    const media:Title={id:item,name:type==='Episode'?cleanDisplayName(text(raw.SeriesName))||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
+    const media:Title={id:item,sortName:cleanDisplayName(text(raw.SortName))||undefined,posterRatio:direct?number(raw.PrimaryImageAspectRatio):poster?1.78:undefined,name:type==='Episode'?cleanDisplayName(text(raw.SeriesName))||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
       runtime:runtimeLabel,rating:text(raw.OfficialRating),genre:genres[0]??'',genres,format,kicker:'',palette:'',mark:'',art:'',shelf:'',
       synopsis:text(raw.Overview,8000),tagline:detail?strings(raw.Taglines,1)[0]:undefined,premiereDate:date(raw.PremiereDate),dateAdded:date(raw.DateCreated),dateEpisodeAdded:date(raw.DateLastMediaAdded),
       datePlayed:date(user.LastPlayedDate),studio:text(records(raw.Studios)[0]?.Name),studios:records(raw.Studios).map(value=>text(value.Name)).filter(Boolean),
@@ -179,7 +180,7 @@ export class JellyfinCatalog {
     const searchTerm=text(query,150);
     if(!searchTerm)return {items:[],next:null,total:0};
     return this.shelf('Items',{searchTerm,includeItemTypes:'Movie,Series',recursive:'true',collapseBoxSetItems:'false',
-      sortBy:'SortName',limit:'6',fields:'Genres,OriginalTitle,Tags',enableImageTypes:'Primary',enableTotalRecordCount:'false'},0,signal);
+      sortBy:'SortName',limit:'6',fields:'Genres,OriginalTitle,SortName,PrimaryImageAspectRatio,Tags',enableImageTypes:'Primary,Thumb,Backdrop',enableTotalRecordCount:'false'},0,signal);
   }
   async page(query:URLSearchParams,signal:AbortSignal):Promise<CatalogPage>{
     const start=Number(query.get('start')??0);
@@ -191,10 +192,11 @@ export class JellyfinCatalog {
     const size=query.get('rail')==='1'?'24':'48';
     const rail=query.get('rail');
     const mediaType=rail==='movies'||rail==='added-movies'?'Movie':rail==='series'||rail==='added-series'?'Series':scope.type;
-    if(scope.live)return this.shelf('LiveTv/Channels',{limit:size,addCurrentProgram:'true'},start,signal);
-    const sort=(rail==='movies'||rail==='series')?'PremiereDate':rail?.startsWith('added-')?'DateCreated':order[query.get('sort')??'name']??'SortName';
-    const final:Record<string,string>={includeItemTypes:mediaType,recursive:'true',collapseBoxSetItems:'false',limit:size,sortBy:sort==='SortName'?sort:sort+',SortName',sortOrder:rail&&rail!=='1'||query.get('direction')==='desc'?'Descending':'Ascending'};
+    if(scope.live)return this.shelf('LiveTv/Channels',{limit:size,addCurrentProgram:'true',sortBy:'SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'},start,signal);
+    const sort=order[query.get('sort')??'name']??'SortName';
+    const final:Record<string,string>={includeItemTypes:mediaType,recursive:'true',collapseBoxSetItems:'false',limit:size,sortBy:sort==='SortName'?sort:sort+',SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'};
     if(scope.parentId){final.parentId=scope.parentId;}
+    if(rail==='movies'||rail==='series')final.maxPremiereDate=currentDay();
     if(search){final.searchTerm=search;}
     for(const [local,remote,valid] of [
       ['genre','genres',/^[^,]+$/],['year','years',/^\d{4}$/],['rating','officialRatings',/^[^,]+$/],['tag','tags',/^[^,]+$/],['studio','studios',/^[^,]+$/],
@@ -214,6 +216,14 @@ export class JellyfinCatalog {
     if(query.get('state')==='favorite')final.isFavorite='true';
     if(rail==='continue')return this.shelf('UserItems/Resume',{limit:size,...(scope.parentId?{parentId:scope.parentId}:{}),includeItemTypes:'Movie,Episode'},start,signal,scope.parentId);
     if(query.get('state')==='resume')final.filters='IsResumable';
+    const related=query.get('related');
+    if(related){
+      const {entry}=await this.authorize(related,signal);
+      const rows=await this.similar(entry,signal);
+      const ids=records(rows.Items).map(row=>itemId(row.Id)).filter((id):id is string=>Boolean(id)&&id!==entry.raw);
+      if(!ids.length)return {items:[],next:null,total:0};
+      final.ids=ids.join(',');
+    }
     return this.shelf('Items',final,start,signal,scope.parentId);
   }
   async facets(query:URLSearchParams,signal:AbortSignal){
@@ -225,7 +235,7 @@ export class JellyfinCatalog {
     const [legacy,modern]=await Promise.all([
       this.request('Items/Filters',options,signal),
       this.request('Items/Filters2',{...options,recursive:'true'},signal).catch(error=>{
-        if(error instanceof CatalogError&&error.status===404)return {};
+        if(error instanceof CatalogError&&[404,502,503,504].includes(error.status))return {};
         throw error;
       })
     ]);
@@ -307,6 +317,10 @@ export class JellyfinCatalog {
     }
     return {serverId:this.serverId,userId:this.userId,mediaId:entry.raw,edition};
   }
+  private similar(entry:Entry,signal:AbortSignal){
+    if(entry.type!=='Movie'&&entry.type!=='Series')throw unknownItem();
+    return this.request('Items/'+entry.raw+'/Similar',{limit:'24',fields:listFields},signal);
+  }
   async supplement(id:string,signal:AbortSignal):Promise<CatalogSupplement>{
     const {entry}=await this.authorize(id,signal);
     if(entry.type!=='Movie'&&entry.type!=='Series')throw unknownItem();
@@ -315,11 +329,11 @@ export class JellyfinCatalog {
       throw error;
     };
     const [similar,features]=await Promise.all([
-      this.request('Items/'+entry.raw+'/Similar',{limit:'8',fields:listFields},signal).catch(fallback),
+      this.similar(entry,signal).catch(fallback),
       this.wire.value('Items/'+entry.raw+'/SpecialFeatures',{userId:this.userId},signal).catch(fallback)
     ]);
     return {related:this.items(similar,0,entry.scope).items.slice(0,8),
-      extras:records(features).slice(0,24).map(extra=>text(extra.Name,200)).filter(Boolean)};
+      extras:records(features).slice(0,24).map(extra=>cleanDisplayName(text(extra.Name,200))).filter(Boolean)};
   }
   async detail(id:string,signal:AbortSignal):Promise<CatalogDetails>{
     const entry=key(id)?this.entries.get(id):undefined;
@@ -357,45 +371,71 @@ export class JellyfinCatalog {
     const count=number(raw.TotalRecordCount)??start+values.length;
     return {items,next:values.length&&start+values.length<count?start+values.length:null};
   }
-  async artwork(id:string,signal:AbortSignal,requestedWidth?:number):Promise<RawImage>{
-    const image=this.images.get(id);
-    if(!image)throw unknownItem();
+  private async verifyImage(image:Image,signal:AbortSignal):Promise<void>{
     const {entry}=await this.authorize(image.owner,signal);
     if(entry.type==='TvChannel'&&image.raw!==entry.raw){
       const program=await this.request('LiveTv/Programs/'+image.raw,{},signal);
       if(itemId(program.Id)!==image.raw||itemId(program.ChannelId)!==entry.raw)throw unknownItem();
     }
-    const width=String(Math.min(requestedWidth??widths[image.size],widths[image.size]));
+  }
+  private async readImage(image:Image,width:number,signal:AbortSignal):Promise<RawImage>{
+    const suffix=image.index?'/'+image.index:'';
+    const response=await this.wire.response(`Items/${image.raw}/Images/${image.type}${suffix}`,
+      {tag:image.tag,maxWidth:String(width),maxHeight:String(Math.ceil(width*(image.type==='Primary'?1.55:1))),
+        quality:'84',format:image.type==='Logo'?'Png':'Jpg'},signal);
+    const mime=response.headers.get('content-type')?.split(';')[0]??'';
+    if(!/^image\/(jpeg|png|webp|avif)$/.test(mime)){await response.body?.cancel();throw unknownItem();}
+    const data=await limitedBytes(response,3*1024*1024);
+    if(image.type==='Logo'&&!await visibleAlpha(data))throw unknownItem();
+    const etag='"'+createHash('sha256').update(data).digest('base64url')+'"';
+    return {mime,data,etag,expires:Date.now()+60_000};
+  }
+  async artwork(id:string,signal:AbortSignal,requestedWidth?:number):Promise<RawImage>{
+    const image=this.images.get(id);
+    if(!image)throw unknownItem();
+    const width=Math.min(requestedWidth??widths[image.size],widths[image.size]);
     const variant=id+':'+width;
     const cached=this.imageCache.get(variant);
     if(cached&&cached.expires>Date.now()){
-      this.imageCache.delete(variant);
-      this.imageCache.set(variant,cached);
+      await this.verifyImage(image,signal);
+      if(this.imageCache.get(variant)===cached){
+        this.imageCache.delete(variant);
+        this.imageCache.set(variant,cached);
+      }
       return cached;
     }
     if(cached){this.imageCache.delete(variant);this.imageCacheBytes-=cached.data.length;}
-    return this.variants.read(variant,signal,async active=>{
-      const suffix=image.index?'/'+image.index:'';
-      const response=await this.wire.response(`Items/${image.raw}/Images/${image.type}${suffix}`,
-        {tag:image.tag,maxWidth:width,maxHeight:String(Math.ceil(Number(width)*(image.type==='Primary'?1.55:1))),
-          quality:'84',format:image.type==='Logo'?'Png':'Jpg'},active);
-      const mime=response.headers.get('content-type')?.split(';')[0]??'';
-      if(!/^image\/(jpeg|png|webp|avif)$/.test(mime)){await response.body?.cancel();throw unknownItem();}
-      const data=await limitedBytes(response,3*1024*1024);
-      if(image.type==='Logo'&&!await visibleAlpha(data))throw unknownItem();
-      const etag='"'+createHash('sha256').update(data).digest('base64url')+'"';
-      const result={mime,data,etag,expires:Date.now()+60_000};
-      if(!active.aborted){
-        this.imageCache.set(variant,result);
-        this.imageCacheBytes+=data.length;
-        while(this.imageCache.size>36||this.imageCacheBytes>6*1024*1024){
-          const [oldest,previous]=this.imageCache.entries().next().value!;
-          this.imageCache.delete(oldest);
-          this.imageCacheBytes-=previous.data.length;
-        }
+    const entry=this.entries.get(image.owner);
+    const thumbnail=width===96&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
+    const read=(active:AbortSignal)=>this.variants.read(variant,active,shared=>this.readImage(image,width,shared));
+    let result:RawImage;
+    if(thumbnail){
+      // The bytes use the same viewer's upstream authorization. Publish or cache only after the independent item check succeeds.
+      const pending=new AbortController();
+      const active=AbortSignal.any([signal,pending.signal]);
+      try{
+        const bytes=read(active).then(value=>({value}),error=>({error}));
+        await this.verifyImage(image,active);
+        const packet=await bytes;
+        if('error' in packet)throw packet.error;
+        result=packet.value;
+      }finally{pending.abort();}
+    }else{
+      await this.verifyImage(image,signal);
+      result=await read(signal);
+    }
+    if(!signal.aborted){
+      const previous=this.imageCache.get(variant);
+      if(previous)this.imageCacheBytes-=previous.data.length;
+      this.imageCache.set(variant,result);
+      this.imageCacheBytes+=result.data.length;
+      while(this.imageCache.size>36||this.imageCacheBytes>6*1024*1024){
+        const [oldest,previous]=this.imageCache.entries().next().value!;
+        this.imageCache.delete(oldest);
+        this.imageCacheBytes-=previous.data.length;
       }
-      return result;
-    });
+    }
+    return result;
   }
   async handoff(id:string,signal:AbortSignal):Promise<string>{
     const {entry}=await this.authorize(id,signal);

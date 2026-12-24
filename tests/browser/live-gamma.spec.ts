@@ -138,7 +138,7 @@ test('search recovers after a request failure and phone touch closes the overlay
     await expect(page.locator('[data-search-suggestion]').filter({hasText:'Interstellar'})).toBeVisible();
     const edge=await page.locator('#header-search').evaluate(el=>el.getBoundingClientRect().bottom);
     expect(edge).toBeLessThanOrEqual(844);
-    await page.touchscreen.tap(180,720);
+    await page.touchscreen.tap(2,Math.min(842,edge+50));
     await expect(input).toBeHidden();
     expect(page.url()).toBe(location);
   }finally{await Promise.all([context.close(),fixture.close()]);}

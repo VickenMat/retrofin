@@ -54,6 +54,16 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         await expect(page.getByRole('heading',{name:'Harbor and Mountain'})).toBeVisible();
         await page.getByRole('button',{name:'Filters',exact:true}).click();
         await expect(page.getByRole('combobox',{name:'Genre',exact:true})).toBeVisible();
+        await page.getByRole('button',{name:'Close Filters'}).click();
+        await page.getByRole('button',{name:'Spine view',exact:true}).click();
+        const shelfSpine=page.getByRole('button',{name:/View Orchard Signal/}).locator('.authentic-spine');
+        await expect(shelfSpine).toHaveCount(0);
+        const approvedSpine=await importArtwork(engine.store,{mediaItemId:mediaId,kind:'spine',data:await sharp({create:{width:24,height:185,channels:3,background:'#75634d'}}).png().toBuffer()});
+        engine.store.select(mediaId,approvedSpine.id);
+        await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+        await expect(shelfSpine).toHaveAttribute('src',/\/texture\/spine\?size=192&v=/);
+        await expect(shelfSpine).toHaveCSS('object-fit','contain');
+        await page.getByRole('button',{name:'Cover view',exact:true}).click();
         let releaseArtwork!:()=>void;
         const delayed=new Promise<void>(resolve=>{releaseArtwork=resolve;});
         await page.route('**/catalog-api/cover/*/manifest?*',async route=>{

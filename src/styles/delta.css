@@ -1,0 +1,88 @@
+#app .site-header .nav-views { flex:none; margin-inline-start:auto; }
+#app .site-header .nav-views[hidden] { display:none; }
+#app .nav-view-buttons { display:flex; align-items:center; gap:2px; border-radius:6px; padding:2px; background:color-mix(in srgb,var(--control) 72%,transparent); }
+#app .nav-view-buttons button, #app select[data-nav-view] {
+  color:var(--text); background:transparent; border:0; font:inherit; font-size:.79rem; font-weight:680; min-height:30px;
+}
+#app .nav-view-buttons button { padding:0 8px; border-radius:4px; }
+#app .nav-view-buttons button[aria-pressed="true"] { background:var(--surface); box-shadow:inset 0 -2px var(--accent); }
+#app .nav-views :is(button,select):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+#app select[data-nav-view] { display:none; background:var(--control); border-radius:5px; margin-inline-end:3px; }
+#app[data-mode="tenfoot"] .nav-view-buttons button { min-height:40px; font-size:.9rem; padding-inline:11px; }
+#app .catalog-library-panel .catalog-filter-options { margin:0; padding:0; display:grid; gap:9px; }
+#app .catalog-library-panel label { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+#app .catalog-library-panel select { min-width:110px; max-width:100%; }
+@media(max-width:700px) {
+  #app .site-header .nav-views { order:0; min-width:0; }
+  #app .nav-view-buttons { display:none; }
+  #app select[data-nav-view] { display:block; max-width:114px; padding-inline:5px; }
+}
+
+#app .media-card:has(.case-rating) .card-meta { opacity:0; }
+#app .media-card .case-rating {
+  position:absolute; z-index:1; inset:auto auto 2px 50%; transform:translateX(-50%); min-width:max-content;
+  border-radius:3px; padding:2px 5px; font-size:clamp(9px,.78vw,12px); font-weight:750; font-variant-numeric:tabular-nums;
+  line-height:1.12; color:var(--text); background:var(--control); box-shadow:0 1px 2px #0005;
+}
+#app .case-rating > span { color:var(--accent); }
+#app .case-rating.rating-missing { color:var(--muted); }
+#app .feature-card .case-rating { bottom:1px; }
+#app .view-spine .case-rating { padding-inline:2px; font-size:clamp(8px,.62vw,10px); }
+
+#app :is(.shelf-track,.wall-track).view-spine { --item-width:calc(37px * var(--case-scale)); column-gap:3px; }
+#app .view-spine .case-spine:has(.spine-print) { padding:0; background:#141a21; overflow:hidden; border-radius:3px; isolation:isolate; }
+#app .view-spine .case-spine .spine-fragment {
+  inset:0 0 auto; height:48%; opacity:.92; z-index:1; object-position:center 35%;
+  mask-image:linear-gradient(#000 40%,transparent);
+}
+#app .view-spine .case-spine .spine-demo-fragment { background-size:500% 300%; }
+#app .spine-print {
+  position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; writing-mode:horizontal-tb;
+  justify-content:space-between; padding:12% 2px 3px; color:#fff3dd;
+  background:linear-gradient(90deg,#06070962,#ffffff0e 15%,transparent 62%,#0506087d),
+    linear-gradient(165deg,var(--art-tone,hsl(var(--sleeve-hue) 40% 34%)),hsl(var(--sleeve-hue) 31% 15%) 53%,#0e131b 95%);
+}
+#app .view-spine .spine-print .spine-title {
+  z-index:2; display:flex; align-items:center; justify-content:center; gap:1px; min-height:0; flex:1;
+  writing-mode:horizontal-tb; color:inherit; font:750 var(--spine-font)/1.06 system-ui; text-align:start;
+  overflow:hidden; text-shadow:0 1px 3px #000,0 0 6px #0009;
+}
+#app .spine-title span { writing-mode:vertical-rl; text-overflow:ellipsis; overflow:hidden; max-height:100%; }
+#app .view-spine .spine-print.treatment-1 .spine-title { font-family:Georgia,serif; font-weight:700; color:#f9e8bd; }
+#app .view-spine .spine-print.treatment-2 .spine-title { font-family:"Arial Narrow",sans-serif; font-weight:850; text-transform:uppercase; letter-spacing:.015em; }
+#app .view-spine .spine-print.treatment-3 .spine-title { font-family:Georgia,serif; font-style:italic; color:#e1eef0; }
+#app .view-spine .spine-print.treatment-0 .spine-title { align-items:flex-end; }
+#app .view-spine .spine-print.treatment-3 .spine-title { align-items:flex-start; }
+#app .spine-format {
+  inset:auto; display:block; position:relative; z-index:2; flex:none; margin-top:3px; font:740 6px/12px system-ui;
+  letter-spacing:.045em; white-space:nowrap; color:#eef4fb; border-block-start:1px solid #e7e6e84f; text-align:center; width:100%;
+}
+#app .bluray .spine-format { background:#17456f; }
+#app .uhd .spine-format { background:#060809; color:#f7dba4; }
+#app .case-spine.spine-loaded :is(.spine-print,.spine-fragment) { visibility:hidden; }
+#app .view-spine .case-spine .authentic-spine { position:absolute; inset:0; z-index:3; width:100%; height:100%; object-fit:contain; background:transparent; }
+#app .view-spine .case-shell { border-radius:4px; box-shadow:inset 1px 1px #ffffff31,2px 1px #080b0f,1px 3px 4px #0009; }
+
+#app .cover-art.landscape-package {
+  background:linear-gradient(170deg,var(--art-tone,hsl(var(--sleeve-hue,210) 38% 30%)),#0d1521 90%);
+}
+#app .cover-art.landscape-package .authentic-front:not([data-approved-front]) {
+  inset:8% 0 auto; width:100%; height:49%; object-fit:contain; object-position:center; z-index:1;
+}
+#app .cover-art.landscape-package .cover-copy {
+  display:flex; position:absolute; inset:58% 8% 6%; z-index:3; flex-direction:column; justify-content:flex-end;
+  gap:4px; align-items:stretch; text-align:left; color:#fff4e2; text-shadow:0 1px 2px #000; overflow:hidden;
+}
+#app .cover-art.landscape-package .cover-copy strong {
+  display:block; width:100%; min-width:0; font-size:clamp(9px,calc(13.5cqw * var(--sleeve-fit,1)),24px);
+  line-height:1.06; letter-spacing:-.025em; overflow-wrap:anywhere; text-transform:none;
+}
+#app .viewer-cover .cover-art.landscape-package .cover-copy strong { font-size:clamp(12px,calc(11.8cqw * var(--sleeve-fit,1)),32px); }
+#app .cover-art.landscape-package .cover-copy small:empty { display:none; }
+#app .cover-art.landscape-package .cover-copy i { color:#f2ddbd; font-size:clamp(7px,.75vw,12px); margin:0; }
+#app .cover-art.landscape-package :is(.cover-image,.cover-vignette) { display:none; }
+
+/* Keep the allowance above the case and bring the shelf lip to its resting baseline. */
+#app .room-wall .wall-shelf .shelf-niche { --shelf-front-offset:25px; }
+#app .room-wall .wall-shelf { margin-block-end:2px; }
+#app .collection-head h1[tabindex="-1"]:focus { outline:0; }
