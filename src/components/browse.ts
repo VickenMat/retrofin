@@ -2,7 +2,7 @@ import { channels, collections, collectionTitles, type Channel, type Collection 
 import { canBrowseTitle, demoLibraries, homeSectionLabels, newReleases, type HomeSection, type LibraryDestination } from '../data/home.ts';
 import { mediaImage } from '../artwork/caseArt.ts';
 import { titles, type Format, type Title, type View } from '../data/media.ts';
-import { artPosition, escapeHtml, mediaCard } from './render.ts';
+import { categoryCase, escapeHtml, mediaCard } from './render.ts';
 import type { GenreShelves } from './genreShelves.ts';
 import type { FeatureShelf } from './featureShelf.ts';
 import { shelfHeader } from './shelfHeader.ts';
@@ -54,14 +54,14 @@ export function destinationCard(library:LibraryDestination,tabs:Record<string,nu
   return `<button class="media-card browse-target library-case" data-library="${escapeHtml(library.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${label} library"><span class="case-shell dvd"><span class="library-sleeve library-${library.kind}">${artwork?`<img src="${escapeHtml(artwork)}" alt="" loading="lazy" draggable="false">`:''}${namedArt?'':`<strong>${label}</strong>`}</span></span><span class="card-meta"><strong>${label}</strong></span></button>`;
 }
 function collectionCard(collection:Collection,tabs:Record<string,number>,view:View='cover'):string {
-  const feature=titles.find(item=>item.id===collection.featureId);
-  const key=`collections:${collection.id}`;
-  const name=escapeHtml(collection.name);
-  return `<button class="media-card browse-target category-list-case" data-collection="${escapeHtml(collection.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${name} collection"><span class="case-shell dvd"><span class="library-sleeve library-collections" ${feature?`style="${artPosition(feature)}"`:''}>${view==='spine'?'':`<strong>${name}</strong>`}</span><span class="case-spine"><b>${name}</b></span></span><span class="card-meta"><strong>${name}</strong></span></button>`;
+  const key='collections:'+collection.id;
+  return categoryCase({id:collection.id,key,title:collection.name,action:'data-collection',tabIndex:tabs[key]??-1,view,
+    kind:'collection',member:titles.find(item=>item.id===collection.featureId)});
 }
 function channelCard(channel:Channel,tabs:Record<string,number>,view:View='cover'):string {
-  const key=`live:${channel.id}`, name=escapeHtml(channel.name);
-  return `<button class="media-card browse-target category-list-case channel-case" data-channel="${escapeHtml(channel.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="${name}. Now: ${escapeHtml(channel.program)}"><span class="case-shell dvd"><span class="library-sleeve library-live">${view==='spine'?'':`<small>${escapeHtml(channel.number)} · LIVE DEMO</small><strong>${name}</strong>`}</span><span class="case-spine"><b>${name}</b></span></span><span class="card-meta"><strong>${name}</strong><span>${escapeHtml(channel.program)}</span></span></button>`;
+  const key='live:'+channel.id;
+  return categoryCase({id:channel.id,key,title:channel.name,action:'data-channel',tabIndex:tabs[key]??-1,view,
+    kind:'channel',number:channel.number,program:channel.program,progress:channel.progress,demo:true});
 }
 function guideRow(kind:'live'|'collections',label:string,cards:string,row:number):string {
   return `<section class="browse-row shelf-section" data-row="${row}" data-shelf="${kind}" aria-label="${label}">${heading(label,kind)}${rack(cards,'cover')}</section>`;

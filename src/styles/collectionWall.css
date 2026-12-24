@@ -33,11 +33,15 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   --room-photo-width:max(640px,100vw);
   --room-cap-size:calc(var(--room-photo-width) * var(--room-cap-ratio));
   --room-floor-size:calc(var(--room-photo-width) * var(--room-floor-ratio));
+  display:flex;
+  flex-direction:column;
+  min-height:calc(100svh - var(--header-clearance,56px) + 4px);
   background:var(--room-wall);
   padding:0;
 }
 #app .immersive-home :is(.room-cap,.room-floor) {
   display:block;
+  flex:none;
   margin:0;
   border:0;
   box-shadow:none;
@@ -48,7 +52,8 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .immersive-home .room-floor { height:var(--room-floor-size); background-position:center bottom; }
 #app .room-wall {
   position:relative;
-  padding:16px var(--room-gutter) 20px;
+  flex:1 0 auto;
+  padding:14px var(--room-gutter) 16px;
   background:var(--wall-image) center top / var(--room-photo-width) auto no-repeat round;
 }
 #app[data-theme="store"] .room-wall {
@@ -71,10 +76,10 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .room-wall .collection-head { padding:0 0 10px; }
 #app .room-wall .library-toolbar { margin-block-end:8px; padding:6px; }
 #app .room-wall :is(.alpha-nav,.group-pages) { margin-block-end:9px; }
-#app .room-wall .shelf-section { margin-block-end:14px; }
-#app .room-wall .wall-shelf { margin-block:0 5px; }
-#app .room-wall .shelf-heading { padding-inline:4px; }
-#app .room-wall .wall-track { padding-block-start:40px; }
+#app .room-wall .shelf-section { margin-block-end:10px; }
+#app .room-wall .wall-shelf { margin-block:0 4px; }
+#app .room-wall .shelf-heading { padding:0 4px 5px; }
+#app .room-wall .wall-track { padding-block-start:29px; }
 #app .room-wall :is(.shelf-heading h1,.shelf-heading h2,.collection-head h1) {
   margin-block:0;
   font-size:clamp(1.15rem,2.1vw,2rem);
@@ -309,7 +314,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 .launch-no-still .launch-tv-picture::before { background-image:none; }
 #app[data-hover="off"] :is(.shelf-track,.wall-track) .media-card:hover:not(:focus-visible) .case-shell {
   transform:perspective(650px) rotateY(-6deg);
-  box-shadow:inset 1px 1px #ffffff23,2px 2px var(--plastic-side),3px 4px 4px #0005;
+  box-shadow:var(--case-rest-shadow);
 }
 #app .spine-preview { max-height:calc(100dvh - var(--header-clearance,0px) - 16px); overflow:auto; }
 .reset-panel form { display:flex; justify-content:flex-end; gap:8px; }

@@ -17,7 +17,8 @@ export function artPosition(item: Title): string {
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
 export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster)): string {
-  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+  const fallback=authentic?.startsWith('/catalog-api/cover/')?mediaImage(item.poster):null;
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
 }
 
 export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.suggestedCase): Format {
@@ -26,6 +27,39 @@ export function displayFormat(item: Title, override?: Format, suggested=getArtwo
   if (suggested==='bluray') return 'Blu-ray';
   return visualFormat(item);
 }
+type CaseAction='data-open'|'data-resume'|'data-collection'|'data-catalog-collection'|'data-channel'|'data-native-item';
+function shelfCase({id,key,label,tabIndex,action,size='',bluray=false,header,art,spine='',overlay='',meta}:{
+  id:string;key:string;label:string;tabIndex:number;action:CaseAction;size?:string;bluray?:boolean;
+  header:string;art:string;spine?:string;overlay?:string;meta:string;
+}):string{
+  return '<button class="media-card browse-target '+size+'" '+action+'="'+escapeHtml(id)+'" data-focus-key="'+escapeHtml(key)+
+    '" tabindex="'+tabIndex+'" aria-label="'+label+'"><span class="case-shell '+(bluray?'bluray':'dvd')+'"><span class="case-top">'+header+
+    '</span>'+art+'<span class="case-spine">'+spine+'</span>'+overlay+'</span>'+meta+'</button>';
+}
+
+export function categoryCase(args:{
+  id:string;key:string;title:string;action:CaseAction;tabIndex:number;view:View;kind:'collection'|'channel';
+  art?:string;logo?:string;member?:Title;program?:string;number?:string;progress?:number;demo?:boolean;
+}):string{
+  const {id,key,title,action,tabIndex,view,kind,member,program,number,progress,demo}=args;
+  const name=escapeHtml(title);
+  const hero=mediaImage(args.art);
+  const logo=mediaImage(args.logo);
+  const info=kind==='channel'?(program?escapeHtml(program):''):'';
+  const art=view==='spine'?'':'<span class="category-cover category-'+kind+(hero||member?' has-category-art':'')+
+    '" aria-hidden="true">'+(hero?'<img class="category-art" src="'+escapeHtml(hero)+'" alt="" loading="lazy" decoding="async">':
+      member?cover(member):'')+(logo?'<img class="category-logo" src="'+escapeHtml(logo)+'" alt="" loading="lazy" decoding="async">':'')+
+    '<span class="category-copy"><strong>'+name+'</strong>'+(info?'<small>'+info+'</small>':'')+
+    (progress!==undefined?'<span class="category-progress"><i style="width:'+Math.max(0,Math.min(100,progress))+'%"></i></span>':'')+'</span></span>';
+  const label=kind==='channel'?(number?escapeHtml(number)+' · ':'')+name+(info?' · '+info:''):name;
+  const header=kind==='collection'?'COLLECTION':(number?escapeHtml(number)+' · ':'')+(demo?'LIVE DEMO':'LIVE TV');
+  const spineImage=hero||logo;
+  const spine=(view==='spine'&&spineImage?'<img class="spine-fragment" src="'+escapeHtml(spineImage)+'" alt="" loading="lazy" decoding="async">':'')+
+    '<b>'+name+'</b>';
+  return shelfCase({id,key,label,tabIndex,action,size:kind==='channel'?'channel-case':'',header,art,spine,meta:
+    '<span class="card-meta"><strong>'+name+'</strong>'+(info?'<span>'+info+'</span>':'')+'</span>'});
+}
+
 export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover'): string {
   const bluray = displayFormat(item,override)==='Blu-ray';
   const name = escapeHtml(item.name);
@@ -39,8 +73,9 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
   const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` :
     view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
     view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
-  const face = `<span class="case-shell ${bluray?'bluray':'dvd'}"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${view==='spine'?'':cover(item)}<span class="case-spine">${spineImage}<b>${name}</b><em>${bluray?'B':'D'}</em></span>${resume?`<span class="case-resume-overlay" aria-hidden="true">▶ Resume${item.connected?'':' demo'}</span>`:''}</span>`;
-  return `<button class="media-card browse-target ${size}${resume?' continue-card':''}" ${resume?'data-resume':'data-open'}="${escapeHtml(item.id)}" data-focus-key="${escapeHtml(focusKey)}" tabindex="${tabIndex}" aria-label="${label}">${face}${meta}</button>`;
+  return shelfCase({id:item.id,key:focusKey,label,tabIndex,action:resume?'data-resume':'data-open',size:size+(resume?' continue-card':''),
+    bluray,header:bluray?'BLU-RAY':'DVD VIDEO',art:view==='spine'?'':cover(item),spine:spineImage+'<b>'+name+'</b><em>'+
+    (bluray?'B':'D')+'</em>',meta,overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {

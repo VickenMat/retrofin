@@ -26,7 +26,7 @@ test('shelves settle on complete items and keep the selected case after resize',
   const shelf = page.locator('[data-shelf=movies] .shelf-track');
   const layout = () => shelf.evaluate(el=>{
     const viewport=el.getBoundingClientRect();
-    const cards=[...el.querySelectorAll('.media-card')].map(card=>card.getBoundingClientRect());
+    const cards=[...el.querySelectorAll('.media-card')].filter(card=>Number(getComputedStyle(card).opacity)>0).map(card=>card.getBoundingClientRect());
     return {full:cards.filter(card=>card.left>=viewport.left-1&&card.right<=viewport.right+1).length,
       clipped:cards.filter(card=>card.right>viewport.left+1&&card.left<viewport.right-1&&(card.left<viewport.left-1||card.right>viewport.right+1)).length};
   });

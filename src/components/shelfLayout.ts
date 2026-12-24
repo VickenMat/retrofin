@@ -9,25 +9,46 @@ export function shelfCapacity(width: number, itemWidth: number, gap: number, max
   return Math.max(1, Math.min(maximum, Math.floor((width + gap + 0.01) / (itemWidth + gap))));
 }
 
-const spineTimers=new WeakMap<HTMLElement,number>();
-function markSpineEdges(track:HTMLElement):void {
-  const bounds=track.getBoundingClientRect();
-  for(const card of track.children){
-    const box=card.getBoundingClientRect();
-    card.toggleAttribute('data-spine-occluded',box.left<bounds.left-.5||box.right>bounds.right+.5);
+type ShelfEdges = {start:number; end:number; stride:number; width:number; frame:number; hidden:Set<Element>};
+const shelfEdges=new WeakMap<HTMLElement,ShelfEdges>();
+
+function markShelfEdges(track:HTMLElement,edges:ShelfEdges):void {
+  const offset=track.scrollLeft;
+  const right=offset+track.clientWidth-edges.end;
+  const first=Math.max(0,Math.floor(offset/edges.stride));
+  const last=Math.min(track.children.length-1,Math.floor((right-edges.start)/edges.stride));
+  const hidden=new Set<Element>();
+  for(const index of [first,last]){
+    const card=track.children[index];
+    if(!card)continue;
+    const left=edges.start+index*edges.stride;
+    if(left<offset+edges.start-.65||left+edges.width>right+.65)hidden.add(card);
   }
-  track.removeAttribute('data-spine-scrolling');
+  // A partial neighbor inside the lift padding must also stay out of view.
+  for(const index of [first-1,last+1]){
+    const card=track.children[index];
+    if(card)hidden.add(card);
+  }
+  for(const card of edges.hidden)if(!hidden.has(card))card.removeAttribute('data-shelf-occluded');
+  for(const card of hidden)if(!edges.hidden.has(card))card.setAttribute('data-shelf-occluded','');
+  edges.hidden=hidden;
 }
-function observeSpine(track:HTMLElement):void {
-  if(!track.hasAttribute('data-spine-settling')){
-    track.setAttribute('data-spine-settling','');
+
+function observeShelf(track:HTMLElement,start:number,end:number,stride:number,width:number):void {
+  let edges=shelfEdges.get(track);
+  if(!edges){
+    edges={start,end,stride,width,frame:0,hidden:new Set()};
+    shelfEdges.set(track,edges);
+    const state=edges;
     track.addEventListener('scroll',()=>{
-      track.setAttribute('data-spine-scrolling','');
-      window.clearTimeout(spineTimers.get(track));
-      spineTimers.set(track,window.setTimeout(()=>markSpineEdges(track),120));
+      if(state.frame)return;
+      state.frame=requestAnimationFrame(()=>{
+        state.frame=0;
+        if(track.isConnected)markShelfEdges(track,state);
+      });
     },{passive:true});
-  }
-  markSpineEdges(track);
+  }else Object.assign(edges,{start,end,stride,width});
+  markShelfEdges(track,edges);
 }
 
 export function sizeHorizontalShelves(content: HTMLElement): void {
@@ -35,19 +56,22 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const card = track.firstElementChild;
     const niche = track.parentElement;
     if (!(card instanceof HTMLElement) || !niche) return [];
-    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    const style=getComputedStyle(track);
+    const gap = parseFloat(style.columnGap) || 0;
+    const start=parseFloat(style.paddingInlineStart)||0;
+    const end=parseFloat(style.paddingInlineEnd)||0;
     const width = parseFloat(getComputedStyle(card).width) || card.offsetWidth;
-    const insets = shelfInsets(track);
+    const insets=start+end;
     const available = niche.clientWidth;
-    return [{track,gap,width,available,insets}];
+    return [{track,gap,width,available,insets,start,end}];
   });
-  for (const {track,gap,width,available,insets} of measurements) {
+  for (const {track,gap,width,available,insets,start,end} of measurements) {
     const count = shelfCapacity(available-insets, width, gap);
     // Round up to the browser's layout unit so the last item never clips.
     const completeWidth = Math.ceil((count * width + (count - 1) * gap) * 64) / 64;
     track.style.width = `${Math.min(available, completeWidth+insets)}px`;
     track.dataset.capacity = String(count);
-    if(track.classList.contains('view-spine'))observeSpine(track);
+    if(track.classList.contains('shelf-track'))observeShelf(track,start,end,width+gap,width);
   }
 }
 

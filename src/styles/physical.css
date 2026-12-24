@@ -46,7 +46,7 @@
 #app[data-theme="theater"] .room-cap span { display:none; }
 
 #app .shelf-niche {
-  --case-width:calc(clamp(105px,11.15vw,154px) * var(--case-scale));
+  --case-width:calc(clamp(105px,11.6vw,160px) * var(--case-scale));
 }
 #app :is(.shelf-track,.wall-track) { padding-block-start:27px; }
 /* A native horizontal scroller clips painted overflow on both axes. Give the
@@ -55,12 +55,12 @@
   --shelf-face-width:max(var(--case-width),var(--item-width,0px));
   --lift-start:calc(16px + var(--shelf-face-width) * .07);
   --lift-end:calc(25px + var(--shelf-face-width) * .07);
-  --lift-top:calc(27px + var(--shelf-face-width) * .11);
+  --lift-top:calc(19px + var(--shelf-face-width) * .07);
   padding-block-start:var(--lift-top);
   padding-inline:var(--lift-start) var(--lift-end);
   scroll-padding-inline:var(--lift-start) var(--lift-end);
-  /* Keep neighbors outside the viewport at settled snap points. */
-  column-gap:max(var(--case-gap),calc(var(--lift-end) + 2px));
+  column-gap:clamp(8px,var(--case-gap),14px);
+  padding-block-end:5px;
 }
 
 #app :is(.shelf-track,.wall-track).view-showcase {
@@ -115,11 +115,12 @@
   --plastic-edge:#3a3b3e; --plastic-side:#151719;
   border-radius:6px 5px 5px 6px;
   border-inline-end-width:5px;
-  --case-lift:perspective(650px) translateY(-10px) scale(1.063) rotateY(-11deg) rotateZ(-.6deg);
-  --case-lift-shadow:inset 1px 1px #ffffff38,4px 3px var(--plastic-side),8px 12px 11px #0008;
+  --case-lift:translateY(-11px) translateZ(10px) perspective(650px) rotateY(-12deg) rotateZ(-1deg);
+  --case-rest-shadow:inset 1px 1px #ffffff28,4px 2px var(--plastic-side),8px 7px 13px #0006;
+  --case-lift-shadow:inset 1px 1px #ffffff48,7px 4px var(--plastic-side),13px 15px 18px #0009;
   transform:perspective(650px) rotateY(-6deg);
-  transition:transform var(--motion-duration,.2s) ease-out, box-shadow var(--motion-duration,.2s) ease-out;
-  box-shadow:inset 1px 1px #ffffff23,2px 2px var(--plastic-side),3px 4px 4px #0005;
+  transition:transform var(--motion-duration,.2s) ease;
+  box-shadow:var(--case-rest-shadow);
 }
 #app :is(.shelf-track,.wall-track) .case-shell.bluray {
   --plastic-edge:#3880bf; --plastic-side:#103052;
