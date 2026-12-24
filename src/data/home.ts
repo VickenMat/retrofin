@@ -6,6 +6,7 @@ export interface LibraryDestination {
   name: string;
   kind: LibraryKind;
   artwork?: string;
+  customArtwork?: string;
   mixed?: boolean;
   itemIds?: ReadonlySet<string>;
   allowed?: boolean;

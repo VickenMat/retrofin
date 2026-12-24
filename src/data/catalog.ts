@@ -85,7 +85,7 @@ export function groupValues(item:Title,group:GroupBy,context:QueryContext):reado
 
 export function filterCatalog(items:readonly Title[],filters:Filters,context:QueryContext,genre=''):Title[] {
   const active=Object.entries(filters).filter(([,values])=>values?.length) as [FilterKey,string[]][];
-  if(!active.length&&!genre)return [...items];
+  if(!active.length&&!genre)return items.slice();
   return items.filter(item=>(!genre||titleGenres(item).includes(genre))&&
     active.every(([key,values])=>valuesOf(catalogValue(item,key,context)).some(value=>values.includes(value))));
 }
@@ -106,13 +106,21 @@ export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=fals
   });
   return entries.map(entry => entry.item);
 }
-export function groupCatalog(items:readonly Title[],groupBy:GroupBy,sortBy:SortBy,descending:boolean,context:QueryContext):CatalogGroup[] {
-  if(groupBy==='none')return [{key:'All titles',items:sortCatalog(items,sortBy,descending,context)}];
+export function bucketCatalog(items:readonly Title[],groupBy:GroupBy,context:QueryContext):CatalogGroup[] {
   const groups=new Map<string,Title[]>();
-  for(const item of items)for(const key of groupValues(item,groupBy,context)){
-    if(!groups.has(key))groups.set(key,[]);groups.get(key)!.push(item);
+  const primaryOnly=groupBy==='genre'&&!context.allGenres&&!context.genreOverrides;
+  for(const item of items){
+    const keys=primaryOnly?[item.genre.trim()||item.genres?.find(value=>value.trim())?.trim()||'Unknown']:groupValues(item,groupBy,context);
+    for(const key of keys){
+      const group=groups.get(key);
+      if(group)group.push(item);
+      else groups.set(key,[item]);
+    }
   }
-  return [...groups].sort(([a],[b])=>alpha(a,b)).map(([key,values])=>({key,items:sortCatalog(values,sortBy,descending,context)}));
+  return [...groups].sort(([a],[b])=>alpha(a,b)).map(([key,items])=>({key,items}));
+}
+export function groupCatalog(items:readonly Title[],groupBy:GroupBy,sortBy:SortBy,descending:boolean,context:QueryContext):CatalogGroup[] {
+  return bucketCatalog(items,groupBy,context).map(group=>({key:group.key,items:sortCatalog(group.items,sortBy,descending,context)}));
 }
 const binaryFacets=new Set<FilterKey>(['watched','unwatched','inProgress','favorites']);
 const valuedFacets=filterKeys.filter(key=>!binaryFacets.has(key)&&key!=='genre');
