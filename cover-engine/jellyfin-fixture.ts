@@ -44,7 +44,7 @@ export async function startJellyfinFixture(items = fixtureItems(), options: { in
     libraries: [movieLibrary, seriesLibrary], auth: true, admin: false, disabled: false, version: '12.1.0', principal: fixtureId(2),
     failStatus: 0, failCount: 0, delayMs: 0, viewsCount: 0, listRequests: 0, detailRequests: 0,
     truncatedInventory: 0, wrongInventoryOffset: false,
-    poster: undefined as Buffer | undefined, imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
+    poster: undefined as Buffer | undefined, images: new Map<string, Buffer>(), imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
   };
   const index = new Map<string, { source: JellyfinItem[]; length: number; rows: JellyfinItem[]; ids: Map<string, JellyfinItem> }>();
   function inventory(parent: string, types?: string[]) {
@@ -76,12 +76,13 @@ export async function startJellyfinFixture(items = fixtureItems(), options: { in
     if (!state.auth || !req.headers.authorization?.includes('Token="fixture-user-token"')) return send(401, {});
     if (req.method !== 'GET') return send(405, {});
     if (path === '/Users/Me') return send(200, { Id: state.principal, Policy: { IsAdministrator: state.admin, IsDisabled: state.disabled } });
-    const image = path.match(/^\/Items\/([a-f0-9]+)\/Images\/Primary$/);
+    const image = path.match(/^\/Items\/([a-f0-9]+)\/Images\/(Primary|Logo|Backdrop|Thumb|Disc)(?:\/(\d+))?$/);
     if (image) {
       state.imageRequests++;
-      if (!state.poster || !state.libraries.some(library => items.get(library)?.some(row => row.Id === image[1]))) return send(404, {});
+      const data = state.images.get(`${image[2]}:${image[3] ?? 0}`) ?? (image[2] === 'Primary' ? state.poster : undefined);
+      if (!data || !state.libraries.some(library => items.get(library)?.some(row => row.Id === image[1]))) return send(404, {});
       res.writeHead(200, { 'content-type': 'image/png' });
-      return res.end(state.poster);
+      return res.end(data);
     }
     if (url.searchParams.get('userId') !== state.principal) { state.unauthorizedQueries++; return send(403, {}); }
     if (path === '/UserViews') {

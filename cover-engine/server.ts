@@ -22,6 +22,8 @@ import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
 import { WatchedArtwork } from './watched.ts';
 import { GenerationService } from './generation-service.ts';
+import { PackagingAssets } from './packaging-assets.ts';
+import { fetchApprovedImage } from './url-import.ts';
 import { templates, type TemplateId } from './generator.ts';
 import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
@@ -51,10 +53,10 @@ async function jsonBody(req: IncomingMessage, max = 4096) {
   } catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
 }
 class HttpError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
-const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
+const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[] }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
@@ -93,6 +95,14 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const watched = new WatchedArtwork(store, identities, {}, budget, options.container ? '/imports' : undefined);
   const generation = new GenerationService(store, undefined, budget.workers, catalog, budget);
   generation.catalogPoster = (id, signal) => sync?.poster(id, 640, signal) ?? Promise.resolve(undefined);
+  if (sync) generation.packagingAssets = new PackagingAssets(sync);
+  const imageImportOrigins = options.imageImportOrigins ?? [];
+  const approve = (record: ArtworkRecord, pin: boolean, editionId?: string) => {
+    if (record.kind === 'full_wrap' && record.cropMethod !== 'manual' && (record.cropConfidence ?? 0) < .65) {
+      throw new HttpError(409, 'Confirm the front and spine boundaries with the manual crop controls before approving this wrap.');
+    }
+    store.select(record.mediaItemId, record.id, pin, editionId);
+  };
   installActivity(store);
   retainJobHistory(store);
   const maintenance = setInterval(() => retainJobHistory(store), 15 * 60_000);
@@ -319,6 +329,87 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, result.items ? { ...result, catalogSource: catalogSource(), items: posters.decorate(result.items, url.searchParams.get('thumbnails') === '1') } : result);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
+      if (url.pathname === '/v1/admin/generation/redesign') {
+        if (method === 'GET') return json(res, 200, { movies: generation.redesignPilot(), assets: generation.packagingAssets?.stats() ?? null });
+        if (method === 'POST') {
+          const { mediaIds } = await jsonBody(req, 4096);
+          if (!sync?.catalogIdle || !Array.isArray(mediaIds) || mediaIds.some(id => !visible(id))) throw new HttpError(409, 'Restore the current catalog and review the five pilot titles.');
+          return json(res, 202, { jobs: generation.enqueueRedesign(mediaIds) });
+        }
+      }
+      if (method === 'GET' && url.pathname === '/v1/admin/review/titles') {
+        const rows = store.db.prepare(`SELECT media_id,MAX(rowid) AS recent FROM artwork a
+          WHERE NOT EXISTS (SELECT 1 FROM artwork_rejected r WHERE r.artwork_id=a.id)
+          GROUP BY media_id ORDER BY recent DESC`).all();
+        const pilot = generation.redesignPilot().map(movie => movie.mediaId);
+        const ids = [...new Set([...pilot, ...rows.map(row => String(row.media_id)).filter(visible)])].slice(0, 300);
+        return json(res, 200, { items: ids.map(id => ({ id, title: identities[id]?.title, year: identities[id]?.year, pilot: pilot.includes(id) })) });
+      }
+      const wordmark = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})\/wordmark$/);
+      if (method === 'POST' && wordmark) {
+        const mediaId = wordmark[1]!;
+        if (!visible(mediaId)) throw new HttpError(404, 'Media item not found');
+        if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary PNG required.');
+        const data = await body(req, 2 * 1024 * 1024);
+        await serialize(() => generation.saveWordmark(mediaId, data));
+        return json(res, 201, { stored: true });
+      }
+      const reviewRoute = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})$/);
+      if (reviewRoute) {
+        const mediaId = reviewRoute[1]!;
+        if (!visible(mediaId)) throw new HttpError(404, 'Media item not found');
+        if (method === 'GET') {
+          const editionId = selectedEdition(mediaId, url.searchParams.get('editionId'));
+          const rejected = new Set(store.db.prepare('SELECT r.artwork_id FROM artwork_rejected r JOIN artwork a ON a.id=r.artwork_id WHERE a.media_id=?').all(mediaId).map(row => row.artwork_id));
+          const records = store.list(mediaId).filter(record => !rejected.has(record.id)).slice(-96).reverse().map(record => ({ ...safeRecord(record), approved: store.isApproved(record.id) }));
+          const current = manifest(identities[mediaId]!, editionId);
+          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current,
+            versions: catalog.entries.get(mediaId)?.jellyfin?.versions ?? [], history: store.history(mediaId, editionId),
+            poster: current.presentation === 'basic' && catalog.entries.get(mediaId)?.jellyfin?.imageTags?.Primary ? `/v1/admin/posters/${mediaId}?load=1` : null });
+        }
+        if (method === 'POST') {
+          const input = await jsonBody(req, 8192);
+          const editionId = selectedEdition(mediaId, input.editionId);
+          const ids = input.artworkIds;
+          if (!Array.isArray(ids) || !ids.length || ids.length > 8 || new Set(ids).size !== ids.length || !['approve','reject','restore'].includes(String(input.action))) {
+            throw new HttpError(400, 'Select artwork and a review action.');
+          }
+          const records = new Map(store.list(mediaId).map(record => [record.id, record]));
+          const selected = ids.map(id => records.get(id));
+          if (selected.some(record => !record)) throw new HttpError(404, 'Artwork does not belong to this title.');
+          if (input.action === 'approve' && new Set(selected.map(record => record!.kind)).size !== selected.length) {
+            throw new HttpError(400, 'Choose only one candidate for each surface.');
+          }
+          if (input.action === 'restore' && (selected.length !== 1 || !store.history(mediaId, editionId).some(row => row.artworkId === ids[0]))) {
+            throw new HttpError(400, 'Choose a previous selection for the active edition.');
+          }
+          store.db.exec('SAVEPOINT review_selection');
+          try {
+            for (const record of selected) {
+              if (input.action === 'approve') approve(record!, input.pin === true, editionId);
+              else if (input.action === 'reject') store.reject(mediaId, record!.id);
+              else store.select(mediaId, record!.id, record!.pinned, editionId, true);
+            }
+            store.db.exec('RELEASE review_selection');
+          } catch (error) { store.db.exec('ROLLBACK TO review_selection; RELEASE review_selection'); throw error; }
+          return json(res, 200, { updated: selected.length });
+        }
+      }
+      if (method === 'POST' && url.pathname === '/v1/admin/artwork/import-url') {
+        const input = await jsonBody(req, 8192);
+        if (typeof input.mediaId !== 'string' || !visible(input.mediaId) || input.authorized !== true ||
+          !['full_wrap', 'front', 'spine', 'back', 'disc', 'interior'].includes(String(input.kind))) {
+          throw new HttpError(400, 'Choose a visible title, an artwork surface and confirm usage rights.');
+        }
+        const mediaId = input.mediaId;
+        const record = await serialize(async () => {
+          const { data, sourceUrl } = await fetchApprovedImage(input.url, imageImportOrigins, AbortSignal.timeout(12000));
+          if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
+          return importArtwork(store, { mediaItemId: mediaId, kind: input.kind as ArtworkRecord['kind'], data, sourceUrl,
+            provider: 'manual_url', authenticity: 'user_supplied', rightsNotes: 'Administrator confirmed permission to use this source.' });
+        });
+        return json(res, 201, safeRecord(record));
+      }
       if (url.pathname === '/v1/admin/generation/pilot' && (method === 'GET' || method === 'POST')) {
         const input = method === 'POST' ? await jsonBody(req, 4096) : undefined;
         const startedAt = generation.pilotStartedAt();
@@ -335,13 +426,14 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !catalog.scoped || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
-        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false, useCatalogPoster: input.useCatalogPoster === true };
+        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true,
+          review: input.review !== false, useCatalogPoster: input.useCatalogPoster === true, alternate: input.alternate === true };
         if (url.pathname.endsWith('/bulk')) {
           if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !identities[x])) throw new HttpError(400, 'Invalid media IDs');
           return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
         }
         if (typeof input.mediaId !== 'string' || !identities[input.mediaId]) throw new HttpError(404, 'Media item not found');
-        return json(res, 202, { job: await generation.enqueue(input.mediaId, options) });
+        return json(res, 202, { job: await generation.enqueue(input.mediaId, { ...options, editionId: selectedEdition(input.mediaId, input.editionId) }) });
       }
       const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
       if (method === 'POST' && generationRoute) {
@@ -370,7 +462,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         wanted.updateIgnored(input.mediaIds, input.kind, input.scope, input.ignored);
         return json(res, 200, { ok: true });
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'User-authorized local files only' }, ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 3, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Pending authorized access and image-use review' }))]);
+      if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 1, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'Administrator-authorized local artwork' },
+        { id: 'manual_url', enabled: imageImportOrigins.length > 0, priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: imageImportOrigins.length ? 'available' : 'unconfigured', usageNotes: 'Direct raster images from deployment-approved HTTPS origins' },
+        { id: 'jellyfin', enabled: Boolean(sync?.configured), priority: 3, artworkTypes: ['poster','logo','backdrop','thumb','disc'], authenticationRequired: true, availability: sync?.configured ? 'available' : 'unconfigured', usageNotes: 'Scoped existing library imagery for presentation and administrator-requested generation' },
+        ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 4, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Provider account and permitted image use require review' }))]);
       const mediaRoute = url.pathname.match(/^\/v1\/media\/([a-z0-9_-]+)\/(manifest|artwork|artwork-history)$/);
       if (mediaRoute) {
         if (grant && grant.mediaId !== mediaRoute[1]) throw new HttpError(403, 'Media access denied');
@@ -442,7 +537,17 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if ([input.edition, input.region].some(value => typeof value !== 'string' || value.length > 120 || /[\x00-\x1f\x7f]/.test(value))) {
             throw new HttpError(400, 'Enter an edition and region of at most 120 characters each');
           }
-          record.release = { ...record.release, edition: String(input.edition).trim() || undefined, region: String(input.region).trim() || undefined };
+          const physical = input.physicalFormat;
+          if (physical && !['dvd', 'bluray', 'uhd_bluray'].includes(String(physical))) throw new HttpError(400, 'Choose a supported case format.');
+          record.release = { ...record.release, edition: String(input.edition).trim() || undefined, region: String(input.region).trim() || undefined,
+            ...(typeof physical === 'string' && physical ? { physicalFormat: physical as 'dvd' | 'bluray' | 'uhd_bluray' } : {}) };
+          if (input.verified === true && record.authenticity !== 'verified_retail') {
+            if (record.authenticity === 'generated' || !record.release.edition || !record.release.physicalFormat || store.isApproved(record.id)) {
+              throw new HttpError(400, 'Authentic packaging verification requires an unapproved import with a known format and exact edition.');
+            }
+            record.authenticity = 'verified_retail';
+            record.provenanceNote = 'Administrator verified the physical release and the right to use this packaging.';
+          }
           store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(record), record.id);
           return json(res, 200, safeRecord(record));
         }
@@ -453,7 +558,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (method === 'POST' && artworkRoute[2] === 'confirm') {
           const input = await jsonBody(req);
           const editionId = selectedEdition(record.mediaItemId, input.editionId);
-          store.select(record.mediaItemId, record.id, input.pin === true, editionId);
+          approve(record, input.pin === true, editionId);
           return json(res, 200, manifest(identities[record.mediaItemId]!, editionId));
         }
       }

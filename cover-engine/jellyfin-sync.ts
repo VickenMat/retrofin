@@ -1,7 +1,7 @@
 import { setImmediate as yieldToQueue } from 'node:timers/promises';
 import type { ArtworkStore } from './store.ts';
 import type { CatalogEntryV1, CoverCatalog } from './catalog.ts';
-import { JellyfinClient, JellyfinError, itemId, type JellyfinConnection, type JellyfinDiagnostic, type JellyfinItem } from './jellyfin.ts';
+import { JellyfinClient, JellyfinError, itemId, type JellyfinConnection, type JellyfinDiagnostic, type JellyfinItem, type JellyfinImageType } from './jellyfin.ts';
 import { normalizeJellyfinItem, revisionOf, type CatalogEpisode, type JellyfinRow } from './jellyfin-metadata.ts';
 import type { MediaIdentity, CaseType } from './types.ts';
 import { displayLabel, displaySourceTitle, displayTitle } from './display-metadata.ts';
@@ -233,6 +233,29 @@ export class JellyfinSync {
     const image = await client.primaryArtwork(id, tag, edge, signal);
     if (this.client !== client || !this.ready || this.entries.get(id)?.jellyfin?.imageTags?.Primary !== tag) return undefined;
     return image;
+  }
+
+  artworkTag(id: string, type: JellyfinImageType, index: number) {
+    if (!this.ready || !this.client) return undefined;
+    const image = this.entries.get(id)?.jellyfin;
+    return type === 'Backdrop' ? image?.backdropTags?.[index] : image?.imageTags?.[type];
+  }
+
+  async artwork(id: string, type: JellyfinImageType, tag: string, edge: number, signal: AbortSignal, index: number) {
+    const client = this.client;
+    if (!client || this.artworkTag(id, type, index) !== tag) return undefined;
+    const image = await client.itemArtwork(id, type, tag, edge, signal, index);
+    return this.client === client && this.artworkTag(id, type, index) === tag ? image : undefined;
+  }
+
+  async tagline(id: string, signal: AbortSignal) {
+    const client = this.client;
+    const account = this.connection;
+    const entry = this.entries.get(id);
+    const library = entry?.libraryIds?.find(id => this.settings.selected.includes(id));
+    if (!this.ready || !client || !account || !library) return undefined;
+    const tagline = await client.tagline(account.userId, library, id, AbortSignal.any([signal, AbortSignal.timeout(3200)])).catch(() => undefined);
+    return this.ready && this.client === client && this.entries.get(id) === entry ? tagline : undefined;
   }
 
   manifestStatus() {

@@ -99,21 +99,28 @@ export class ArtworkStore {
     return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
   }
   selectedRecords(mediaId: string, editionId?: string) {
+    return this.presentationRecords(mediaId, editionId).records;
+  }
+  presentationRecords(mediaId: string, editionId?: string) {
     const base = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=?').all(mediaId);
     const edition = editionId ? this.db.prepare(`SELECT a.record FROM edition_selections s JOIN artwork a ON a.id=s.artwork_id
       WHERE s.media_id=? AND s.edition_id=?`).all(mediaId, editionId) : [];
-    return [...edition, ...base].map(row => JSON.parse(String(row.record)) as ArtworkRecord);
+    const specific = edition.map(row => JSON.parse(String(row.record)) as ArtworkRecord);
+    return { records: [...specific, ...base.map(row => JSON.parse(String(row.record)) as ArtworkRecord)],
+      edition: new Set(specific.map(record => record.id)) };
   }
   surface(mediaId: string, kind: ArtworkKind, _basicPoster = false, editionId?: string) {
-    return resolveSurface(this.selectedRecords(mediaId, editionId), kind);
+    const { records, edition } = this.presentationRecords(mediaId, editionId);
+    return resolveSurface(records, kind, edition);
   }
-  select(mediaId: string, artworkId: string, pin = false, editionId?: string) {
+  select(mediaId: string, artworkId: string, pin = false, editionId?: string, replaceProtected = false) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
     if (!row) throw new Error('Artwork does not belong to media item');
     const { kind } = JSON.parse(String(row.record)) as ArtworkRecord;
     const previous = this.selected(mediaId, kind, editionId);
     const current = editionId ? previous : this.surface(mediaId, kind);
-    if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail')) {
+    if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail') &&
+      !(replaceProtected && current.kind === kind)) {
       throw new Error('Selected artwork is protected');
     }
     // A savepoint also works inside the watched-import approval transaction.

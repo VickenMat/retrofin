@@ -44,11 +44,12 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 | `COVER_ENGINE_ADMIN_SECRET` | Host administrator secret file used by Compose. |
 | `COVER_ENGINE_ADMIN_TOKEN_FILE` | Runtime path for the administrator token file. Required in production. |
 | `COVER_ENGINE_PUBLIC_ORIGIN` | Exact optional HTTPS reverse-proxy origin. An empty value limits accepted Hosts to the loopback names and service port. |
-| `COVER_ENGINE_PROFILE` | `eco` (default), `balanced` or `performance`. |
+| `COVER_ENGINE_PROFILE` | `eco` (default), `balanced` or `ultra`. The existing `performance` value remains a four-worker alias. |
 | `COVER_ENGINE_GENERATION_WORKERS` | Optional override within the selected profile. Eco allows 1, Balanced up to 2, and Performance up to 4. The processing budget is shared across image operations. |
 | `COVER_ENGINE_DERIVATIVE_LIMIT_MIB` | Tracked derivative limit, default 4096 MiB. New growth is rejected when the budget is exhausted. Existing references can keep the store over a newly lowered limit. |
 | `COVER_ENGINE_CPUS`, `COVER_ENGINE_MEMORY` | Compose CPU and memory limits. Defaults are 1.5 CPUs and 768 MiB. |
 | `COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins the UI is allowed to contact. Leave empty to keep browser setup disabled. |
+| `COVER_ENGINE_IMPORT_ALLOWED_ORIGINS` | Optional comma-separated exact public HTTPS origins for administrator-authorized direct raster URL imports. Leave empty to use file imports only. |
 | `COVER_ENGINE_ARTWORK_GRANT_SECRET`, `COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE` | Protected signing-key host path for the Compose integration override or runtime path for a direct launch. Must differ from the administrator token. |
 | `COVER_ENGINE_JELLYFIN_URL` | Trusted Jellyfin HTTPS URL and optional base path. Only IPv4 loopback fixtures allow HTTP. |
 | `COVER_ENGINE_JELLYFIN_USERNAME` | Dedicated scoped Jellyfin user for password authentication. |

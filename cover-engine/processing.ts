@@ -1,6 +1,6 @@
 import type { ArtworkStore } from './store.ts';
 
-export const processingProfiles = { eco: 1, balanced: 2, performance: 4 } as const;
+export const processingProfiles = { eco: 1, balanced: 2, performance: 4, ultra: 4 } as const;
 export type ProcessingProfile = keyof typeof processingProfiles;
 
 export class ProcessingBudget {

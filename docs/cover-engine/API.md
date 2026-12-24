@@ -155,3 +155,18 @@ The existing v1 manifest and artwork grant routes keep their established contrac
 The existing history `counts.failed` counts quarantined items and retains its numeric shape. Progress adds `processed`, `expected`, `offset`, `limit`, `elapsedMs`, `retries` and `cancelling`. Successful history records may add normalization, transaction and request timing metrics.
 
 `POST /v1/admin/jellyfin/restore` can make the last manually synchronized one-library catalog available again after restart. It checks the current authorized Jellyfin library and item IDs against the saved inventory. A difference requires a fresh synchronization. Recovery does not start artwork jobs, enable scheduling or create a sync run.
+
+## CE-14 packaging review and acquisition
+
+The v1 manifest keeps independently selected front, spine, back, disc, and optional interior textures. The review and acquisition routes require the administrator session and the existing mutation origin checks. Edition selectors accept a known Jellyfin source ID for the requested title. Delegated artwork grants cannot use these routes.
+
+| Route | Behavior |
+| --- | --- |
+| `GET /v1/admin/review/titles` | Group approved artwork and outstanding candidates by visible catalog title. |
+| `GET /v1/admin/review/{id}` | Return candidate provenance and preview derivatives, the active manifest, edition choices and prior approval history. Accepts `editionId`. |
+| `POST /v1/admin/review/{id}` | Atomically `approve`, `reject`, or `restore` selected `artworkIds`. Optionally accepts `editionId` and `pin`. Restore requires a prior selection for the active edition. |
+| `POST /v1/admin/review/{id}/wordmark` | Stage administrator-supplied transparent PNG title lettering using the binary upload format. Used for generation when no Jellyfin logo is available. |
+| `POST /v1/admin/artwork/import-url` | Acquire an approved direct raster URL into the selected title's review candidates. Requires `mediaId`, `kind`, `url` and `authorized: true`. |
+| `GET` / `POST /v1/admin/generation/redesign` | Return the existing five-title redesign plan or explicitly queue it by media ID. Produces review-only candidates and retains prior versions. |
+
+`generation.composition`, `sources`, `warnings`, `renderMs`, `cpuMs`, and `qualityWarnings` are optional administrator record fields. They do not change the delegated v1 texture format. An uncertain automatic wrap crop requires manual confirmation before approval.

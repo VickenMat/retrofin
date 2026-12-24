@@ -5,6 +5,7 @@ export type JellyfinConfig = { url: string; deviceId: string } & (
 );
 export interface JellyfinLibrary { id: string; title: string; type: string }
 export type JellyfinItem = Record<string, unknown>;
+export type JellyfinImageType = 'Primary' | 'Logo' | 'Backdrop' | 'Thumb' | 'Disc';
 export interface JellyfinConnection {
   serverId: string;
   serverVersion: string;
@@ -50,7 +51,7 @@ export function itemId(value: unknown): string | undefined {
 }
 
 const mediaTypes = 'Movie,Series,Season,Episode,BoxSet';
-const detailFields = 'Etag,OriginalTitle,ProductionLocations,Genres,Overview,People,Studios,ProviderIds,Chapters,MediaSourceCount,MediaSources,MediaStreams,ParentId,Width,Height';
+const detailFields = 'Etag,OriginalTitle,ProductionLocations,Genres,Overview,Taglines,People,Studios,ProviderIds,Chapters,MediaSourceCount,MediaSources,MediaStreams,ParentId,Width,Height';
 const maxPage = 200;
 const detailedPage = 100;
 const maxDetails = 64;
@@ -229,8 +230,20 @@ export class JellyfinClient {
   }
 
   async primaryArtwork(id: string, tag: string, edge: number, signal?: AbortSignal) {
-    if (!itemId(id) || !this.token || !tag || tag.length > 200 || ![256, 640].includes(edge)) return undefined;
-    const url = new URL(`Items/${id}/Images/Primary`, this.base);
+    return this.itemArtwork(id, 'Primary', tag, edge, signal);
+  }
+
+  async tagline(userId: string, parentId: string, id: string, signal: AbortSignal) {
+    const { payload } = await this.call('Items', { userId, parentId, ids: id, recursive: 'true', fields: 'Taglines',
+      enableUserData: 'false', enableImages: 'false', limit: '1' }, signal);
+    const item = Array.isArray(payload.Items) && payload.Items.length === 1 ? object(payload.Items[0]) : undefined;
+    return item && itemId(item.Id) === id ? strings(item.Taglines, 1)[0] : undefined;
+  }
+
+  async itemArtwork(id: string, type: JellyfinImageType, tag: string, edge: number, signal?: AbortSignal, index = 0) {
+    if (!itemId(id) || !this.token || !tag || tag.length > 200 || ![256, 640, 960, 1200].includes(edge) ||
+      !['Primary', 'Logo', 'Backdrop', 'Thumb', 'Disc'].includes(type) || !Number.isInteger(index) || index < 0 || index > 5) return undefined;
+    const url = new URL(`Items/${id}/Images/${type}${type === 'Backdrop' ? `/${index}` : ''}`, this.base);
     url.search = new URLSearchParams({ tag, maxWidth: String(edge), maxHeight: String(edge), quality: '85' }).toString();
     try {
       const timeout = AbortSignal.timeout(6000);

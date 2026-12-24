@@ -291,7 +291,13 @@ function show(record) {
   }
   current = record;
   navigate('review');
+  $('inspection').open = true;
   $('preview-empty').hidden = true;
+  $('crop-fields').hidden = record.kind !== 'full_wrap';
+  $('reprocess').hidden = record.kind !== 'full_wrap';
+  const warnings = [...(record.qualityWarnings ?? []), ...(record.generation?.warnings ?? [])];
+  $('inspection-warnings').replaceChildren(...warnings.map(warning => element('li', warning)));
+  $('inspection-warnings').hidden = !warnings.length;
   $('back-end').value = record.crop?.backEnd ?? '';
   $('spine-end').value = record.crop?.spineEnd ?? '';
   $('back-end').max = (record.correctedWidth ?? record.width) - 2;
@@ -305,10 +311,13 @@ function show(record) {
   $('release-form').hidden = false;
   $('release-edition').value = record.release?.edition ?? '';
   $('release-region').value = record.release?.region ?? '';
+  $('release-format').value = record.release?.physicalFormat ?? '';
+  $('verify-release').checked = false;
+  $('verify-release-control').hidden = ['generated','verified_retail'].includes(record.authenticity);
   $('details').textContent = JSON.stringify(record, null, 2);
   $('reprocess').disabled = !$('back-end').value || record.kind !== 'full_wrap';
   $('confirm').disabled = false;
-  preview($('wrap-image'), record.variants.corrected_1280?.url ?? record.variants.original?.url);
+  preview($('wrap-image'), record.variants.corrected_1280?.url ?? record.variants.wrap_1280?.url ?? record.variants.original?.url);
   for (const part of ['front', 'spine', 'back', 'disc', 'interior']) {
     const url = record.variants[`${part}_640`]?.url;
     preview($(part), url);
@@ -620,7 +629,217 @@ async function renderDirectories() {
     });
 }
 
+const reviewParts = ['front', 'spine', 'back', 'disc', 'interior'];
+let reviewTitles = [];
+let reviewMedia = '';
+let reviewEdition = '';
+let reviewLoad = 0;
+let reviewModel;
+const reviewPicks = new Map();
+const reviewChecks = new Set();
+const surfaceLabel = kind => kind === 'interior' ? 'Paper insert' : label(kind);
+const variantUrl = (record, kind) => record?.variants?.[`${kind}_640`]?.url ?? record?.variants?.[kind]?.url;
+const reviewCandidateLabel = record => record.generation
+  ? `${record.generation.templateVersion >= 5 ? 'Redesign' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
+
+function reviewImage(url, alt, kind = '') {
+  if (!url) return element('div', `No ${surfaceLabel(kind)} available`, 'review-placeholder');
+  const image = element('img');
+  image.alt = alt;
+  image.decoding = 'async';
+  image.src = url;
+  return image;
+}
+
+function packagingStage(data, proposed) {
+  const surface = kind => variantUrl(proposed.get(kind), kind) ?? data.current.textures[kind]?.url ?? (kind === 'front' ? data.poster : undefined);
+  const containers = element('div', undefined, 'packaging-views');
+  const view = (heading, cls, parts) => {
+    const figure = element('figure', undefined, 'packaging-view');
+    const frame = element('div', undefined, cls);
+    for (const kind of parts) {
+      const slot = element('div', undefined, `packaging-${kind}`);
+      slot.append(reviewImage(surface(kind), `${data.title} ${surfaceLabel(kind)}`, kind));
+      frame.append(slot);
+    }
+    figure.append(frame, element('figcaption', heading));
+    return figure;
+  };
+  containers.append(view('Assembled wrap', 'packaging-wrap', ['back','spine','front']),
+    view('Closed case', 'packaging-closed', ['front','spine']), view('Open case', 'packaging-open', ['interior','disc']));
+  $('packaging-stage').replaceChildren(containers);
+}
+
+function packagingCards(data) {
+  const host = $('packaging-surfaces');
+  const proposed = new Map();
+  host.replaceChildren();
+  for (const kind of reviewParts) {
+    const choices = data.records.filter(record => !record.approved && record.kind === kind);
+    const old = data.records.find(record => record.kind === kind && record.generation && record.generation.templateVersion < 5);
+    const current = data.current.textures[kind];
+    const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
+    const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
+      choices.find(record => record.generation?.composition === 'cinematic') ?? choices[0];
+    if (pick) { proposed.set(kind, pick); reviewPicks.set(kind, pick.id); }
+    else reviewPicks.delete(kind);
+    const article = element('article', undefined, `packaging-panel packaging-panel-${kind}`);
+    const heading = element('h3', surfaceLabel(kind));
+    const choicesLabel = element('label', `${surfaceLabel(kind)} candidate`);
+    const select = element('select');
+    select.disabled = !choices.length;
+    select.replaceChildren(...(choices.length ? choices.map((row, index) => new Option(`${reviewCandidateLabel(row)} · ${index + 1}`, row.id, false, row.id === pick?.id)) : [new Option('No proposed artwork', '')]));
+    select.addEventListener('change', () => { reviewPicks.set(kind, select.value); packagingCards(data); $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus(); });
+    select.dataset.picker = kind;
+    choicesLabel.append(select);
+    const checkLabel = element('label', `Select ${surfaceLabel(kind)}`);
+    const check = element('input');
+    check.type = 'checkbox';
+    check.checked = reviewChecks.has(kind);
+    check.addEventListener('change', () => {
+      if (check.checked) reviewChecks.add(kind);
+      else reviewChecks.delete(kind);
+      reviewButtons();
+    });
+    checkLabel.prepend(check);
+    const compare = element('div', undefined, 'packaging-compare');
+    const tile = (url, labelText) => {
+      const figure = element('figure');
+      figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind), element('figcaption', labelText));
+      return figure;
+    };
+    compare.append(tile(baseline ?? variantUrl(old, kind), baseline ? (current ? `Current · ${label(current.authenticity)}` : 'Current · Jellyfin poster') : old ? 'Previous · CE-13' : 'Current'));
+    if (baseline && old && kind !== 'front') compare.append(tile(variantUrl(old, kind), 'Previous · CE-13'));
+    if (pick) compare.append(tile(variantUrl(pick, kind), reviewCandidateLabel(pick)));
+    article.append(heading, compare, choicesLabel, checkLabel);
+    if (pick) {
+      const provenance = element('p', [label(pick.provider), `${pick.width} × ${pick.height}`, ...new Set((pick.generation?.sources ?? []).map(source => `${label(source.provider)} ${source.role}`))].join(' · '), 'muted');
+      article.append(provenance);
+      if (pick.generation?.warnings?.length) {
+        const details = element('details');
+        details.append(element('summary', `Preflight warnings (${pick.generation.warnings.length})`));
+        const list = element('ul');
+        for (const warning of pick.generation.warnings) list.append(element('li', warning));
+        details.append(list);
+        article.append(details);
+      }
+      button(article, 'Inspect source', action(() => inspect(pick.id, reviewEdition)));
+    }
+    host.append(article);
+  }
+  packagingStage(data, proposed);
+  reviewButtons();
+}
+
+function reviewButtons() {
+  const candidateSelected = [...reviewChecks].some(kind => reviewPicks.has(kind));
+  $('packaging-approve').disabled = !candidateSelected;
+  $('packaging-reject').disabled = !candidateSelected;
+  $('packaging-regenerate').disabled = !reviewChecks.size;
+}
+
+async function packagingLoad() {
+  const version = ++reviewLoad;
+  const mediaId = reviewMedia;
+  if (!mediaId) {
+    reviewModel = undefined;
+    $('packaging-title').textContent = 'Packaging review';
+    $('packaging-summary').textContent = 'Import artwork or generate candidates to review a title.';
+    $('packaging-actions').hidden = true;
+    for (const id of ['packaging-stage', 'packaging-surfaces', 'packaging-wraps']) $(id).replaceChildren();
+    $('packaging-history').hidden = true;
+    $('packaging-wordmark').hidden = true;
+    return;
+  }
+  const route = `/v1/admin/review/${encodeURIComponent(mediaId)}`;
+  const data = await get(reviewEdition ? `${route}?editionId=${encodeURIComponent(reviewEdition)}` : route);
+  if (version !== reviewLoad) return;
+  reviewModel = data;
+  $('packaging-title').textContent = data.title;
+  $('packaging-summary').textContent = [data.year, data.current.displayCase && label(data.current.displayCase), `${data.records.filter(record => !record.approved).length} candidates`].filter(Boolean).join(' · ');
+  editionOptions($('packaging-edition'), data.versions, reviewEdition);
+  $('packaging-edition').disabled = !data.versions.some(item => item.id);
+  $('packaging-actions').hidden = false;
+  $('packaging-wordmark').hidden = false;
+  const index = reviewTitles.findIndex(title => title.id === mediaId);
+  $('packaging-prev').disabled = index <= 0;
+  $('packaging-next').disabled = index < 0 || index >= reviewTitles.length - 1;
+  packagingCards(data);
+  const wraps = $('packaging-wraps');
+  wraps.replaceChildren();
+  for (const record of data.records.filter(record => record.kind === 'full_wrap')) {
+    button(wraps, `Inspect ${reviewCandidateLabel(record)} wrap`, action(() => inspect(record.id, reviewEdition)));
+  }
+  $('packaging-history').hidden = !data.history.length;
+  $('packaging-history-items').replaceChildren(...data.history.map(previous => {
+    const row = element('p', `${surfaceLabel(previous.kind)} · ${date(previous.replacedAt)} `);
+    button(row, 'Restore', action(async () => {
+      if (!await confirmAction(`Restore this previous ${surfaceLabel(previous.kind)} selection?`)) return;
+      await post(route, { action: 'restore', editionId: reviewEdition, artworkIds: [previous.artworkId] });
+      await packagingLoad();
+      status('Previous artwork restored.');
+    }));
+    return row;
+  }));
+}
+
+async function reviewWorkspace() {
+  const { items } = await get('/v1/admin/review/titles');
+  reviewTitles = items;
+  if (!items.some(item => item.id === reviewMedia)) reviewMedia = items[0]?.id ?? '';
+  $('packaging-media').replaceChildren(...items.map(item => new Option([item.title, item.year].filter(Boolean).join(' · '), item.id, false, item.id === reviewMedia)));
+  $('packaging-media').disabled = !items.length;
+  await packagingLoad();
+}
+
+async function selectPackaging(id) {
+  reviewMedia = id;
+  reviewEdition = '';
+  reviewChecks.clear();
+  reviewPicks.clear();
+  $('packaging-media').value = id;
+  await packagingLoad();
+}
+
+$('packaging-media').addEventListener('change', action(() => selectPackaging($('packaging-media').value)));
+for (const [id, step] of [['packaging-prev', -1], ['packaging-next', 1]]) {
+  $(id).addEventListener('click', action(() => {
+    const index = reviewTitles.findIndex(item => item.id === reviewMedia) + step;
+    if (reviewTitles[index]) return selectPackaging(reviewTitles[index].id);
+  }));
+}
+$('packaging-edition').addEventListener('change', action(async () => {
+  reviewEdition = $('packaging-edition').value;
+  reviewChecks.clear();
+  await packagingLoad();
+}));
+$('packaging-zoom').addEventListener('change', () => { $('packaging-canvas').dataset.zoom = $('packaging-zoom').value; });
+$('packaging-wordmark-save').addEventListener('click', action(async () => {
+  const file = $('packaging-wordmark-file').files[0];
+  if (!reviewMedia || !file) throw new Error('Choose a title and a transparent PNG.');
+  await call(`/v1/admin/review/${reviewMedia}/wordmark`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+  $('packaging-wordmark-file').value = '';
+  status('Title lettering saved for future generation when Jellyfin has no logo.');
+}));
+for (const command of ['approve','reject','regenerate']) {
+  $(`packaging-${command}`).addEventListener('click', action(async () => {
+    if (!reviewModel || !reviewChecks.size) return;
+    const mediaId = reviewMedia;
+    const editionId = reviewEdition;
+    const kinds = [...reviewChecks].filter(kind => command === 'regenerate' || reviewPicks.has(kind));
+    const artworkIds = kinds.map(kind => reviewPicks.get(kind)).filter(Boolean);
+    if (!await confirmAction(`${command[0].toUpperCase()}${command.slice(1)} ${kinds.length} selected ${kinds.length === 1 ? 'surface' : 'surfaces'} for ${reviewModel.title}?`)) return;
+    if (command === 'regenerate') await post('/v1/admin/generation', { mediaId, kinds, editionId, explicit: true, review: true, useCatalogPoster: true, alternate: true });
+    else await post(`/v1/admin/review/${mediaId}`, { action: command, artworkIds, editionId, pin: $('packaging-pin').checked });
+    reviewChecks.clear();
+    await packagingLoad();
+    status(command === 'regenerate' ? 'Candidates queued for review.' : command === 'approve' ? 'Selected surfaces approved.' : 'Selected candidates rejected.');
+  }));
+}
+
 async function renderReview() {
+  await reviewWorkspace();
   const [jobs, candidates] = await Promise.all([get('/v1/admin/jobs'), get(`/v1/admin/library?status=candidate&page=${candidatePage}&pageSize=25`)]);
   candidatePage = candidates.page;
   $('candidates-prev').disabled = candidatePage <= 1;
@@ -696,7 +915,12 @@ let pilotSelection = [];
 const catalogLabel = source => ({ jellyfin: 'Jellyfin catalog', demo: 'Fictional demo catalog', snapshot: 'Imported catalog' }[source] ?? 'Catalog');
 
 async function renderPilot() {
-  const data = await get('/v1/admin/generation/pilot');
+  const [data, redesign] = await Promise.all([get('/v1/admin/generation/pilot'), get('/v1/admin/generation/redesign')]);
+  const redesigned = redesign.movies.filter(movie => movie.jobId).length;
+  $('redesign-status').textContent = redesigned ? `Redesigned packaging queued for ${redesigned} pilot titles. Open Review to compare with CE-13.`
+    : redesign.movies.length === 5 ? 'The existing five pilot titles are ready for redesigned candidates.' : '';
+  $('redesign-start').hidden = redesigned > 0 || redesign.movies.length !== 5;
+  $('redesign-start').dataset.ids = JSON.stringify(redesign.movies.map(movie => movie.mediaId));
   pilotSelection = data.movies.map(movie => [movie.mediaId, movie.kinds]);
   $('pilot-status').textContent = data.startedAt ? `Pilot queued ${date(data.startedAt)}. Check Queue for progress and Review for candidates.`
     : !data.available ? 'Synchronize the Movies library to prepare the pilot.'
@@ -710,6 +934,13 @@ async function renderPilot() {
   }));
   $('pilot-start').hidden = data.movies.length !== 5;
 }
+
+$('redesign-start').addEventListener('click', action(async () => {
+  const mediaIds = JSON.parse($('redesign-start').dataset.ids ?? '[]');
+  if (mediaIds.length !== 5 || !await confirmAction('Queue redesigned packaging for the five pilot titles? Existing candidates stay available for comparison.')) return;
+  await post('/v1/admin/generation/redesign', { mediaIds });
+  await renderPilot();
+}));
 
 $('pilot-start').addEventListener('click', action(async () => {
   const selection = pilotSelection;
@@ -1125,12 +1356,16 @@ $('directory-form').addEventListener('submit', event => {
 $('import').addEventListener('click', action(async () => {
   const file = $('file').files[0];
   const media = $('media').value;
-  if (!media || !file) throw new Error('Choose a title and an image file.');
+  const url = $('image-url').value.trim();
+  if (!media || (!file && !url) || (file && url)) throw new Error('Choose a title and one image file or URL.');
   status('Processing image…');
-  const uploaded = await call(`/v1/media/${encodeURIComponent(media)}/artwork?kind=${$('import-kind').value}`, {
+  const uploaded = url ? await post('/v1/admin/artwork/import-url', { mediaId: media, kind: $('import-kind').value, url, authorized: $('image-rights').checked })
+    : await call(`/v1/media/${encodeURIComponent(media)}/artwork?kind=${$('import-kind').value}`, {
     method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file
   });
   $('file').value = '';
+  $('image-url').value = '';
+  $('image-rights').checked = false;
   const record = await uploaded.json();
   await inspect(record.id, currentCase?.mediaId === media ? currentCase.editionId : undefined);
 }));
@@ -1168,7 +1403,7 @@ $('release-form').addEventListener('submit', event => {
   void action(async () => {
     if (!current) return;
     const response = await call(`/v1/artwork/${current.id}/release`, { method: 'PUT', headers: jsonHeaders,
-      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value }) });
+      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value, physicalFormat: $('release-format').value, verified: $('verify-release').checked }) });
     show(await response.json());
     status('Edition details saved.');
   })();

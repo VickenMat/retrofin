@@ -45,7 +45,9 @@ export interface ArtworkRecord {
   provenanceNote?: string;
   rightsNotes?: string;
   release?: { upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string };
-  generation?: { template: string; templateVersion: number; cacheKey: string; discNumber?: number; sourceHashes: string[] };
+  generation?: { template: string; templateVersion: number; cacheKey: string; discNumber?: number; sourceHashes: string[];
+    composition?: 'cinematic' | 'collector'; warnings?: string[]; sources?: { role: string; provider: string }[]; renderMs?: number; cpuMs?: number };
+  qualityWarnings?: string[];
   acquiredAt: string;
   hash: string;
   width: number;

@@ -45,6 +45,7 @@ const service = await startCoverServer({
   localDevelopment,
   generationWorkers: !process.env.COVER_ENGINE_GENERATION_WORKERS ? undefined : Number(process.env.COVER_ENGINE_GENERATION_WORKERS),
   processingProfile: process.env.COVER_ENGINE_PROFILE as ProcessingProfile | undefined,
+  imageImportOrigins: (process.env.COVER_ENGINE_IMPORT_ALLOWED_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean),
   container: process.env.COVER_ENGINE_CONTAINER === '1'
 }).catch(error => {
   releaseVolume();

@@ -42,8 +42,13 @@ export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd',
   const profile = new Float64Array(width);
   for (let x = 1; x < width; x++) {
     let sum = 0;
-    for (let y = 0; y < height; y++) sum += Math.abs(resized.data[y * width + x] - resized.data[y * width + x - 1]);
-    profile[x] = sum / height;
+    let support = 0;
+    for (let y = 8; y < height - 8; y++) {
+      const contrast = Math.abs(resized.data[y * width + x] - resized.data[y * width + x - 1]);
+      sum += Math.min(contrast, 75);
+      if (contrast >= 12) support++;
+    }
+    profile[x] = sum / (height - 16) * (.4 + .6 * support / (height - 16));
   }
   const find = (expected: number) => {
     const center = Math.round(expected * width / meta.width);
@@ -60,7 +65,8 @@ export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd',
   };
   const left = find(estimate.crop.backEnd);
   const right = find(estimate.crop.spineEnd);
-  const plausible = right.x > left.x && right.x - left.x >= meta.width * 0.02 && right.x - left.x <= meta.width * 0.14;
+  const plausible = right.x > left.x && right.x - left.x >= meta.width * 0.02 && right.x - left.x <= meta.width * 0.14 &&
+    Math.abs(left.x - (meta.width - right.x)) <= meta.width * .09;
   const strength = Math.min(left.ratio, right.ratio);
   if (!plausible || strength < 2) return { ...estimate, method: 'proportional_estimate' as const };
   const crop = validateCrop({ backEnd: left.x, spineEnd: right.x }, meta.width);

@@ -103,7 +103,7 @@ export function normalizeJellyfinItem(item: JellyfinItem): JellyfinRow {
       seasonNumber: kind === 'season' ? seasonNumber : undefined, productionCountries: present(productionCountries), videoHeight: resolution?.height,
       versionCount: Math.max(versions.length, integer(item.MediaSourceCount, 10_000) ?? 0) || undefined,
       ids: { imdb: providerId('imdb'), tmdb: providerId('tmdb'), tvdb: providerId('tvdb') } },
-    synopsis: clean(item.Overview, 4000), runtimeMinutes: runtime === undefined ? undefined : Math.round(runtime / 600_000_000),
+    synopsis: clean(item.Overview, 4000), tagline: strings(item.Taglines, 1)[0], runtimeMinutes: runtime === undefined ? undefined : Math.round(runtime / 600_000_000),
     genres: present(genres), cast: present(credits(true)), crew: present(credits(false)), director: clean(people.find(x => x.Type === 'Director')?.Name, 200),
     studios: present(objects(item.Studios, 30).flatMap(studio => clean(studio.Name, 200) ?? [])), contentRating: clean(item.OfficialRating, 100),
     resolution, audioTracks: present([...audioTracks.values()].slice(0, 50)),

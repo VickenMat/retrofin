@@ -182,3 +182,51 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 #jellyfin-diagnostics { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 #jellyfin-origin-instructions { overflow-wrap: anywhere; }
 #jellyfin-history table { min-width: 42rem; }
+
+#jellyfin-history table { min-width: 46rem; }
+#jellyfin-history :is(th, td):nth-child(-n+4) { white-space: nowrap; overflow-wrap: normal; font-variant-numeric: tabular-nums; }
+#jellyfin-history :is(th, td):nth-child(6) { min-width: 12rem; }
+#jellyfin-history :is(th, td):last-child { min-width: 5.5rem; }
+.packaging-header { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
+.packaging-header h2 { margin:0; font-size: clamp(1.4rem, 3vw, 2.4rem); }
+.packaging-controls { display:grid; grid-template-columns:2fr 1fr 1fr; gap:.75rem; margin:.6rem 0; }
+.packaging-controls select, .packaging-panel select { width:100%; }
+.packaging-actions { border-bottom:1px solid var(--line); padding-bottom:.65rem; margin-bottom:.8rem; }
+.packaging-canvas { overflow:auto; }
+.packaging-canvas:is([data-zoom="150"],[data-zoom="200"]) { max-height:55rem; }
+.packaging-canvas[data-zoom="150"] #packaging-stage { width:150%; }
+.packaging-canvas[data-zoom="200"] #packaging-stage { width:200%; }
+.packaging-views { display:grid; grid-template-columns:minmax(0, 1.55fr) minmax(0, 1fr); gap:.8rem; }
+.packaging-view:first-child { grid-row:span 2; display:grid; align-content:center; }
+.packaging-view { min-width:0; background:var(--raised); border:1px solid var(--line); border-radius:.6rem; padding:.7rem; }
+.packaging-view figcaption { color:var(--muted); margin-top:.5rem; text-align:center; font-size:.85rem; }
+.packaging-wrap, .packaging-closed, .packaging-open { display:grid; align-items:stretch; gap:0; max-width:55rem; margin:auto; }
+.packaging-wrap { grid-template-columns:47.5% 5% 47.5%; }
+.packaging-closed { grid-template-columns:93% 7%; width:min(100%,10rem); box-shadow: .25rem .35rem .8rem #14120c66; }
+.packaging-closed .packaging-spine img { filter:brightness(.8); }
+.packaging-open { grid-template-columns: 1fr 1fr; gap:.3rem; width:min(100%,21rem); }
+.packaging-open>div { background:repeating-linear-gradient(135deg,#222830,#222830 7px,#262d35 8px,#262d35 12px); padding:.5rem; border:2px solid #4d5256; border-radius:.6rem; display:grid; align-items:center; box-shadow:inset 0 0 .45rem #111; }
+.packaging-open>div:first-child { aspect-ratio: 129 / 184; }
+.packaging-views img { border:0; border-radius:0; width:100%; height:100%; max-height:none; object-fit:fill; }
+.packaging-open img { object-fit:contain; max-height:100%; }
+.packaging-wrap>div { aspect-ratio: 129 / 184; }
+.packaging-wrap>.packaging-spine { aspect-ratio: auto; }
+.packaging-placeholder { background:var(--background); color:var(--muted); font-size:.75rem; text-align:center; display:grid; place-items:center; min-height:3rem; height:100%; overflow:hidden; }
+.packaging-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; margin-top:1rem; }
+.packaging-panel { min-width:0; border:1px solid var(--line); background:var(--background); border-radius:.6rem; padding:.75rem; }
+.packaging-panel h3 { margin:.1rem 0 .6rem; }
+.packaging-compare { display:flex; flex-wrap:wrap; gap:.45rem; align-items:flex-start; }
+.packaging-compare figure { width:min(100%, 14rem); flex: 1 1 min(8rem,100%); }
+.packaging-compare img { width:100%; height: clamp(9rem,22vw,17rem); border:0; object-fit:contain; object-position:center; background:var(--raised); }
+.packaging-compare figcaption { font-size:.77rem; color:var(--muted); margin:.3rem 0; }
+.packaging-panel :is(p,li) { font-size:.82rem; overflow-wrap:anywhere; }
+.packaging-panel label { margin-top:.4rem; }
+@media (max-width: 710px) {
+  .packaging-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .packaging-controls>div:first-child { grid-column:1 / -1; }
+  .packaging-grid { grid-template-columns:1fr; }
+  .packaging-views { grid-template-columns:1fr 1fr; gap:.35rem; }
+  .packaging-view:first-child { grid-column:1 / -1; grid-row:auto; }
+  .packaging-view { padding:.35rem; }
+  .packaging-open>div { padding:.24rem; }
+}

@@ -37,13 +37,12 @@ export interface ArtworkManifest {
 }
 export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false, editionId?: string): ArtworkManifest {
   const all = store.list(media.itemId);
-  const selections = store.selectedRecords(media.itemId, editionId);
-  const wrap = resolveSurface(selections, 'full_wrap');
-  const selected = [...selections].sort((a, b) => selectedRank(a) - selectedRank(b))[0];
+  const { records: selections, edition } = store.presentationRecords(media.itemId, editionId);
+  const surface = (kind: ArtworkRecord['kind']) => resolveSurface(selections, kind, edition);
+  const wrap = surface('full_wrap');
+  const selected = [...selections].sort((a, b) => selectedRank(a, edition.has(a.id)) - selectedRank(b, edition.has(b.id)))[0];
   const resolved = {
-    front: resolveSurface(selections, 'front'), back: resolveSurface(selections, 'back'),
-    spine: resolveSurface(selections, 'spine'), disc: resolveSurface(selections, 'disc'),
-    interior: resolveSurface(selections, 'interior')
+    front: surface('front'), back: surface('back'), spine: surface('spine'), disc: surface('disc'), interior: surface('interior')
   };
   const displayCase = suggestedCase(media);
   const ref = (part: keyof typeof resolved, edge = 1280): TextureRef | null => {
