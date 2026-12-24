@@ -130,3 +130,13 @@ The detail shell starts with the authorized card. The gateway reads item access 
 Jellyfin thumbnails, shelf and viewer posters, portraits and scenes use distinct size ceilings. The gateway keys variants by the authorized session, image version and size. It retains up to 36 entries and 6 MiB of encoded artwork per session for at most 60 seconds, and rechecks item access before serving image bytes or replying with 304. Browser-origin responses require private revalidation. Cover Engine responses retain their existing no-store policy and edition checks. [Jellyfin image API](https://typescript-sdk.jellyfin.org/interfaces/generated-client.ImageApiGetItemImageByIndexRequest.html)
 
 Live Gamma verification used loopback Jellyfin 12.1 fixtures plus an isolated Cover Engine. The administrator's earlier catalog observations supplied the regression cases. An authenticated production catalog, source logos and Cover Engine synchronization were unavailable for this verification.
+
+## Live Delta review
+
+Open http://127.0.0.1:5175/. Choose Cover, Spine or Showcase in the header. Use Sort to choose Community rating or Critic rating and see the shelf labels. Open a title to see its basic or approved case surfaces and the automatic related shelf. An authorized catalog review uses the existing non-administrator Movies account through **Settings → Profile → Jellyfin connection**. The integration gateway restarts with an empty in-memory session.
+
+CE-13 retains the authorized v1 manifest and texture contract. RetroFin reads independently selected front, spine, back, disc and the optional interior texture used as an insert. The edition handle must still belong to the authorized Jellyfin title. Approvals can appear on reopening a title. Visible shelf spines refresh on reentry or window focus and use the returned artwork version to pick up replacements. The frontend neither creates nor approves Cover Engine artifacts.
+
+The optional provider bridge remains server-side. Every response uses the current viewer's item access, even for cached Jellyfin variants and 304 responses. The 96px Primary thumbnail uses the same single viewer scope for both concurrent upstream reads and publishes no image bytes until the independent item check completes. Pending image jobs are tied to their browser request and viewer session.
+
+The report and screenshots use an isolated 774-record fixture, synthetic artwork and browser-emulated viewports. The owner reported the real 774-title CE-13 synchronization. This assignment could not access an existing authenticated review tab, so live browse performance, current pilot approval delivery and physical-device behavior remain unverified.

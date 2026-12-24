@@ -24,3 +24,13 @@ Home shelves reserve space inside the native horizontal scrollports for case mot
 On an ungrouped wall, scrolling toward the end with a wheel or touch loads the next batch. The preceding end remains accessible by scrolling back. The browse window retains at most 144 mounted titles and keeps the viewport anchored on a retained case when an older batch leaves the DOM. The previous and next controls remain available to keyboard and directional users. In grouped views, the page reaches all genre headings vertically and mounts their shelf cases near the viewport.
 
 Collections and Live TV share the same physical case shell as movie and series shelves. Collection members retain the library's filter, sort and view controls. Live TV exposes a program guide and uses a channel-specific native handoff. The room's ceiling, wall and floor follow the page height, including short department pages.
+
+## Live Delta presentation
+
+The header's Cover, Spine and Showcase choice follows the viewer from Home to categories and search results. Phones use one native select. The view controls are hidden in Details, Settings and Disc Launch. A view change reuses the mounted catalog page and restores the visible case anchor. The existing browse snapshot restores the sort, filters, shelf offsets and focus when returning from details.
+
+Category and View all pages default to ascending Jellyfin SortName. The Home shelves retain their date-based ordering, and the released-movies and released-shows views exclude future premieres. The standalone demo keeps saved library preferences. Connected categories start with the configured default sort. Live TV requests ascending SortName by default. Continue Watching retains the ordering supplied by Jellyfin's resume endpoint.
+
+Sort and Filters open their own menus. More holds grouping where available and the case count per shelf. Community or critic sort adds the corresponding real value near each applicable case's shelf position. An em dash marks a missing rating. The label follows the case in Cover, Spine and Showcase.
+
+Title details load related media through the viewer-scoped Jellyfin Similar endpoint. The related shelf appears when there are matching items. Its View all action uses the normal catalog renderer and sorts the bounded recommendation set by SortName. [Jellyfin Similar items API](https://typescript-sdk.jellyfin.org/interfaces/generated-client.LibraryApiGetSimilarItemsRequest.html)

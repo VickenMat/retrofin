@@ -349,3 +349,38 @@ The prior profile was repeated at 1920 × 1080 with 100 to 100,000 synthetic tit
 An isolated repeat found that the long interval landed on the first scroll frame after three consecutive 100,000-title rebuilds. Three Beta trials measured 149.9–150.0 ms and three Gamma trials measured 150.0–166.7 ms. The scroll calls themselves took 0.5–0.9 ms. Giving the browser six composition frames after setup held every sampled interval to 16.8 ms or lower in both builds. A single grouped rebuild also stayed under 28 ms per sampled scroll interval. The evidence localizes the spike to the immediate rebuild-to-scroll transition. It does not identify the browser's exact style, paint or compositor contribution.
 
 Across six snapshots in a 180-round Gamma stress run, JS heap was 31.43–32.05 MB and mounted cases stayed at 160. Browse round-trip p95 was 20.6 ms. JS heap excludes decoded artwork and GPU allocations. The results describe a desktop browser trace and emulated layouts. Physical TV responsiveness and production network performance remain unmeasured.
+
+## Live Delta poster delivery
+
+The matched Gamma and Delta journeys used the same Movies-only Jellyfin fixture in headless Chrome with six fresh browser contexts and six warm repeats per build. The loopback proxy added 55 ms to catalog metadata and 85 ms to images. Each entry reports p50 / p95 / worst in milliseconds. The nearest-rank p95 equals the largest sample in a six-trial group.
+
+| Milestone | Gamma cold | Delta cold | Gamma warm | Delta warm |
+|---|---:|---:|---:|---:|
+| Search opens | 26.6 / 34.4 / 34.4 | 25.0 / 35.7 / 35.7 | 34.1 / 43.4 / 43.4 | 36.9 / 38.4 / 38.4 |
+| Input to first result | 245.3 / 261.2 / 261.2 | 245.5 / 263.1 / 263.1 | 2.4 / 4.7 / 4.7 | 2.4 / 2.7 / 2.7 |
+| Input to first decoded poster | 392.7 / 405.3 / 405.3 | 335.3 / 339.7 / 339.7 | 5.3 / 14.2 / 14.2 | 5.3 / 6.1 / 6.1 |
+| Input to all visible posters | 394.9 / 407.7 / 407.7 | 336.9 / 341.1 / 341.1 | 5.8 / 16.0 / 16.0 | 5.7 / 6.7 / 6.7 |
+| Selection to details shell | 45.5 / 70.6 / 70.6 | 54.9 / 66.5 / 66.5 | 28.4 / 33.1 / 33.1 | 29.5 / 30.4 / 30.4 |
+| Selection to decoded case front | 191.6 / 213.2 / 213.2 | 198.5 / 211.5 / 211.5 | 28.9 / 34.6 / 34.6 | 29.9 / 30.9 / 30.9 |
+
+Gamma performed the item check and thumbnail fetch sequentially. Delta overlaps those two upstream reads for a small item-owned Primary thumbnail and still waits for the viewer authorization before returning any bytes. The median cold search response was 62.8 ms on Gamma and 65.4 ms on Delta. Cold poster improvements came after the response. Cold details network p50 was 61.0 and 60.8 ms. Delta's median shell and case artwork arrived slightly later, while their cold worst samples improved.
+
+Cold browser medians held at six catalog requests and four image requests. Total median transfer held at 4,689 bytes, including 272 bytes of encoded fixture artwork. Warm medians were zero for both builds. These figures use small synthetic PNGs. They describe request behavior, separate from the size or decoding costs of production images.
+
+The artwork queue allows ten ordinary requests in flight with two places reserved for priority work and up to 64 pending requests per viewer session. Requests waiting on a closed browser or revoked session are cancelled. Artwork variants and preview textures stay bounded. Narrow landscape artwork uses a correctly sized image inside a composed sleeve.
+
+### Large catalog and first scroll
+
+| Synthetic catalog | Wall, Gamma → Delta (ms) | Grouping, Gamma → Delta (ms) | Active frame p95, Gamma → Delta (ms) | Largest frame, Gamma → Delta (ms) |
+|---:|---:|---:|---:|---:|
+| 100 | 18.3 → 19.4 | 3.3 → 3.4 | 16.7 → 16.8 | 16.8 → 16.8 |
+| 1,000 | 18.5 → 19.7 | 10.1 → 9.9 | 16.7 → 16.7 | 33.3 → 16.8 |
+| 10,000 | 19.8 → 21.9 | 17.6 → 17.7 | 16.8 → 16.7 | 49.9 → 49.9 |
+| 30,000 | 24.8 → 27.6 | 27.9 → 22.8 | 16.8 → 16.8 | 66.7 → 66.6 |
+| 100,000 | 44.2 → 41.1 | 46.9 → 43.2 | 16.8 → 16.8 | 133.2 → 150.0 |
+
+Both builds reproduced the long interval on the first scroll frame immediately after three consecutive 100,000-title rebuilds. Three isolated trials recorded 149.9–150.0 ms on Gamma and 147.9–150.0 ms on Delta. Scrolling calls cost about 0.5–0.6 ms. After giving the browser six frames to settle, both peaks were 16.8 ms. The earlier 167 ms measurement fits this setup-sensitive pattern. Exact compositor and paint contributions remain unresolved.
+
+The 180-round Delta stress run held at 160 mounted cases. Sampled heap ranged from 31.30 to 32.39 MB, with 20.6 ms p95 for repeated detail round trips. Heap excludes decoded images and GPU memory. Compressed production JavaScript went from 54.31 to 56.98 KB and CSS from 33.14 to 34.33 KB.
+
+Use `scripts/live-gamma-journey.mts` with `RETROFIN_BENCH_PORT` for the matched end-to-end trace, and `scripts/live-beta-profile.mjs` for the large-catalog profile. Neither profiler requires a live server or persists viewer credentials.

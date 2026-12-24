@@ -36,3 +36,11 @@ The selected case uses six opaque CSS 3D faces with slightly overlapping seams, 
 The authorized Jellyfin Primary image supplies the basic front. A printed title spine, synopsis back, labeled disc and paper insert supply the missing surfaces. Verified chapters or episodes take priority in the insert guide. Approved Cover Engine surfaces can appear individually as images load. Jellyfin logos retain their alpha channel and receive an alpha check before display. Invalid or opaque logos fall back to canonical text. The scenery tries authorized backdrop candidates before keeping the poster or theme background.
 
 The local review gallery shows all eight rotation angles for DVD, Blu-ray and UHD, plus the open Dune fixture and viewport examples. The fictional themes remain independent of a Jellyfin connection.
+
+## Live Delta shelf artwork
+
+Spines keep the same case geometry with smaller gaps and differentiated plastic edges, typography and title placement. Long titles can wrap into two vertical runs. The hover and remote-focus preview always displays the complete title. An approved spine uses its native proportions. Otherwise the sleeve combines a colored print treatment, a cropped image fragment, the canonical title and a small format mark.
+
+The authorized Primary image has priority. If it is missing, the adapter can use an authorized Thumb or backdrop. Landscape-only artwork is contained inside the upper part of a portrait sleeve. The lower part holds the full title and verified year on a background sampled from the decoded image. Crop, tone and text are presentation choices local to RetroFin. The Jellyfin files are untouched.
+
+The room's existing scroll padding, case lift and top-of-shelf clearance remain. The shelf lip sits closer to the case baseline. The viewport still calculates the number of whole cases, with three default complete rows when height permits.
