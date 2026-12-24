@@ -62,6 +62,12 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
     await popup.waitForURL(/\/fixture\/web\/index\.html#\/details\?id=/);
     await popup.close();
     expect(fixture.calls.filter(call=>call.method==='POST').map(call=>call.path)).toEqual(['/Users/AuthenticateByName']);
+    await page.context().clearCookies({name:'retrofin_catalog'});
+    await page.reload();
+    await expect(page.getByText('Your session expired. Sign in again with the dedicated viewer.')).toBeVisible();
+    await expect(page.getByRole('button',{name:'Open Movies library'})).toHaveCount(0);
+    await page.getByRole('button',{name:'Open demo',exact:true}).click();
+    await expect(page.getByRole('button',{name:'Open Movies library'})).toBeVisible();
   }finally{await fixture.close();}
 });
 

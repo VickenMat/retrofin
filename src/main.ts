@@ -145,6 +145,7 @@ const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const validView = (value: string | null): value is View => ['cover','spine','showcase'].includes(value || '');
 const saved = (() => { try { return JSON.parse(localStorage.getItem('retrofin:settings') || '{}') as Record<string, unknown>; } catch { return {}; } })();
 const clamp = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+const connectedHint='retrofin:connected';
 const homeKey='retrofin:home:'+JSON.stringify(['local','demo']);
 const storedHome=(()=>{try{return JSON.parse(localStorage.getItem(homeKey)??'null') as unknown;}catch{return null;}})();
 const storedLibraries={movies:saved.moviesPrefs,series:saved.seriesPrefs,...(saved.libraryPrefs && typeof saved.libraryPrefs==='object' ? saved.libraryPrefs : {})} as Record<string,unknown>;
@@ -377,6 +378,7 @@ function expireConnected():void{
   render();
 }
 function activateConnection(session:CatalogSession):void{
+  localStorage.setItem(connectedHint,'1');
   connected.activate(session);
   libraries=accessibleLibraries(session.libraries);
   chooseSection('home');
@@ -402,9 +404,10 @@ async function connectFromForm(form:HTMLFormElement,probe=false):Promise<void>{
 async function disconnectCatalog():Promise<void>{
   if(connectionWorking)return;
   connectionWorking=true;
-  try{await connected.client.disconnect();}
+  try{if(connected.session)await connected.client.disconnect();}
   catch(error){showToast(error instanceof Error?error.message:'Sign-out failed.');return;}
   finally{connectionWorking=false;}
+  localStorage.removeItem(connectedHint);
   connected.clear();libraries=accessibleLibraries(demoLibraries);
   chooseSection('home');
   void loadLocalReference();
@@ -919,10 +922,13 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
   launchTimer=window.setTimeout(finish,launchDuration[mode]);
   const shelf=shelfArtwork.get(item.id);
   const artworkId=season?.id ?? (shelf && shelf===getArtwork(item.id) ? item.id : undefined);
-  if(artworkId){
+  if(artworkId||nativeId&&connected.session?.coverArtwork&&!getArtwork(item.id)){
     const request=new AbortController();
     launchArtworkRequest=request;
-    void artworkClient.getManifest(artworkId,shelfSize(),request.signal).then(manifest=>{
+    const selected=nativeId
+      ?artworkClient.getConnectedManifest(item.id,shelfSize(),request.signal,connectedEdition)
+      :artworkClient.getManifest(artworkId!,shelfSize(),request.signal);
+    void selected.then(manifest=>{
       if(!request.signal.aborted && launchOverlay===dialog && manifest.availability==='ready'){
         paintLaunchArtwork(dialog,item,season,override,manifest,still);
       }
@@ -1487,15 +1493,23 @@ function renderLocation():Title|undefined {
   }
   return selected;
 }
-renderLocation();
-void connected.client.session().then(session=>{
-  if(session&&!connected.engaged&&!syntheticCatalog){
+const restoring=localStorage.getItem(connectedHint)==='1';
+if(restoring)app.innerHTML='<main id="main"><p class="catalog-notice" role="status">Checking Jellyfin session…</p></main>';
+else renderLocation();
+void connected.client.session().catch(()=>null).then(session=>{
+  if(syntheticCatalog||connected.engaged)return;
+  if(session){
     const hash=location.hash.slice(1);
     activateConnection(session);
     if(/^[a-f0-9-]{36}$/.test(hash))void openConnectedTitle(hash);
+  }else if(restoring){
+    connected.engaged=true;
+    connected.expired=true;
+    expireConnected();
+  }else{
+    void loadLocalReference();
+    void loadShelfArtwork();
   }
-}).catch(()=>{}).finally(()=>{
-  if(!connected.engaged&&!syntheticCatalog){void loadLocalReference();void loadShelfArtwork();}
 });
 
 if(import.meta.env.DEV){
