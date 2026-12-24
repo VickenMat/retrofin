@@ -15,3 +15,10 @@ Sources: [Jellyfin CSS customization](https://jellyfin.org/docs/general/clients/
 ## Compatibility spike exit criteria
 
 Document tested Jellyfin versions and browser versions. Verify login, libraries and user permissions; sorting/filtering/search; details, seasons and episodes; media versions and streams; resume, chapters and subtitles; playback and progress; logout; and upgrade behavior. Record any feature that cannot be preserved before selecting the Full route.
+
+
+## Integration Gamma verification boundary
+
+Gamma matches the published Jellyfin 12.1 API for discovery, viewer authentication, user library views, item paging, resume, seasons, episodes, Live TV discovery and bounded images. Browser tests use an isolated loopback fixture with a non-admin account and synthetic media. The fixture verifies error handling and the native Web redirect shape. Jellyfin Web v12.1's tagged router provides the native details path. Server behavior across real reverse proxies, authentication providers, policies and catalogs still requires explicit live authorization. [Jellyfin 12.1 OpenAPI](https://sgp1.mirror.jellyfin.org/main/openapi/stable/jellyfin-openapi-12.1.json) · [Jellyfin Web v12.1 router](https://github.com/jellyfin/jellyfin-web/blob/v12.1/src/components/router/appRouter.js)
+
+The adapter accepts the 12.x and 10.11 version families. Audio and subtitle language facets are conditional in 12.x. The 10.11 handoff opens Jellyfin Web home. Physical Fire TV, iPhone and Windows hardware remain a separate acceptance step. In-app streaming, SyncPlay, casting and native Fire TV deployment are outside this catalog integration.

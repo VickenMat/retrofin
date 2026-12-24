@@ -53,3 +53,14 @@ Continue Watching passes an explicit playback request, including the episode ID 
 The authenticated Cover Engine v1 contract is unchanged. Spine preview uses the front derivative already advertised by the shelf or local reference manifest. It does not request generation. The local review URL remains http://127.0.0.1:5175/.
 
 The shelf manifest now includes the spine reference when one exists. Cover and Showcase consume the front only. Spine View loads the requested spine derivative lazily and leaves the generated title spine visible until the image succeeds. Details and launch can request the other selected surfaces using the established read-only manifest and file routes. The private Spectre fixture resolves to a shelf-size cover on the details background and a larger derivative on the selected case. This uses the local Cover Engine bridge and simulated playback.
+
+
+## Integration Gamma review
+
+Start the loopback integration preview with `npm run dev:integration`. An operator can set `RETROFIN_INTEGRATION_PORT` to `5175` and `COVER_ENGINE_PORT` to `3212`. Gamma review uses an ignored local directory for its CE-9 data. A plain static deployment of the browser build contains demo mode. Connected browsing requires the same-origin integration service.
+
+After the project owner explicitly authorizes a target and provisions a dedicated non-administrator viewer, open Settings, Profile, Jellyfin connection. Enter the HTTPS server base address, including its reverse-proxy prefix if applicable, and use Test connection. Enter the viewer credentials directly in the form and choose Connect. HTTP is available only for an IPv4 loopback test instance. Credentials and tokens belong in the local interaction and transient gateway session, outside project files.
+
+The viewer sees authorized library cards, releases, recently added items, exact resume metadata, title details, season cases, episode pages and available Live TV channels. Server-side search, supported filters and sorting run across the full scoped catalog before paging. Connected library filters reflect the metadata Jellyfin exposes. Use Open in Jellyfin to continue into the native Web client. Connected Continue Watching can show a cancellable Disc Launch transition, then hands off to the specific item or episode. Playback starts only inside Jellyfin. Signing out expires the local and upstream login session and explicitly returns to the independent demo.
+
+Gamma incorporates Cover Engine CE-9 at `1912f1f`. The compatibility bridge negotiates a CE-9 cookie internally and forwards only versioned artwork reads. It retains the sized shelf/manifests used by RetroFin. The v1 reader accepts optional approved insert textures and provenance. CE-9's current import kinds do not include a distinct insert, so Gamma can display its printed booklet fallback. Live Jellyfin physical-art matching requires a separately authorized mapping and is outside the local fixture gateway.

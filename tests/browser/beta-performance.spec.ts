@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-for(const [theme,count] of [['store',100],['store',1000],['store',10000],['collector',10000],['theater',10000]] as const)test(`${theme} ${count} active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation`, async ({page})=>{
+for(const [theme,count] of [['store',100],['store',1000],['store',10000],['store',30000],['collector',10000],['theater',10000]] as const)test(`${theme} ${count} active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation`, async ({page})=>{
   test.skip(process.env.RETROFIN_PERF_TEST!=='1','Run timing samples in a single worker with RETROFIN_PERF_TEST=1.');
   await page.addInitScript(theme=>localStorage.setItem('retrofin:settings',JSON.stringify({theme})),theme);
   await page.setViewportSize({width:1920,height:1080});
@@ -89,8 +89,9 @@ for(const [theme,count] of [['store',100],['store',1000],['store',10000],['colle
     select('[data-library-panel="view"]').click();
     measure('showcase',()=>select('[data-view="showcase"]').click());
     select('[data-close-library]').click();
+    select('[data-feature-position="0"] .browse-target').focus();
     const feature=await sample(48,i=>{
-      if(i%8===0)select('[data-feature-step="1"]').click();
+      if(i%8===0)document.activeElement?.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
     });
     observer.disconnect();
     return {count,discLaunch,renderMs,longTasks,scroll,rotating,opening,closing,feature,timings,
@@ -125,7 +126,7 @@ for(const [theme,count] of [['store',100],['store',1000],['store',10000],['colle
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','experience-refinement','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+  const output=join(process.cwd(),'test-artifacts','integration-gamma','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,count===10000?'active-metrics.json':`active-${count}.json`),JSON.stringify({...result,hover},null,2));
 });

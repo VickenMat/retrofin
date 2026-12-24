@@ -11,3 +11,8 @@
 | 6 Release | Documentation, license review, screenshots and tagged release | Reproducible build and public distribution checks pass. |
 
 The current repository is a prototype. Phase 2 and beyond are future work.
+
+
+## After Integration Gamma
+
+The next acceptance run is an authorized read-only browse session using a dedicated non-admin account on the owner's Jellyfin 12.1 setup or an isolated mirror. Check one accessible and one excluded library, real artwork fallbacks, episode resume position, Live TV visibility and native handoff without creating playback progress from RetroFin. Compare the resulting catalog shape and request cadence with the loopback fixture. Verify the UI and controller on the physical Fire TV Stick and verify touch behavior on the iPhone before changing the renderer or adding a standalone player.

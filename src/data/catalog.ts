@@ -114,14 +114,20 @@ export function groupCatalog(items:readonly Title[],groupBy:GroupBy,sortBy:SortB
   }
   return [...groups].sort(([a],[b])=>alpha(a,b)).map(([key,values])=>({key,items:sortCatalog(values,sortBy,descending,context)}));
 }
+const binaryFacets=new Set<FilterKey>(['watched','unwatched','inProgress','favorites']);
+const valuedFacets=filterKeys.filter(key=>!binaryFacets.has(key)&&key!=='genre');
 export function filterOptions(items:readonly Title[],context:QueryContext):Partial<Record<FilterKey,string[]>> {
-  const sets=Object.fromEntries(filterKeys.map(key=>[key,new Set<string>(['watched','unwatched','inProgress','favorites'].includes(key)?['Yes','No']:[])])) as Record<FilterKey,Set<string>>;
-  for(const item of items)for(const key of filterKeys){
-    const value=catalogValue(item,key,context);
-    if(typeof value==='object'){for(const entry of value)if(entry)sets[key].add(entry);}
-    else if(value!=='')sets[key].add(String(value));
+  const sets=Object.fromEntries(filterKeys.map(key=>[key,new Set<string|number>()])) as Record<FilterKey,Set<string|number>>;
+  for(const item of items){
+    if(item.genre.trim())sets.genre.add(item.genre.trim());
+    for(const genre of item.genres??[])if(genre.trim())sets.genre.add(genre.trim());
+    for(const key of valuedFacets){
+      const value=catalogValue(item,key,context);
+      if(typeof value==='object'){for(const entry of value)if(entry)sets[key].add(entry);}
+      else if(value!=='')sets[key].add(value);
+    }
   }
-  return Object.fromEntries(filterKeys.map(key=>[key,[...sets[key]].sort(alpha)])) as Partial<Record<FilterKey,string[]>>;
+  return Object.fromEntries(filterKeys.map(key=>[key,binaryFacets.has(key)?['No','Yes']:[...sets[key]].map(String).sort(alpha)])) as Partial<Record<FilterKey,string[]>>;
 }
 export const hasActiveFilters=(prefs:LibraryPrefs)=>Boolean(prefs.genre||prefs.groupValue||prefs.alpha||Object.values(prefs.filters).some(v=>v?.length));
 export function normalizePrefs(value:unknown):LibraryPrefs {

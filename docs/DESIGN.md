@@ -139,3 +139,12 @@ Video Store uses the supplied blue painted masonry with a photographic ceiling a
 Concept A drives the Showcase feature shelf. Selection follows the current order or filter, with locally restored selection and neutral title facts. Concept B is available in the local design package for later review. Concept C informs the two-column detail view, its title backdrop and the emphasis on playback and metadata next to the physical case.
 
 The printed insert uses available chapters, a selected season's episodes, or a collectible art page. An approved Cover Engine insert surface can overlay the generated layout. Full-size inspection uses the same source as the case. Details prefer same-origin backdrops and posters with basic fallbacks. The selected CSS 3D case performs a single front-to-front turn, then opens if enabled. Disc Launch uses available selected artwork and a timed disc-to-slot path with housing occlusion, with 2.76-second Quick and 5.29-second Cinematic modes. Playback and resume remain labelled demo interactions.
+
+
+## Integration Gamma presentation
+
+The dark feature shelf places the selection at the center, with two progressively smaller neighbors in either direction where space permits. Selection facts sit against the room beneath the shelf. Pointer selection, horizontal wheel, drag, touch swipe and directional navigation change selection. The shelf advances only in response to input.
+
+Spine View trades display-face width for a dense run of spines. Approved surface textures remain visible. For available Jellyfin posters, the fallback uses a small artwork fragment behind readable type. The preview leaves the shelf's geometry undisturbed. Theme department signage is centered, with dimensional lettering in Video Store, quiet typography in Modern Collector and muted theater lettering in Private Theater.
+
+The thinner header recedes during downward browsing, returns on upward scrolling, and reappears for focus navigation. The connected catalog uses physical category cases with server-provided names and distinct access-scoped routes.

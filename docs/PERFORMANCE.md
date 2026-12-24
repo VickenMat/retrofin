@@ -218,3 +218,31 @@ For active scroll, hover, Showcase stepping, rotation, opening, closing and Quic
 The final production build measured 38.68 KB gzip JavaScript and 30.29 KB gzip CSS. Collection Wall measured 34.15 KB and 28.21 KB. The selected room loads one original photograph and one wall image. Their combined encoded sizes are 311,722 bytes for Video Store, 91,318 bytes for Modern Collector, and 104,512 bytes for Private Theater. The Performance preset suppresses those requests. Cold Home navigation transferred approximately 1.06 MB, 0.84 MB and 0.86 MB of public artwork in the three themes, including the room, covers and category cases. Theater Performance mode transferred 0.75 MB and requested no room images. The local reference derivative added about 28 KB in Balanced and 9 KB in Performance. The case renderer retains CSS 3D with a single animated viewer and no persistent compositing hint per shelf case.
 
 Raw benchmark JSON, screenshots and recordings are in ignored `test-artifacts/experience-refinement/`. Screenshots cover desktop, a 390 × 844 phone viewport, 1080p and 4K TV viewports, and 125% layout zoom. Directional controller inputs were simulated. Native Fire TV playback, physical remotes, physical iPhones and production Jellyfin remain unmeasured.
+
+
+## Integration Gamma measurements
+
+The following development traces use headless Chrome on an Apple M2 Mac at 1920 × 1080 with one worker. The 10,000-title Experience Refinement baseline was 18.9–20.2 ms for the wall and 16.7–16.8 ms active frame p95.
+
+| Theme | Wall 100 | Wall 1,000 | Wall 10,000 | Wall 30,000 | Grouped 10,000 | Grouped 30,000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 17.2 ms | 17.1 ms | 19.9 ms | 24.2 ms | 23.2 ms | 32.5 ms |
+| Modern Collector | 18.6 ms | 16.7 ms | 19.4 ms | 23.3 ms | 22.4 ms | 32.2 ms |
+| Private Theater | 17.0 ms | 17.9 ms | 19.8 ms | 23.5 ms | 22.9 ms | 31.3 ms |
+
+The initial wall still mounts 48 cases, with 908–913 elements at 30,000 titles. The four-group fixture mounts 160 cases and 2,713 elements before offscreen shelves become eligible for eviction. A separate 28-genre browser test reached the last genre by scrolling. All 24 synthetic wall and grouped samples held 16.7–16.8 ms frame p95 and reported zero long tasks.
+
+During active scrolling, hover, Showcase navigation, rotation, lid motion and Disc Launch, frame p95 stayed at 16.7–16.8 ms. The 30,000-title Video Store trace had two intervals over 25 ms and one long task. The 10,000-title directional p95 was 0.6–1.3 ms. Browse-to-detail round-trip p95 was 24.3–38.9 ms, up from 18.7–22.2 ms in the earlier active sample. The benchmark exposed detached genre shelves losing their mounted cards, so the observer now pauses during detail navigation. The remaining round-trip variation includes browser work when restoring shelves and resuming observation.
+
+Opening Filters at 30,000 synthetic titles initially took 76.4 ms. Skipping the four fixed boolean facets and eliminating per-title genre-set allocation brought it to 65.7 ms. Applying a genre took 48.4 ms after tuning, down from 52.4 ms. Release-date sorting took 52.8 ms. These are remaining large offline-catalog input costs. The connected path reads server-provided facets and sorts or filters upstream before requesting a page. JavaScript heap snapshots across ten round trips were 9.10–9.16 MB before and 6.94–6.99 MB after at 10,000 titles, and 15.84 MB before and 12.31 MB after at 30,000. These values depend on garbage collection and exclude decoded artwork and GPU memory.
+
+| Connected loopback fixture | Connect to first Home shelf | Cold library | Warm library | Genre filter response |
+| --- | ---: | ---: | ---: | ---: |
+| 100 titles | 56.2 ms | 58.3 ms | 36.0 ms | 13.5 ms |
+| 1,000 titles | 57.3 ms | 60.9 ms | 35.0 ms | 13.4 ms |
+| 10,000 titles | 105.9 ms | 63.4 ms | 35.9 ms | 16.3 ms |
+| 30,000 titles | 110.0 ms | 58.5 ms | 36.0 ms | 25.4 ms |
+
+The connected fixture measured browser action-to-visible timings for login and library navigation. Filter timing ended on the local API response. Each cold library issued one upstream item-page request and each warm return reused it. Every page mounted 48 cases. Each scenario transferred 1,104 bytes across three small authorized placeholder artwork requests and 70–83 KB of catalog responses. Those synthetic images measure request behavior and do not represent full-sized catalog artwork or LAN latency.
+
+The production build is 45.86 KB gzip JavaScript and 31.22 KB gzip CSS, up from 38.68 and 30.29 KB. The browser bundle includes the connected display and local transport without adding runtime dependencies. Local benchmarks and before-and-after review artifacts are under the ignored `test-artifacts/integration-gamma/` directory. Actual Fire TV, iPhone and Windows hardware and the owner's Jellyfin setup remain to be verified.

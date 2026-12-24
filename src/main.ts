@@ -367,8 +367,10 @@ function connectedAction(button:HTMLElement):boolean{
   const offset=button.closest<HTMLElement>('[data-feature-position]')?.dataset.featurePosition;
   if(offset&&offset!=='0'&&features.step(button,Number(offset)))return true;
   if(button.dataset.nativeItem){
-    const resume=button.dataset.resume?connected.get(button.dataset.resume):undefined;
+    const resumeId=button.dataset.resume;
+    const resume=resumeId?(connected.home?.resume.find(item=>item.id===resumeId)??connected.get(resumeId)):undefined;
     if(resume?.media&&connected.session?.playback&&resume.resume){
+      button.focus({preventScroll:true});
       launchFor(resume.media,{title:resume.resume.title,itemId:resume.id,episodeId:resume.resume.episodeId,
         positionMs:resume.resume.positionMs},true,undefined,button.dataset.nativeItem);
     }else openNative(button.dataset.nativeItem);
@@ -823,7 +825,7 @@ function launch(episodeIndex?:number):void {
 
 function activateMedia(button:HTMLElement):void {
   if(button.dataset.focusKey)state.focusedKey=button.dataset.focusKey;
-  if(connected.engaged){if(button.dataset.open)openTitle(button.dataset.open);return;}
+  if(connected.engaged){if(connectedAction(button))return;if(button.dataset.open)openTitle(button.dataset.open);return;}
   const item=titles.find(entry=>entry.id===(button.dataset.resume ?? button.dataset.open));
   if (!item || !canBrowseTitle(item,libraries)) return;
   if (button.hasAttribute('data-resume')) {
@@ -1251,7 +1253,8 @@ function pollGamepad(): void {
   const pressed=new Set(pad.buttons.map((button,index)=>button.pressed?index:-1).filter(index=>index>=0));
   for(const index of pressed) if(!previousButtons.has(index)) {
     if(activeLaunch){
-      if(index===0||index===1)activeLaunch();
+      if(index===0)launchOverlay?.querySelector<HTMLElement>('[data-skip]')?.click();
+      else if(index===1)activeLaunch();
       continue;
     }
     const direction:Record<number,Direction>={12:'up',13:'down',14:'left',15:'right'};
