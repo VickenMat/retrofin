@@ -90,7 +90,7 @@ test('the realistic catalog preserves approved editions, groups episodes and enf
     assert.equal(sync.status().progress?.phase, 'publishing');
     sync.cancel();
     await rejection;
-    assert.equal(sync.catalog.entries.has(firstMovie), false);
+    assert.equal(sync.catalog.entries.get(firstMovie)?.jellyfin?.imageTags?.Primary, 'new-fixture-poster');
     await sync.sync();
     assert.equal(sync.catalog.entries.get(firstMovie)?.jellyfin?.imageTags?.Primary, 'fixture-retry-poster');
 

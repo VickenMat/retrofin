@@ -25,3 +25,7 @@ node --experimental-strip-types --test cover-engine/artwork-grant.test.ts
 The fixture proves that approved front and insert textures load for the authorized item; another item, its texture, a draft, an original, other artwork routes, admin routes, altered grants and expired grants are rejected. Project A can reuse the request pattern and extend it with its own user ACL and proxy tests, including a denied user for the same catalog item.
 
 The full [Cover Engine API](API.md) documents the administrator endpoints and existing v1 fields.
+
+## Optional display metadata in CE-13
+
+Jellyfin-backed v1 manifests may include `catalog.display`. Its `version: 1` shape provides `title`, optional `localizedTitle`, `originalTitle` and `releaseYear`, and optional normalized provider IDs shaped as `{ provider, source, value }`. `source` records the provider key Jellyfin supplied. `title` is the value suitable for display and generated packaging. `catalog.versions` keeps independent media-source IDs. Existing manifests, texture routes and viewer authorization keep the same v1 contract.

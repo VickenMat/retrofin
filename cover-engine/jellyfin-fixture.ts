@@ -43,6 +43,7 @@ export async function startJellyfinFixture(items = fixtureItems(), options: { in
   const state = {
     libraries: [movieLibrary, seriesLibrary], auth: true, admin: false, disabled: false, version: '12.1.0', principal: fixtureId(2),
     failStatus: 0, failCount: 0, delayMs: 0, viewsCount: 0, listRequests: 0, detailRequests: 0,
+    truncatedInventory: 0, wrongInventoryOffset: false,
     poster: undefined as Buffer | undefined, imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
   };
   const index = new Map<string, { source: JellyfinItem[]; length: number; rows: JellyfinItem[]; ids: Map<string, JellyfinItem> }>();
@@ -104,13 +105,20 @@ export async function startJellyfinFixture(items = fixtureItems(), options: { in
     }) : rows.filter(row => requested.includes(String(row.Id)))) : rows;
     const start = Number(url.searchParams.get('startIndex') ?? 0);
     const limit = Number(url.searchParams.get('limit') ?? 200);
+    if (!requested && limit > 1 && start > 0 && state.truncatedInventory > 0) {
+      state.truncatedInventory--;
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': '1000' });
+      res.write('{"Items":[');
+      setTimeout(() => res.destroy(), 20).unref();
+      return;
+    }
     const result = subset.slice(start, start + limit).map(item => detail ? item : ({
       Id: item.Id, Name: item.Name, Type: item.Type, Etag: item.Etag, ImageTags: item.ImageTags,
       BackdropImageTags: item.BackdropImageTags, IndexNumber: item.IndexNumber, SeriesId: item.SeriesId, SeriesName: item.SeriesName,
       ParentPrimaryImageTag: item.ParentPrimaryImageTag, SeriesPrimaryImageTag: item.SeriesPrimaryImageTag,
       SeasonId: item.SeasonId, LocationType: item.LocationType, IsPlaceHolder: item.IsPlaceHolder
     }));
-    return send(200, { Items: result, StartIndex: start, TotalRecordCount: subset.length });
+    return send(200, { Items: result, StartIndex: state.wrongInventoryOffset && start > 0 ? 0 : start, TotalRecordCount: subset.length });
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   const addr = server.address();

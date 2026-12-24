@@ -147,3 +147,11 @@ For non-admin delivery, use a short-lived item artwork grant with the media mani
 | `GET /v1/admin/jellyfin` | Adds run IDs, progress, the eligible manual review ID and the schedule-unlocked flag. `?summary=0` omits artwork aggregates for progress polling. |
 
 The existing v1 manifest and artwork grant routes keep their established contract. See [Project A contract tests](FRONTEND-CONTRACT.md#reusable-contract-tests).
+
+## CE-13 synchronization diagnostics
+
+`GET /v1/admin/jellyfin/diagnostics` returns a bounded report for the active or most recent run. It requires administrator authentication. It contains the run ID, outcome, discovered and processed counts, retry and quarantine counts, and sanitized request or validation events. It must be fetched separately from lightweight progress polling. A conflicting mutation can return HTTP 409 while the current operation finishes or cancels.
+
+The existing history `counts.failed` counts quarantined items and retains its numeric shape. Progress adds `processed`, `expected`, `offset`, `limit`, `elapsedMs`, `retries` and `cancelling`. Successful history records may add normalization, transaction and request timing metrics.
+
+`POST /v1/admin/jellyfin/restore` can make the last manually synchronized one-library catalog available again after restart. It checks the current authorized Jellyfin library and item IDs against the saved inventory. A difference requires a fresh synchronization. Recovery does not start artwork jobs, enable scheduling or create a sync run.

@@ -195,6 +195,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           return json(res, 200, { ...(sync?.status() ?? { configured: false }), catalogSource: catalogSource(), artwork: url.searchParams.get('summary') === '0' ? undefined : coverage().summary,
             setup: setup ? { allowedOrigins: setup.allowedOrigins } : null });
         }
+        if (method === 'GET' && url.pathname === '/v1/admin/jellyfin/diagnostics') {
+          const details = sync?.diagnostics() ?? { runId: null, state: null, diagnostics: null };
+          return json(res, 200, details);
+        }
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/connection/test') {
           if (!setup || !sync) throw new HttpError(403, 'This installation manages Jellyfin credentials outside the browser');
           const input = await jsonBody(req, 4096);
@@ -211,6 +215,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         }
         if (!sync?.configured) throw new HttpError(404, 'Save and test the Jellyfin connection first');
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/test') return json(res, 200, await sync.testConnection());
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/restore') return json(res, 200, await sync.restore());
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/scope') {
           return json(res, 200, await sync.preview((await jsonBody(req)).libraryId));
         }
@@ -454,7 +459,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       throw new HttpError(404, 'Not found');
     } catch (error) {
-      if (!res.headersSent && !res.destroyed) json(res, error instanceof HttpError ? error.status : error instanceof JellyfinError && error.status === 403 ? 403 : 400, { error: error instanceof Error ? error.message : 'Request failed' });
+      if (!res.headersSent && !res.destroyed) json(res, error instanceof HttpError ? error.status : error instanceof JellyfinError && error.status === 403 ? 403
+        : error instanceof JellyfinError && error.status === 409 ? 409 : 400, { error: error instanceof Error ? error.message : 'Request failed' });
     }
   });
   server.requestTimeout = 60_000;

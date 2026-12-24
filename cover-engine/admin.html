@@ -94,6 +94,7 @@
       <p id="jellyfin-progress" role="status" hidden></p>
       <div id="jellyfin-controls" hidden>
         <button id="jellyfin-test" type="button">Test connection</button>
+        <button id="jellyfin-restore" type="button" hidden>Restore saved catalog</button>
         <button id="jellyfin-sync" type="button" class="primary">Synchronize</button>
         <button id="jellyfin-full" type="button">Full rescan</button>
         <button id="jellyfin-retry" type="button" hidden>Retry synchronization</button>
@@ -123,6 +124,12 @@
       <p id="jellyfin-missing" class="muted"></p>
       <h2>Synchronization history</h2>
       <div id="jellyfin-history" class="scroll"></div>
+      <details id="jellyfin-technical">
+        <summary>Technical diagnostics</summary>
+        <p id="jellyfin-diagnostic-counts" class="muted" role="status"></p>
+        <div id="jellyfin-diagnostic-events" class="scroll"></div>
+        <button id="jellyfin-diagnostic-export" type="button">Download sanitized diagnostics</button>
+      </details>
     </section>
     <section id="jellyfin-pilot" data-view="jellyfin" class="panel">
       <h2>Five-movie artwork pilot</h2>

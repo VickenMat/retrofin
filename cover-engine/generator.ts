@@ -4,10 +4,11 @@ import { inspectImage } from './image.ts';
 import type { NormalizedMediaMetadata } from './generation-metadata.ts';
 import { validateMetadata } from './generation-metadata.ts';
 import type { ArtworkKind } from './types.ts';
+import { displayTitle } from './display-metadata.ts';
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 3;
+export const templateVersion = 4;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
   classic_dvd: { label: 'Classic DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b' },
@@ -98,8 +99,7 @@ async function renderSpine(meta: NormalizedMediaMetadata, artwork: GenerationArt
     body += `<path d="M${w / 2 - 24} 139l24-38 24 38z" fill="${accent}"/>`;
   }
   if (detail) body += text(w / 2, h - 115, detail, Math.min(30, Math.round(w * .22)), '#f6f6f6', 'font-weight="700" text-anchor="middle"');
-  const format = t === templates.modern_uhd ? 'UHD' : t === templates.modern_bluray ? 'BD' : t === templates.classic_dvd ? 'DVD' : 'RF';
-  body += text(w / 2, h - 42, format, 23, accent, 'font-weight="700" text-anchor="middle" letter-spacing="2"');
+  body += `<path d="M${Math.round(w * .3)} ${h - 55}H${Math.round(w * .7)}" stroke="${accent}" stroke-width="4"/>`;
   const layers = [{ input: svg(w, h, body), left: 0, top: 0 }, { input: rotated, left: 12, top: 247 }];
   if (poster) layers.push({ input: await imageLayer(poster, w - 36, 170, 'cover'), left: 18, top: 26 });
   return sharp({ create: { width: w, height: h, channels: 4, background: t.bg } }).composite(layers).png(losslessPng).toBuffer();
@@ -108,14 +108,19 @@ async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const { width: w, height: h } = t;
   const background = sharp({ create: { width: w, height: h, channels: 4, background: t.bg } });
   const layers: Array<{ input: Buffer; left: number; top: number }> = [];
-  const backdrop = artwork.backdrops?.[0] ?? artwork.backdrop ?? (meta.identity.kind === 'season' ? artwork.season : undefined);
+  const backdrop = artwork.backdrops?.[0] ?? artwork.backdrop;
+  const portrait = !backdrop ? artwork.season ?? artwork.poster : undefined;
   if (backdrop) layers.push({ input: await imageLayer(backdrop, w, 440, 'cover'), left: 0, top: 0 });
+  if (portrait) layers.push({ input: await imageLayer(portrait, 252, 366, 'contain', t.bg), left: w - 315, top: 48 });
   for (const [index, image] of (artwork.backdrops ?? []).slice(1, 3).entries()) layers.push({ input: await imageLayer(image, 255, 140, 'cover'), left: 630 + index * 275, top: 235 });
-  let body = `<rect x="0" y="${backdrop ? 410 : 0}" width="${w}" height="${h - (backdrop ? 410 : 0)}" fill="${t.bg}"/><rect x="65" y="${backdrop ? 460 : 68}" width="90" height="6" fill="${t.accent}"/>`;
+  let body = backdrop ? `<rect x="0" y="410" width="${w}" height="${h - 410}" fill="${t.bg}"/>` : '';
+  body += `<rect x="65" y="${backdrop ? 460 : 68}" width="90" height="6" fill="${t.accent}"/>`;
   let y = backdrop ? 545 : 145;
-  const titleLines = lines(meta.identity.title, 27, 2);
+  const titleLines = lines(meta.identity.title, portrait ? 21 : 27, 2);
   body += titleLines.map((line, i) => text(65, y + i * 78, line, 64, t.ink, 'font-weight="700"')).join('');
   y += titleLines.length * 78 + 35;
+  if (meta.identity.year) body += text(70, y - 27, String(meta.identity.year), 25, t.accent, 'letter-spacing="3"');
+  if (portrait) y = Math.max(y, 490);
   const synopsis = meta.identity.kind === 'season' ? meta.seasonSynopsis ?? meta.synopsis : meta.synopsis;
   if (synopsis) { body += textLines(synopsis, 70, y, 55, 7, 31, 48, t.ink); y += Math.min(7, lines(synopsis, 55, 7).length) * 48 + 45; }
   const creditLines: string[] = [];
@@ -123,7 +128,7 @@ async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   if (meta.cast?.length) creditLines.push(`CAST  ${meta.cast.slice(0, 5).map(x => x.name).join(' · ')}`);
   if (meta.crew?.length) creditLines.push(`CREW  ${meta.crew.slice(0, 3).map(x => [x.name, x.role].filter(Boolean).join(' — ')).join(' · ')}`);
   if (meta.studios?.length) creditLines.push(`STUDIO  ${meta.studios.slice(0, 2).join(' · ')}`);
-  if (meta.contentRating) creditLines.push(`CONTENT RATING  ${meta.contentRating}`);
+  if (meta.contentRating) creditLines.push(`CATALOG RATING  ${meta.contentRating}`);
   if (meta.genres?.length) creditLines.push(`GENRE  ${meta.genres.slice(0, 3).join(' · ')}`);
   if (meta.runtimeMinutes) creditLines.push(`RUNTIME  ${meta.runtimeMinutes} min`);
   if (meta.identity.kind === 'season' && meta.episodeCount) creditLines.push(`EPISODES  ${meta.episodeCount}${meta.discCount ? `   ·   ${meta.discCount} DISC LAYOUT` : ''}`);
@@ -133,10 +138,12 @@ async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtw
     for (const episode of meta.episodes.slice(0, 3)) { if (y > h - 250) break; body += textLines(`${episode.number}. ${episode.title}`, 70, y, 60, 1, 24, 30, t.ink); y += 36; }
   }
   const specs = [...(meta.resolution ? [`${meta.resolution.width} × ${meta.resolution.height}`] : []), ...(meta.videoCodecs ?? []), ...(meta.hdr ?? []), ...(meta.audioTracks ?? []).slice(0, 2).map(x => [x.codec, x.channels, x.language].filter(Boolean).join(' '))].join('  ·  ');
-  body += `<rect x="0" y="${h - 235}" width="${w}" height="235" fill="${t.accent}" opacity=".12"/>`;
-  body += text(70, h - 183, 'DIGITAL LIBRARY FILE', 24, t.accent, 'font-weight="700" letter-spacing="4"');
-  body += textLines(specs, 70, h - 128, 70, 2, 23, 32, t.ink);
-  if (meta.subtitleLanguages?.length) body += textLines(`SUBTITLES  ${meta.subtitleLanguages.join(' · ')}`, 70, h - 50, 68, 1, 21, 28, t.ink);
+  if ((meta.identity.versionCount ?? 1) <= 1 && (specs || meta.subtitleLanguages?.length)) {
+    body += `<rect x="0" y="${h - 235}" width="${w}" height="235" fill="${t.accent}" opacity=".12"/>`;
+    body += text(70, h - 183, 'DIGITAL LIBRARY FILE', 24, t.accent, 'font-weight="700" letter-spacing="4"');
+    if (specs) body += textLines(specs, 70, h - 128, 70, 2, 23, 32, t.ink);
+    if (meta.subtitleLanguages?.length) body += textLines(`SUBTITLES  ${meta.subtitleLanguages.join(' · ')}`, 70, h - 50, 68, 1, 21, 28, t.ink);
+  }
   layers.push({ input: svg(w, h, body), left: 0, top: 0 });
   return background.composite(layers).png(losslessPng).toBuffer();
 }
@@ -145,9 +152,13 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const source = artwork.disc ?? artwork.poster ?? artwork.season;
   const base = source ? await imageLayer(source, size, size, 'cover') : await sharp({ create: { width: size, height: size, channels: 4, background: t.bg } }).png(losslessPng).toBuffer();
   const title = lines(meta.identity.title, 23, 2);
-  let body = `<circle cx="500" cy="500" r="480" fill="none" stroke="${t.accent}" stroke-width="14"/><circle cx="500" cy="500" r="110" fill="${t.bg}"/><rect x="190" y="650" width="620" height="175" rx="14" fill="${t.bg}" opacity=".94"/>`;
+  let body = `<defs><linearGradient id="ink" x2="0" y2="1"><stop offset=".48" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".75" stop-color="${t.bg}" stop-opacity=".96"/></linearGradient></defs>
+    <circle cx="500" cy="500" r="480" fill="url(#ink)" stroke="${t.accent}" stroke-width="8"/>
+    <circle cx="500" cy="500" r="128" fill="none" stroke="${t.accent}" stroke-width="3"/>
+    <path d="M320 645H680" stroke="${t.accent}" stroke-width="3"/>`;
   body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');
-  if (meta.discCount) body += text(500, 794, `DISC ${String(discNumber).padStart(2, '0')}`, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
+  const detail = [meta.identity.year, meta.discCount ? `DISC ${String(discNumber).padStart(2, '0')}` : undefined].filter(Boolean).join(' · ');
+  if (detail) body += text(500, 814, detail, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
   const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }]).png(losslessPng).toBuffer();
   const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 390 a110 110 0 1 1 0 220 a110 110 0 1 1 0 -220" fill="white" fill-rule="evenodd"/>');
   return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png(losslessPng).toBuffer();
@@ -173,16 +184,21 @@ async function renderInsert(meta: NormalizedMediaMetadata, artwork: GenerationAr
     body += textLines(credits, 70, y, 65, 2, 25, 32, t.accent);
     y += lines(credits, 65, 2).length * 32 + 50;
   }
-  const guide = meta.episodes?.length ? meta.episodes.map(episode => `${episode.number}. ${episode.title}`)
+  const guide = meta.episodes?.length ? meta.episodes.map(episode => ({ marker: String(episode.number).padStart(2, '0'), title: episode.title }))
     : meta.chapters?.map(chapter => {
       const seconds = Math.floor(chapter.startMs / 1000);
-      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}  ${chapter.title}`;
+      return { marker: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`, title: chapter.title };
     }) ?? [];
   if (guide.length) {
     body += text(70, y, meta.episodes?.length ? 'Episode guide' : 'Chapter guide', 34, t.accent, 'font-weight="700"');
     y += 65;
     const limit = Math.max(1, Math.floor((height - y - 100) / 45));
-    for (const entry of guide.slice(0, limit)) { body += textLines(entry, 70, y, 65, 1, 27, 35, t.ink); y += 45; }
+    for (const entry of guide.slice(0, limit)) {
+      body += `<path d="M70 ${y + 13}H${width - 70}" stroke="${t.accent}" opacity=".25"/>`;
+      body += text(70, y, entry.marker, 25, t.accent, 'font-weight="700"');
+      body += textLines(entry.title, 200, y, 57, 1, 27, 35, t.ink);
+      y += 45;
+    }
     if (guide.length > limit) body += text(70, y, `${guide.length - limit} more in the catalog`, 24, t.accent);
   }
   const base = sharp(svg(width, height, body));
@@ -192,6 +208,8 @@ async function renderInsert(meta: NormalizedMediaMetadata, artwork: GenerationAr
 
 export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId, kind: Exclude<ArtworkKind, 'full_wrap'>, discNumber = 1): Promise<GeneratedSurface> {
   validateMetadata(meta);
+  const title = displayTitle(meta.identity.title, meta.identity.originalTitle);
+  if (title !== meta.identity.title) meta = { ...meta, identity: { ...meta.identity, title } };
   const t = templates[template]; if (!t) throw new Error('Unknown template');
   const safe: GenerationArtwork = {};
   for (const [name, data] of Object.entries(artwork)) {

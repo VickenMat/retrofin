@@ -16,6 +16,11 @@ const emptyProvenance: string[] = [];
 const posterProvenance = ['jellyfin'];
 const noIssues: Partial<Record<Issue, string[]>> = {};
 const scopes: Scope[] = ['authentic', 'usable'];
+const preferredPilotMovies: ReadonlyArray<ReadonlyArray<readonly [string, number]>> = [
+  [['spectre', 2015]], [['interstellar', 2014]], [['the godfather', 1972]],
+  [['the dark knight', 2008], ['the dark knight rises', 2012]], [['dune part two', 2024]]
+];
+const comparableTitle = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const newCounts = () => ({ usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
   authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) });
 
@@ -192,13 +197,22 @@ export class WantedArtwork {
   }
 
   pilotMovies() {
-    const movies = [];
-    for (const row of this.libraryRows('title')) {
-      if (row.mediaType !== 'movie' || row.reviewStatus !== 'none' || ['queued', 'running', 'retry'].includes(String(row.generationStatus))) continue;
+    const eligible = this.libraryRows('title').flatMap(row => {
+      if (row.mediaType !== 'movie' || row.reviewStatus !== 'none' || ['queued', 'running', 'retry'].includes(String(row.generationStatus))) return [];
       const kinds = surfaces.filter(kind => row.missing.includes(kind));
-      if (!kinds.length) continue;
-      movies.push({ mediaId: row.mediaId, title: row.title, year: row.year, kinds });
+      return kinds.length ? [{ mediaId: row.mediaId, title: row.title, year: row.year, kinds, surfaces: row.surfaces }] : [];
+    });
+    const movies = preferredPilotMovies.flatMap(choices => {
+      for (const [title, year] of choices) {
+        const matches = eligible.filter(row => row.year === year && comparableTitle(row.title) === title);
+        if (matches.length === 1) return matches;
+      }
+      return [];
+    });
+    const preferred = new Set(movies.map(movie => movie.mediaId));
+    for (const movie of eligible) {
       if (movies.length === 5) break;
+      if (!preferred.has(movie.mediaId)) movies.push(movie);
     }
     return movies;
   }
