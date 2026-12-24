@@ -31,7 +31,7 @@ test('shelves settle on complete items and keep the selected case after resize',
       clipped:cards.filter(card=>card.right>viewport.left+1&&card.left<viewport.right-1&&(card.left<viewport.left-1||card.right>viewport.right+1)).length};
   });
   await expect.poll(layout).toMatchObject({clipped:0});
-  await page.locator('[data-shelf=movies] [data-shelf-step="1"]').click();
+  await shelf.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'}));
   await expect.poll(()=>shelf.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
   await expect.poll(layout).toMatchObject({clipped:0});
   const card=shelf.locator('.media-card').nth(1);
@@ -42,7 +42,6 @@ test('shelves settle on complete items and keep the selected case after resize',
   await page.getByRole('button',{name:'Back to library'}).click();
   await expect(card).toBeFocused();
   await page.getByRole('button',{name:'Movies',exact:true}).click();
-  await page.locator('[data-library-group]').selectOption('none');
   const wall = page.locator('.wall-track').first();
   await expect(wall.locator('.media-card')).toHaveCount(3);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();

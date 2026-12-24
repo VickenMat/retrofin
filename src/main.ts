@@ -40,12 +40,15 @@ const configuredServerName = String(import.meta.env.VITE_JELLYFIN_SERVER_NAME ??
 let caseMotion: CaseMotion | undefined;
 const shelfArtwork = new Map<string,ArtworkManifest>();
 let wallCapacity = 6;
+let syntheticCatalog=false;
 let libraries=accessibleLibraries(demoLibraries);
 let shelfPositions: number[] = [];
 let savedBrowse: HTMLElement | undefined;
 const initialPose = (): CasePose => ({angle:0,open:false,manual:false,remaining:360,revealed:false});
 let detailArtworkRequest: AbortController | null = null;
-const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined, chapters:undefined, premiereDate:undefined };
+let seasonArtworkRequest: AbortController | null = null;
+let currentSeasonArtworkId: string | undefined;
+const localReference: Title = { ...titles[0]!, id:'local-reference', name:'Spectre', kicker:'LOCAL REFERENCE', year:2015, runtime:'2h 28m', rating:'PG-13', genre:'Action', genres:[],tags:['Local reference'],features:[],videoType:'Feature',hdr:'SDR',audioLanguages:[],subtitleLanguages:[], synopsis:'A cryptic message sends James Bond on a trail that reveals a hidden organization.', resolution:undefined, progress:undefined, communityRating:undefined, criticRating:undefined, studio:undefined, dateAdded:undefined, dateShowAdded:undefined, dateEpisodeAdded:undefined, datePlayed:undefined, chapters:undefined, premiereDate:undefined };
 app.addEventListener('load',event=>{
   const image=event.target as HTMLElement;
   if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');
@@ -77,6 +80,7 @@ const shelfSize = (): ArtworkSize => settings.preset==='performance'?192:setting
 async function loadShelfArtwork(): Promise<void> {
   try {
     const manifests=await artworkClient.getShelfManifests(shelfSize(),new Set(titles.filter(item=>canBrowseTitle(item,libraries)).map(item=>item.id)));
+    if(syntheticCatalog)return;
     for (const manifest of manifests) {
       shelfArtwork.set(manifest.mediaId,manifest);
       if (state.selected !== manifest.mediaId || !getArtwork(manifest.mediaId)) setArtwork(manifest.mediaId,manifest);
@@ -84,7 +88,7 @@ async function loadShelfArtwork(): Promise<void> {
     }
     if (manifests.length) {
       savedBrowse=undefined;
-      if(!state.selected && state.section!=='settings')renderContent();
+      if(!state.selected&&state.section!=='settings')refreshBrowseArtwork();
     }
   } catch { /* Basic poster presentation is available offline. */ }
 }
@@ -95,18 +99,15 @@ async function loadLocalReference(): Promise<void> {
     const manifest=await artworkClient.getManifest('local-reference',shelfSize());
     if(manifest.availability!=='ready' || !publicTextureUrl(manifest.textures.front)) return;
     const decoded=await decodedManifest(manifest,['front']);
-    if(!decoded.textures.front || !canBrowseTitle(localReference,libraries)) return;
+    if(syntheticCatalog||!decoded.textures.front||!canBrowseTitle(localReference,libraries))return;
     const shelf={...decoded,textures:{...decoded.textures,spine:manifest.textures.spine}};
     shelfArtwork.set(localReference.id,shelf);
     setArtwork(localReference.id,shelf);
     if(!titles.some(item=>item.id===localReference.id))titles.push(localReference);
     savedBrowse=undefined;
     if(location.hash==='#local-reference')state.selected=localReference.id;
-    if(state.selected===localReference.id || (!state.selected && state.section!=='settings')) {
-      const key=(document.activeElement as HTMLElement)?.dataset.focusKey;
-      renderContent();
-      if(key)app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
-    }
+    if(state.selected===localReference.id)renderContent();
+    else if(!state.selected&&state.section!=='settings')refreshBrowseArtwork();
     if(state.selected===localReference.id)void loadDetailArtwork(localReference.id);
   } catch (error) { console.warn("Local artwork fallback:", error); }
 }
@@ -172,7 +173,7 @@ const state = {
 };
 app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
 const spinePreview = new SpinePreview(app,state.watched);
-const features=new FeatureShelf();
+const features=new FeatureShelf(()=>settings.preset!=='performance'&&!state.staticView&&settings.animation>0);
 bindShelfGestures(app,(track,direction)=>features.step(track,direction));
 let launchTimer = 0;
 let activeLaunch: (() => void) | undefined;
@@ -314,6 +315,26 @@ function renderContent(): void {
   layoutShelves();
 }
 
+function refreshBrowseArtwork():void {
+  if(state.libraryPanel)return;
+  const focusKey=(document.activeElement as HTMLElement)?.dataset.focusKey;
+  const previewKey=spinePreview.focusKey;
+  const scrollers=[...app.querySelectorAll<HTMLElement>('#content .shelf-track')].map(track=>track.scrollLeft);
+  const top=window.scrollY;
+  renderContent();
+  app.querySelectorAll<HTMLElement>('#content .shelf-track').forEach((track,index)=>track.scrollTo({left:scrollers[index]??0,behavior:'instant'}));
+  window.scrollTo({top,behavior:'instant'});
+  if(focusKey)findBrowseTarget(focusKey)?.focus({preventScroll:true});
+  if(previewKey){
+    const preview=findBrowseTarget(previewKey);
+    if(preview)spinePreview.show(preview,0);
+  }
+}
+
+function findBrowseTarget(key:string):HTMLElement|null {
+  return app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(key)}"]`);
+}
+
 function layoutShelves(): void {
   const content = app.querySelector<HTMLElement>('#content');
   if (!content) return;
@@ -326,7 +347,7 @@ function layoutShelves(): void {
   if (wall && card) {
     const wallTop=wall.getBoundingClientRect().top+window.scrollY;
     const roomy=window.innerWidth>=1000 && window.innerHeight>=680;
-    const faceWidth=roomy?Math.max(92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-56)/caseDisplayRatio))):undefined;
+    const faceWidth=roomy?Math.max(92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-75)/caseDisplayRatio))):undefined;
     const dimension=faceWidth?`${faceWidth}px`:'';
     if(app.style.getPropertyValue('--fitted-wall-face')!==dimension)app.style.setProperty('--fitted-wall-face',dimension);
     const gap = parseFloat(getComputedStyle(wall).columnGap) || 0;
@@ -415,20 +436,55 @@ function selectSeason(number: number): void {
   if (select) select.value=String(number);
   list.innerHTML=episodeRows(item,number);
   list.setAttribute('aria-label',`Season ${number} episodes`);
+  const season=item.seasons.find(entry=>entry.number===number)!;
+  currentSeasonArtworkId && clearArtwork(currentSeasonArtworkId);
+  currentSeasonArtworkId=undefined;
+  seasonArtworkRequest?.abort();
+  paintSeason(item,season);
+  requestSeasonArtwork(item,season);
+  announce(`Season ${number} selected.`);
+}
+
+function requestSeasonArtwork(item:Title, season?:Season):void {
+  if(season?.id){
+    const id=season.id;
+    const request=new AbortController();
+    seasonArtworkRequest=request;
+    void artworkClient.getManifest(id,settings.preset==='performance'?640:1280,request.signal).then(manifest=>{
+      if(manifest.availability==='ready')return decodedManifest(manifest,undefined,request.signal);
+    }).then(manifest=>{
+      if(!manifest||request.signal.aborted||state.selected!==item.id||state.season!==season.number)return;
+      currentSeasonArtworkId=id;
+      setArtwork(id,manifest);
+      paintSeason(item,season);
+    }).catch(()=>{/* Artwork and booklet retain their fallbacks. */});
+  }
+}
+
+function paintSeason(item:Title,season:Season):void {
   const liner=app.querySelector('.lid-liner');
-  if(liner)liner.innerHTML=caseInsert(item,number);
+  if(liner)liner.innerHTML=caseInsert(item,season.number);
   const stage=app.querySelector<HTMLElement>('.viewer-stage');
-  const surfaces=caseArt(item,item.seasons?.find(season=>season.number===number));
+  const surfaces=caseArt(item,season);
   const front=stage?.querySelector('.viewer-cover .cover-art');
   if(front && !stage?.querySelector('.has-wrap'))front.outerHTML=cover(item,surfaces.front);
   if(stage){
+    const physical=stage.querySelector('.viewer-case');
+    physical?.classList.toggle('has-authentic',Boolean(surfaces.front));
     for(const kind of ['spine','back','interior'] as const){
       const url=surfaces[kind];
       if(url)stage.style.setProperty(`--auth-${kind}-url`,`url('${url}')`);
       else stage.style.removeProperty(`--auth-${kind}-url`);
+      physical?.classList.toggle(`has-auth-${kind}`,Boolean(url));
     }
+    const spine=stage.querySelector('.viewer-spine');
+    if(spine)spine.textContent=surfaces.spine?'':item.name;
+    const back=stage.querySelector('.back-art');
+    back?.querySelector('.authentic-back')?.remove();
+    if(surfaces.back)back?.insertAdjacentHTML('beforeend',`<img draggable="false" class="authentic-back" src="${escapeHtml(surfaces.back)}" alt=""/>`);
+    const disc=stage.querySelector('.disc');
+    if(disc)disc.innerHTML=surfaces.disc?`<img draggable="false" class="authentic-disc" src="${escapeHtml(surfaces.disc)}" alt=""/>`:'<small>Unprinted disc</small>';
   }
-  announce(`Season ${number} selected.`);
 }
 
 function restoreShelves(): void {
@@ -441,6 +497,9 @@ function leaveCase(): void {
   closeBooklet();
   cancelLaunch();
   detailArtworkRequest?.abort();
+  seasonArtworkRequest?.abort();
+  if(currentSeasonArtworkId)clearArtwork(currentSeasonArtworkId);
+  currentSeasonArtworkId=undefined;
   if (state.selected) {
     const shelf = shelfArtwork.get(state.selected);
     if (shelf) setArtwork(state.selected,shelf);
@@ -452,7 +511,8 @@ function leaveCase(): void {
   state.pose=initialPose();
 }
 function openTitle(id: string): void {
-  if (!titles.some(item => item.id === id && canBrowseTitle(item,libraries))) return;
+  const item=titles.find(entry=>entry.id===id&&canBrowseTitle(entry,libraries));
+  if(!item)return;
   if (!state.selected) {
     state.scrollY = window.scrollY;
     shelfPositions = [...app.querySelectorAll<HTMLElement>('.shelf-track')].map(track=>track.scrollLeft);
@@ -460,10 +520,12 @@ function openTitle(id: string): void {
     savedBrowse?.remove();
   }
   leaveCase();
-  state.selected = id; state.season = 1; state.searchOpen=false;
+  const season=item.seasons?.[0];
+  state.selected = id; state.season = season?.number??1; state.searchOpen=false;
   history.pushState({id}, '', `#${id}`); render(); window.scrollTo(0,0);
   app.querySelector<HTMLElement>('.back-link')?.focus({preventScroll:true});
   void loadDetailArtwork(id);
+  requestSeasonArtwork(item,season);
 }
 function goHome(restore = true): void {
   leaveCase();
@@ -524,9 +586,13 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
   const still=season?.episodes.find(episode=>request.episodeId?episode.id===request.episodeId:episode.title===request.title)?.still;
   const dialog=discLaunch(item,request.title,mode,season,override,still);
   const previousFocus=document.activeElement as HTMLElement;
+  const focusKey=previousFocus.dataset.focusKey;
+  const action=previousFocus.matches('[data-launch]')?'[data-launch]':
+    previousFocus.dataset.episode!==undefined?`[data-episode="${CSS.escape(previousFocus.dataset.episode)}"]`:null;
   const finish=()=>{
     cancelLaunch();
-    previousFocus.focus({preventScroll:true});
+    const restored=previousFocus.isConnected?previousFocus:focusKey?findBrowseTarget(focusKey):action?app.querySelector<HTMLElement>(action):null;
+    restored?.focus({preventScroll:true});
     result();
   };
   activeLaunch=finish;
@@ -554,12 +620,15 @@ function launch(episodeIndex?:number):void {
   const item=titles.find(entry=>entry.id===state.selected);
   if(!item)return;
   const season=item.seasons?.find(entry=>entry.number===state.season);
-  const episode=episodeIndex===undefined ? undefined : season?.episodes[episodeIndex];
+  const resume=episodeIndex===undefined?resumeEntry(item):undefined;
+  if(resume){launchFor(item,resume.request,true,resume.season);return;}
+  const episode=episodeIndex===undefined
+    ? season?.episodes.find(entry=>!entry.watched)??season?.episodes[0]
+    : season?.episodes[episodeIndex];
   if(episodeIndex!==undefined&&!episode)return;
-  const resume=resumeEntry(item);
-  const request=episode ? {title:episode.title,itemId:item.id,episodeId:episode.id,positionMs:episode.positionMs ?? 0}
-    : resume?.request ?? {title:item.name,itemId:item.id,positionMs:0};
-  launchFor(item,request,false,episode ? season : resume?.season ?? season);
+  const request=episode ? {title:episode.title,itemId:item.id,episodeId:episode.id,positionMs:episode.positionMs??0}
+    : {title:item.name,itemId:item.id,positionMs:0};
+  launchFor(item,request,false,season);
 }
 
 function activateMedia(button:HTMLElement):void {
@@ -947,10 +1016,8 @@ window.addEventListener('popstate', () => {
   state.searchOpen=false;
   state.menuOpen=false;
   leaveCase();
-  state.selected=titles.find(item=>`#${item.id}`===location.hash&&canBrowseTitle(item,libraries))?.id||null;
-  render();
-  if(state.selected) void loadDetailArtwork(state.selected);
-  else {
+  const selected=renderLocation();
+  if(!selected){
     restoreShelves();
     window.scrollTo({top:state.scrollY,behavior:'instant'});
     if(state.focusedKey)app.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(state.focusedKey)}"]`)?.focus({preventScroll:true});
@@ -972,7 +1039,7 @@ function pollGamepad(): void {
       if (active instanceof HTMLInputElement && active.matches('#library-search')) continue;
       if (active instanceof HTMLElement && active.closest('#profile-menu') && (index===12||index===13)) {
         active.dispatchEvent(new KeyboardEvent('keydown',{key:index===12?'ArrowUp':'ArrowDown',bubbles:true}));
-      } else if (active instanceof HTMLSelectElement && active.hasAttribute('data-settings-select') && (index===14||index===15)) {
+      } else if (active instanceof HTMLSelectElement && (index===14||index===15)) {
         active.selectedIndex=Math.max(0,Math.min(active.options.length-1,active.selectedIndex+(index===14?-1:1)));
         active.dispatchEvent(new Event('change',{bubbles:true}));
       } else if(document.activeElement?.classList.contains('case-interaction')&&(index===14||index===15))caseMotion?.rotate(index===14?-15:15);
@@ -982,17 +1049,39 @@ function pollGamepad(): void {
       else if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
-    else if(index===1){if(closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())continue;if(document.activeElement?.classList.contains('case-interaction'))exitInspection();else if(state.selected)goHome();else if(state.collectionId){state.collectionId=null;render();}}
+    else if(index===1){
+      const reset=app.querySelector<HTMLDialogElement>('.reset-panel[open]');
+      if(reset){reset.close();continue;}
+      if(closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())continue;
+      if(document.activeElement?.classList.contains('case-interaction'))exitInspection();
+      else if(state.selected)goHome();
+      else if(state.collectionId){state.collectionId=null;render();}
+    }
     else if(index===2){const active=document.activeElement as HTMLElement;if(active?.dataset.resume)activateMedia(active);else if(active?.dataset.open){openTitle(active.dataset.open);launch();}}
   }
   previousButtons=pressed;
 }
 window.addEventListener('gamepadconnected',()=>{if(!gamepadTimer)gamepadTimer=window.setInterval(pollGamepad,120);if(!saved.mode){settings.mode='tenfoot';applySettings();}});
 window.addEventListener('gamepaddisconnected',()=>{if(!navigator.getGamepads?.().some(Boolean)){window.clearInterval(gamepadTimer);gamepadTimer=0;previousButtons.clear();}});
-state.selected=titles.find(item=>`#${item.id}`===location.hash&&canBrowseTitle(item,libraries))?.id||null;render();void loadLocalReference();void loadShelfArtwork();
+function renderLocation():Title|undefined {
+  const selected=titles.find(item=>`#${item.id}`===location.hash&&canBrowseTitle(item,libraries));
+  const season=selected?.seasons?.[0];
+  state.selected=selected?.id??null;
+  state.season=season?.number??1;
+  render();
+  if(selected){
+    void loadDetailArtwork(selected.id);
+    requestSeasonArtwork(selected,season);
+  }
+  return selected;
+}
+renderLocation();
+void loadLocalReference();
+void loadShelfArtwork();
 
 if(import.meta.env.DEV){
   (window as Window & {__retrofinBenchmark?:{setSyntheticCount:(count:number, grouped?:boolean)=>number; setLibraries:(value:LibraryDestination[])=>void}}).__retrofinBenchmark={setSyntheticCount(count:number,grouped=false){
+    syntheticCatalog=true;
     const base=titles[0]!;titles.splice(0,titles.length);
     for(let i=0;i<count;i++)titles.push({...base,id:`synthetic-${i}`,name:`Case ${String(i).padStart(5,'0')}`,year:1980+i%45,genre:['Drama','Action','Comedy','Mystery'][i%4],genres:i%10===0?['Adventure']:[],progress:undefined});
     state.section='movies';state.libraryId='movies';state.selected=null;state.focusedKey=null;state.wallStart=0;state.wallLimit=48;libraryPrefs.set('movies',{...defaultLibraryPrefs(),groupBy:grouped?'genre':'none'});

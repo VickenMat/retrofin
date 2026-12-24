@@ -190,3 +190,31 @@ Active traces recorded zero long tasks. Each hover trace had one interval over 2
 The production build is 34.15 KB gzip JavaScript (+2.71 KB) and 28.21 KB gzip CSS (+1.58 KB). The original room WebPs are 190,918 bytes for Video Store, 89,248 bytes for Modern Collector and 96,880 bytes for Private Theater. Only the selected room is requested. Performance mode suppresses the room image. The four category sleeves total 280,472 bytes and use lazy image loading. The three branding SVGs total 2,641 bytes. These asset payloads are separate from the JavaScript and CSS gzip sizes.
 
 The ignored `test-artifacts/collection-wall/` directory holds raw measurements, the visual review and the case opening recording. Desktop, phone-size and 1080p/4K TV checks use browser viewports and simulated directional input. Physical mobile devices, Fire TV, remotes and GPU memory remain unmeasured.
+
+
+## Experience Refinement measurements
+
+Local headless Chrome on an Apple M2 Mac, 1920 × 1080 and one worker. Each synthetic size was measured for the alphabetical wall and grouped shelves across all three themes. Active traces use the same browser conditions. The Video Store trace additionally sampled the 100- and 1,000-title catalogs.
+
+| Theme | Wall 100 | Wall 1,000 | Wall 10,000 | Grouped 100 | Grouped 1,000 | Grouped 10,000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 17.2 ms | 16.5 ms | 20.2 ms | 13.0 ms | 17.9 ms | 24.5 ms |
+| Modern Collector | 16.9 ms | 17.8 ms | 19.1 ms | 12.5 ms | 22.3 ms | 24.0 ms |
+| Private Theater | 16.5 ms | 16.6 ms | 18.9 ms | 11.7 ms | 17.6 ms | 21.7 ms |
+
+Compared with Collection Wall, the 10,000-title wall took 0.2–0.7 ms longer and the grouped render took 0.2–2.0 ms longer in the synthetic trace. At that size the ungrouped wall mounted 48 cases and 907–912 elements. Grouped shelves mounted 160 cases and 2,708 elements. The selected Showcase mounted at most five cases per feature shelf. Scroll p50 was 16.7 ms and p95 was 16.7–16.8 ms across all 18 synthetic traces. The p99 was 16.8–33.4 ms. Each trace had zero or one interval over 20 ms and zero long tasks.
+
+| Active 10,000-title measurement | Video Store | Modern Collector | Private Theater |
+| --- | ---: | ---: | ---: |
+| Sort by release date handler | 20.2 ms | 19.1 ms | 20.0 ms |
+| Open Filters | 26.2 ms | 28.7 ms | 28.6 ms |
+| Apply genre filter | 28.3 ms | 29.2 ms | 27.5 ms |
+| Switch filtered results to Showcase | 12.6 ms | 12.8 ms | 12.3 ms |
+| Directional handler p95 | 1.2 ms | 0.4 ms | 0.2 ms |
+| Back-and-open round-trip p95 | 22.2 ms | 19.1 ms | 18.7 ms |
+
+For active scroll, hover, Showcase stepping, rotation, opening, closing and Quick Disc Launch, p50 was about 16.7 ms and p95 was 16.7–16.8 ms across the three themes. The p99 was 16.7–16.8 ms except for one 33.3 ms scroll interval in Video Store and 33.3 ms hover intervals in Video Store and Private Theater. The expanded traces counted one long task each across setup, navigation and control changes. After ten browse and detail round trips, heap snapshots moved from 8.90–8.98 MB to 6.67–6.71 MB. Heap values vary with garbage collection and exclude decoded image and GPU memory. Video Store sort took 6.3 ms at 100 titles and 8.1 ms at 1,000, while applying a genre took 9.2 and 14.9 ms.
+
+The final production build measured 38.68 KB gzip JavaScript and 30.29 KB gzip CSS. Collection Wall measured 34.15 KB and 28.21 KB. The selected room loads one original photograph and one wall image. Their combined encoded sizes are 311,722 bytes for Video Store, 91,318 bytes for Modern Collector, and 104,512 bytes for Private Theater. The Performance preset suppresses those requests. Cold Home navigation transferred approximately 1.06 MB, 0.84 MB and 0.86 MB of public artwork in the three themes, including the room, covers and category cases. Theater Performance mode transferred 0.75 MB and requested no room images. The local reference derivative added about 28 KB in Balanced and 9 KB in Performance. The case renderer retains CSS 3D with a single animated viewer and no persistent compositing hint per shelf case.
+
+Raw benchmark JSON, screenshots and recordings are in ignored `test-artifacts/experience-refinement/`. Screenshots cover desktop, a 390 × 844 phone viewport, 1080p and 4K TV viewports, and 125% layout zoom. Directional controller inputs were simulated. Native Fire TV playback, physical remotes, physical iPhones and production Jellyfin remain unmeasured.

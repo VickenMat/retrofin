@@ -2,16 +2,16 @@ import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-for(const theme of ['store','collector','theater'])test(`${theme} active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation`, async ({page})=>{
+for(const [theme,count] of [['store',100],['store',1000],['store',10000],['collector',10000],['theater',10000]] as const)test(`${theme} ${count} active scrolling, rotation, lid transitions, focus, Disc Launch, hover and repeated navigation`, async ({page})=>{
   test.skip(process.env.RETROFIN_PERF_TEST!=='1','Run timing samples in a single worker with RETROFIN_PERF_TEST=1.');
   await page.addInitScript(theme=>localStorage.setItem('retrofin:settings',JSON.stringify({theme})),theme);
   await page.setViewportSize({width:1920,height:1080});
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-theme',theme);
-  const result = await page.evaluate(async()=>{
+  const result = await page.evaluate(async(count)=>{
     const benchmark=(window as Window & {__retrofinBenchmark:{setSyntheticCount:(n:number, grouped:boolean)=>number}}).__retrofinBenchmark;
     const started=performance.now();
-    const renderMs=benchmark.setSyntheticCount(10000,true);
+    const renderMs=benchmark.setSyntheticCount(count,true);
     let longTasks=0;
     const observer=new PerformanceObserver(list=>{longTasks+=list.getEntries().filter(entry=>entry.startTime>=started).length;});
     if(PerformanceObserver.supportedEntryTypes.includes('longtask')) observer.observe({type:'longtask',buffered:true});
@@ -70,9 +70,33 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
     select('[data-launch]').click();
     const discLaunch=await sample(138);
     document.querySelector<HTMLElement>('[data-skip]')?.click();
+    const heapAfter=heap();
+    benchmark.setSyntheticCount(count,false);
+    const timings:Record<string,number>={};
+    const measure=(name:string,step:()=>void)=>{
+      const start=performance.now();step();timings[name]=performance.now()-start;
+    };
+    const change=(selector:string,value:string)=>{
+      const input=document.querySelector<HTMLSelectElement>(selector)!;
+      input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
+    };
+    select('[data-library-panel="sort"]').click();
+    measure('sort',()=>change('[data-library-sort]','releaseDate'));
+    select('[data-close-library]').click();
+    measure('openFilters',()=>select('[data-library-panel="filters"]').click());
+    measure('filter',()=>select('[data-library-filter="genre"][value="Drama"]').click());
+    select('[data-close-library]').click();
+    select('[data-library-panel="view"]').click();
+    measure('showcase',()=>select('[data-view="showcase"]').click());
+    select('[data-close-library]').click();
+    const feature=await sample(48,i=>{
+      if(i%8===0)select('[data-feature-step="1"]').click();
+    });
     observer.disconnect();
-    return {discLaunch,renderMs,longTasks,scroll,rotating,opening,closing,focusP95:quantile(focus,.95),roundTripP95:quantile(nav,.95),heapBefore:before,heapAfter:heap()};
-  });
+    return {count,discLaunch,renderMs,longTasks,scroll,rotating,opening,closing,feature,timings,
+      focusP95:quantile(focus,.95),roundTripP95:quantile(nav,.95),heapBefore:before,heapAfter,
+      nodes:document.querySelectorAll('*').length};
+  },count);
   await page.goto('/');
   const track=page.locator('[data-shelf=movies] .media-card');
   await track.first().scrollIntoViewIfNeeded();
@@ -101,7 +125,7 @@ for(const theme of ['store','collector','theater'])test(`${theme} active scrolli
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','collection-wall','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+  const output=join(process.cwd(),'test-artifacts','experience-refinement','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
-  writeFileSync(join(output,'active-metrics.json'),JSON.stringify({...result,hover},null,2));
+  writeFileSync(join(output,count===10000?'active-metrics.json':`active-${count}.json`),JSON.stringify({...result,hover},null,2));
 });

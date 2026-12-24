@@ -18,8 +18,8 @@ test('the default Home opens full libraries and keeps release and resume shelves
   await expect(page.locator('.library-shortcuts')).toHaveCount(0);
   expect(await page.locator('.view-all').evaluateAll(nodes=>nodes.every(node=>node.textContent?.trim()==='View all'))).toBe(true);
   await page.getByRole('button',{name:'Open Movies library',exact:true}).click();
-  await expect(page.locator('[data-library-sort]')).toHaveValue('name');
-  await expect(page.locator('[data-library-group]')).toHaveValue('none');
+  await expect(page.getByRole('button',{name:'Sort: A–Z'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'View: Cover'})).toBeVisible();
   const cases=page.locator('.wall-track [data-open]');
   await expect(cases.first()).toHaveAttribute('data-open','borrowed-time');
 });
@@ -74,9 +74,9 @@ for(const {width,height} of [{width:1440,height:900},{width:1920,height:1080},{w
     });
     const rows=page.locator('.wall-shelf');
     await expect(rows.nth(3)).toBeAttached();
-    const size=await rows.evaluateAll(nodes=>nodes.slice(0,4).map(node=>node.getBoundingClientRect().bottom));
-    expect(size[2]).toBeLessThanOrEqual(height);
-    expect(size[3]).toBeGreaterThan(height);
+    const rowBottom=(index:number)=>rows.nth(index).evaluate(el=>el.getBoundingClientRect().bottom);
+    await expect.poll(()=>rowBottom(3)).toBeGreaterThan(height);
+    expect(await rowBottom(2)).toBeLessThanOrEqual(height);
     const first=rows.first().locator('.media-card').first();
     await first.focus();
     await page.keyboard.press('ArrowRight');
@@ -115,17 +115,17 @@ test('manual Open and reduced motion use the same insert without rearming the re
   await expect(page.locator('.case-insert')).toContainText('The Seventh Door');
   await visit(page,'/#moon-garden');
   await page.getByRole('button',{name:'Open case',exact:true}).click();
-  await expect(page.locator('.case-insert')).toContainText('Liner notes');
-  await expect(page.locator('.case-insert')).toContainText('Two siblings');
+  await expect(page.locator('.case-insert')).toContainText('The Moon Garden');
+  await expect(page.locator('.case-insert .art-leaf')).toBeAttached();
 });
 
-test('the private artwork fixture uses its own synopsis when chapter metadata is absent',async({page})=>{
+test('the private artwork fixture uses its own cover when chapter metadata is absent',async({page})=>{
   test.skip(!process.env.RETROFIN_INTEGRATION_TEST,'Local Cover Engine fixture required.');
   await page.goto('/#local-reference');
   await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/front_1280$/);
   await page.getByRole('button',{name:'Open case',exact:true}).click();
-  await expect(page.locator('.case-insert')).toContainText('Liner notes');
-  await expect(page.locator('.case-insert')).toContainText('James Bond');
+  await expect(page.locator('.case-insert')).toContainText('Spectre');
+  await expect(page.locator('.case-insert .art-leaf img')).toHaveAttribute('src',/front_1280$/);
   await expect(page.locator('.case-insert')).not.toContainText('The Late Shift');
 });
 

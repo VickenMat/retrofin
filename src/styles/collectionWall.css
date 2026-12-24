@@ -9,28 +9,30 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   --wall-image:url('/art/studio/blue-brick.webp');
   --room-wall:#164c87;
   --room-gutter:clamp(12px,6vw,128px);
-  --room-cap-size:calc(var(--room-photo-width) * .078947);
-  --room-floor-size:calc(var(--room-photo-width) * .070574);
+  --room-cap-ratio:.078947;
+  --room-floor-ratio:.070574;
 }
 #app[data-theme="collector"] {
   --room-image:url('/art/studio/modern.webp');
   --wall-image:url('/art/studio/modern-band.webp');
   --room-wall:#d7c9b9;
   --room-gutter:clamp(12px,14vw,300px);
-  --room-cap-size:calc(var(--room-photo-width) * .059809);
-  --room-floor-size:calc(var(--room-photo-width) * .440191);
+  --room-cap-ratio:.059809;
+  --room-floor-ratio:.440191;
 }
 #app[data-theme="theater"] {
   --room-image:url('/art/studio/theater.webp');
   --wall-image:url('/art/studio/theater-band.webp');
   --room-wall:#242120;
   --room-gutter:clamp(12px,10vw,240px);
-  --room-cap-size:calc(var(--room-photo-width) * .290271);
-  --room-floor-size:calc(var(--room-photo-width) * .209729);
+  --room-cap-ratio:.290271;
+  --room-floor-ratio:.209729;
 }
 #app .main-column { background-image:none; }
 #app[data-theme] .immersive-home {
   --room-photo-width:max(640px,100vw);
+  --room-cap-size:calc(var(--room-photo-width) * var(--room-cap-ratio));
+  --room-floor-size:calc(var(--room-photo-width) * var(--room-floor-ratio));
   background:var(--room-wall);
   padding:0;
 }
@@ -72,7 +74,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .room-wall .shelf-section { margin-block-end:14px; }
 #app .room-wall .wall-shelf { margin-block:0 5px; }
 #app .room-wall .shelf-heading { padding-inline:4px; }
-#app .room-wall .wall-track { padding-block-start:21px; }
+#app .room-wall .wall-track { padding-block-start:40px; }
 #app .room-wall :is(.shelf-heading h1,.shelf-heading h2,.collection-head h1) {
   margin-block:0;
   font-size:clamp(1.15rem,2.1vw,2rem);
@@ -169,6 +171,8 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
   padding:7px 12px; border:1px solid var(--line); border-radius:5px;
   background:var(--control); color:var(--text);
 }
+.library-controls button small { margin-inline-start:4px; color:var(--muted); }
+@media(max-width:560px) { .library-controls button small { display:none; } }
 .library-controls button.active { border-color:var(--accent); }
 .library-panel {
   position:fixed; inset:0 auto auto 0; margin:min(15vh,130px) auto auto max(8px,calc(50% - 230px));
@@ -239,7 +243,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .screening-detail {
   width:100%; max-width:none; min-height:100svh;
   --background:#111318; --text:#fcf5e9; --muted:#c4bdaf; --accent:#f3cc83;
-  --control:#20232a; --line:#ffffff34; --on-accent:#211708;
+  --surface:#191c22; --control:#20232a; --line:#ffffff34; --on-accent:#211708;
   color:var(--text); padding:clamp(16px,2.5vw,48px) clamp(16px,5vw,108px);
 }
 #app .screening-detail .detail-background img {
@@ -265,6 +269,7 @@ html { scroll-padding-block-start:var(--header-clearance,0px); }
 #app .screening-detail .cast-list { --cast-size:clamp(126px,11vw,176px); }
 #app .screening-detail .related { margin-inline:0; }
 #app .screening-detail .season-cases { max-width:100%; overflow:auto; }
+#app .screening-detail .episode { background:#1b1e24; }
 #app .screening-detail .episode-still img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
 #app .screening-detail .episode-number { z-index:1; }
 #app .screening-detail .viewer-floor { box-shadow:none; opacity:.2; }

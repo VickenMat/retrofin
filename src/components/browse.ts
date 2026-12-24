@@ -7,7 +7,7 @@ import type { FeatureShelf } from './featureShelf.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import { resumeEntry } from '../data/playback.ts';
 import { rovingTabIndices } from '../navigation/directional.ts';
-import { filterCatalog, filterOptions, groupCatalog, hasActiveFilters, sortCatalog, metadata, genreMembership, filterKeys, filterLabels, sortNames as sortLabels, type FilterKey, type GroupBy, type LibraryPrefs, type QueryContext } from '../data/catalog.ts';
+import { filterCatalog, filterOptions, groupCatalog, hasActiveFilters, sortCatalog, groupValues, filterKeys, filterLabels, sortNames as sortLabels, type FilterKey, type GroupBy, type LibraryPrefs, type QueryContext } from '../data/catalog.ts';
 
 export type BrowseSection = 'home' | 'movies' | 'series' | 'collections' | 'live' | 'favorites' | 'continue';
 export interface BrowseOptions {
@@ -78,9 +78,9 @@ function libraryControls(items:Title[],prefs:LibraryPrefs,context:QueryContext,p
   const order=prefs.sortBy==='name'?(prefs.descending?'Z–A':'A–Z'):sortLabels[prefs.sortBy];
   const mode=prefs.view[0].toUpperCase()+prefs.view.slice(1);
   const toolbar=`<div class="library-controls" role="group" aria-label="Library controls">
-    <button data-library-panel="sort" aria-haspopup="dialog" aria-label="Sort: ${order}">${order}</button>
+    <button data-library-panel="sort" aria-haspopup="dialog" aria-label="Sort: ${order}">Sort <small>${order}</small></button>
     <button data-library-panel="filters" data-filter-toggle aria-haspopup="dialog" class="${count?'active':''}">Filters${count?` <b>${count}</b>`:''}</button>
-    <button data-library-panel="view" aria-haspopup="dialog" aria-label="View: ${mode}">${mode}</button>
+    <button data-library-panel="view" aria-haspopup="dialog" aria-label="View: ${mode}">View <small>${mode}</small></button>
     <button data-library-panel="more" aria-haspopup="dialog" aria-label="More library actions">⋯</button>
   </div>`;
   const chips=count?`<div class="active-filters">${prefs.genre?`<button data-clear-genre>Genre: ${escapeHtml(prefs.genre)} ×</button>`:''}${prefs.groupValue?`<button data-clear-group>${groupLabels[prefs.groupBy]}: ${escapeHtml(prefs.groupValue)} ×</button>`:''}${prefs.alpha?`<button data-clear-alpha>Letter: ${prefs.alpha} ×</button>`:''}${active.map(({key,value})=>`<button data-remove-filter="${key}" data-filter-value="${escapeHtml(value)}">${filterLabels[key]}: ${escapeHtml(value)} ×</button>`).join('')}<button data-reset-filters>Clear all</button></div>`:'';
@@ -126,10 +126,7 @@ export function browseView(options: BrowseOptions): string {
     (section!=='movies'||item.kind==='movie') && (section!=='series'||item.kind==='series') &&
     (!library?.itemIds || collection || search || library.itemIds.has(item.id)) && permitted(item) && matches(item) &&
     (section!=='favorites'||favorites.has(item.id)));
-  const groupedSource=isLibrary&&prefs.groupValue?source.filter(item=>{
-    const value=prefs.groupBy==='none'?'All titles':prefs.groupBy==='genre'?genreMembership(item,context):metadata(item,context)[prefs.groupBy];
-    return (Array.isArray(value)?value:[value]).includes(prefs.groupValue);
-  }):source;
+  const groupedSource=isLibrary&&prefs.groupValue?source.filter(item=>groupValues(item,prefs.groupBy,context).includes(prefs.groupValue)):source;
   const letter=(item:Title)=>item.name.replace(/^The /i,'').charAt(0).toUpperCase();
   const alphabetical=isLibrary&&prefs.alpha?groupedSource.filter(item=>letter(item)===prefs.alpha):groupedSource;
   const filtered=isLibrary?filterCatalog(alphabetical,prefs.filters,context,prefs.genre):[];

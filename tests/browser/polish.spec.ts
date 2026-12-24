@@ -37,31 +37,39 @@ test('hover and remote focus lift a case without changing neighboring layout',as
   await screenshot(page,'case-focus');
 });
 
-test('Showcase increases the physical case size with complete shelves at layout zoom',async ({page})=>{
+test('Showcase selects an aligned featured case, navigates without overflow, and restores focus',async({page})=>{
   await page.goto('/');
   for(const width of [390,960,1920]){
     await page.setViewportSize({width,height:900});
     await page.evaluate(zoom=>{document.documentElement.style.zoom=String(zoom);},width===960?1.25:1);
-    const track=page.locator('[data-shelf=movies] .shelf-track');
-    const first=track.locator('.media-card').first();
-    await page.locator('[data-view="cover"]').first().click();
-    const regularWidth=await first.evaluate(el=>parseFloat(getComputedStyle(el).width));
-    const count=Number(await track.getAttribute('data-capacity'));
-    await page.locator('[data-view="showcase"]').first().click();
-    await expect.poll(()=>first.evaluate(el=>parseFloat(getComputedStyle(el).width))).toBeGreaterThan(regularWidth);
-    expect(Number(await track.getAttribute('data-capacity'))).toBeLessThanOrEqual(count);
-    const dimensions=await track.locator('.case-shell').evaluateAll(elements=>elements.map(el=>{
-      const css=getComputedStyle(el),box=el.getBoundingClientRect();
-      const viewport=el.closest('.shelf-track')!.getBoundingClientRect();
-      return {ratio:parseFloat(css.height)/parseFloat(css.width),expected:190/135,
-        clipped:box.left<viewport.right-.5 && box.right>viewport.right+.5};
+    await page.locator('[data-view="showcase"]').click();
+    const shelf=page.locator('[data-shelf=movies] .feature-shelf');
+    const selected=shelf.locator('[data-feature-position="0"] .media-card');
+    const next=shelf.getByRole('button',{name:'Next title'});
+    await next.click();
+    await next.click();
+    await expect(selected).toBeFocused();
+    const key=await selected.getAttribute('data-focus-key');
+    await page.keyboard.press('ArrowRight');
+    await expect(selected).not.toHaveAttribute('data-focus-key',key!);
+    const layout=await shelf.locator('.case-shell:visible').evaluateAll(cases=>cases.map(el=>{
+      const rect=el.getBoundingClientRect(),track=el.closest('.feature-track')!.getBoundingClientRect();
+      return {width:(el as HTMLElement).offsetWidth,active:el.closest('[data-feature-position="0"]')!==null,
+        complete:rect.left>=track.left-1&&rect.right<=track.right+1};
     }));
-    expect(dimensions.every(({ratio,expected,clipped})=>Math.abs(ratio-expected)<.025&&!clipped)).toBeTruthy();
-    await page.locator('[data-view="spine"]').first().click();
-    await expect(track).toHaveClass(/view-spine/);
+    expect(layout.length).toBeLessThanOrEqual(5);
+    expect(layout.every(value=>value.complete)).toBeTruthy();
+    const featured=layout.find(value=>value.active)!;
+    expect(layout.filter(value=>!value.active).every(value=>value.width<featured.width)).toBeTruthy();
+    if(width===1920) {
+      const chosen=await selected.getAttribute('data-focus-key');
+      await selected.press('Enter');
+      await page.getByRole('button',{name:'Back to library'}).click();
+      await expect(selected).toHaveAttribute('data-focus-key',chosen!);
+      await expect(selected).toBeFocused();
+      await screenshot(page,'showcase');
+    }
   }
-  await page.locator('[data-view="showcase"]').first().click();
-  await screenshot(page,'showcase');
 });
 
 test('episode rows update without remounting the case and launch the selected episode',async({page})=>{
@@ -80,8 +88,8 @@ test('episode rows update without remounting the case and launch the selected ep
   await page.getByRole('button',{name:/Play The Seventh Door demo/}).click();
   const dialog=page.getByRole('dialog',{name:'Disc Launch demo'});
   await expect(dialog).toContainText('The Seventh Door');
-  await expect(dialog).toHaveCSS('--launch-duration','2400ms');
-  await expect(dialog.locator('.launch-moving-disc')).toHaveCSS('animation-duration','2.4s');
+  await expect(dialog).toHaveCSS('--launch-duration','2760ms');
+  await expect(dialog.locator('.launch-moving-disc')).toHaveCSS('animation-duration','2.76s');
   await dialog.evaluate(dialog=>{
     for(const animation of dialog.getAnimations({subtree:true})){
       animation.pause();
@@ -115,7 +123,7 @@ test('settings have one heading and accessible category selection at desktop and
   await expect(page.locator('.viewer-panel button')).toHaveCount(1);
   await page.locator('[data-launch]').click();
   const dialog=page.getByRole('dialog',{name:'Disc Launch demo'});
-  await expect(dialog).toHaveCSS('--launch-duration','4600ms');
+  await expect(dialog).toHaveCSS('--launch-duration','5290ms');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
@@ -131,7 +139,7 @@ test('Quick Disc Launch completes on its own and restores playback focus',async(
   await expect(dialog).toHaveCount(0,{timeout:4000});
   expect(Date.now()-started).toBeGreaterThanOrEqual(2200);
   await expect(play).toBeFocused();
-  await expect(page.getByText('Demo preview — Jellyfin playback is not connected yet.')).toBeVisible();
+  await expect(page.getByText('Simulated resume · Night Drive · 46:26')).toBeVisible();
 });
 
 test('mixed v1 surfaces decorate a case with no engine front cover',async({page})=>{
@@ -159,6 +167,7 @@ test('mixed v1 surfaces decorate a case with no engine front cover',async({page}
   await expect(box.locator('.cover-image')).toBeVisible();
   await expect(box.locator('.authentic-disc')).toHaveCount(1);
   const provenance=page.locator('.artwork-source');
+  await page.locator('.detail-more > summary').click();
   await provenance.locator('summary').click();
   await expect(provenance).toContainText('disc · generated');
   await screenshot(page,'movie-details');

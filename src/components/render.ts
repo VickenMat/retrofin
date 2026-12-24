@@ -17,7 +17,7 @@ export function artPosition(item: Title): string {
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
 export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster)): string {
-  return `<span class="cover-art ${item.id==='local-reference' ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
 }
 
 export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.suggestedCase): Format {
@@ -122,7 +122,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
               ${wrapUrl ? `<img draggable="false" class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
               ${back ? `<img draggable="false" class="authentic-back" src="${escapeHtml(back)}" alt="" decoding="async"/>` : ''}
-              <div class="back-copy"><small>RETROFIN ORIGINAL</small><h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div>
+              <div class="back-copy">${mediaArtIds.includes(item.id)?'<small>RETROFIN ORIGINAL</small>':''}<h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div>
             </div></div>
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
               <div class="disc" style="${artPosition(item)}">${disc ? `<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
@@ -170,7 +170,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
   const providers=item.providerLinks?.flatMap(provider=>{const url=externalLink(provider.url);return url?[`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(provider.name)}</a>`]:[];})??[];
   const resume=resumeEntry(item);
   const extras=item.features??info?.extras??[];
-  const related=relatedTitles(item,undefined,permittedTitle).filter(value=>item.kind!=='series'||value.kind==='series');
+  const related=relatedTitles(item,undefined,value=>(item.kind!=='series'||value.kind==='series')&&Boolean(permittedTitle?.(value)??true));
   return `<main id="main" class="detail polish-detail screening-detail ${item.kind==='series'?'series-detail':'movie-detail'}" style="${artPosition(item)}">
     <div class="detail-background" aria-hidden="true">${backdrop?`<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" decoding="async"/>`:''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>

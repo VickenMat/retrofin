@@ -11,7 +11,7 @@ test('display geometry is uniform across formats and all physical shelf views',a
   await page.goto('/');
   for(const zoom of [1,.9,1.25]){
     await page.evaluate(level=>{document.documentElement.style.zoom=String(level);},zoom);
-    for(const view of ['cover','showcase','spine']){
+    for(const view of ['cover','spine']){
       await page.locator(`[data-view="${view}"]`).click();
       const shelf=page.locator('[data-shelf=movies]');
       const dimensions=await shelf.locator('.case-shell').evaluateAll(items=>items.map(item=>{
@@ -51,25 +51,26 @@ test('Continue Watching resumes the chosen episode directly and restores focus',
   await expect(page.getByText('Simulated resume · A Room for Rain · 10:42').last()).toBeVisible();
 });
 
-test('shelf controls sit above the track, scroll complete cases, and hide when unnecessary',async({page})=>{
+test('shelves drag horizontally while View all opens the library',async({page})=>{
   await page.setViewportSize({width:800,height:900});
   await page.goto('/');
   const shelf=page.locator('[data-shelf=movies]');
   const track=shelf.locator('.shelf-track');
   const next=shelf.getByRole('button',{name:'Next case'});
-  await expect(next).toBeVisible();
-  await expect.poll(()=>shelf.evaluate(el=>{
-    const actions=el.querySelector('.shelf-actions')!.getBoundingClientRect();
-    const cases=el.querySelector('.shelf-track')!.getBoundingClientRect();
-    return actions.bottom <= cases.top+1;
-  })).toBeTruthy();
-  await next.click();
+  await expect(next).toHaveCount(0);
+  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
+  await track.scrollIntoViewIfNeeded();
+  const bounds=(await track.boundingBox())!;
+  await page.mouse.move(bounds.x+bounds.width*.68,bounds.y+bounds.height*.5);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x+bounds.width*.24,bounds.y+bounds.height*.5,{steps:10});
+  await page.mouse.up();
   await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(5);
   await shelf.getByRole('button',{name:/View all New Releases \(Movies\)/}).click();
   await expect(page.getByRole('heading',{name:/Movies/}).first()).toBeVisible();
   await page.getByRole('button',{name:'Home',exact:true}).click();
   await page.setViewportSize({width:2600,height:1080});
-  await expect(shelf.locator('.shelf-paging')).toBeHidden();
+  await expect(shelf.locator('.shelf-paging')).toHaveCount(0);
 });
 
 test('details render the selected backdrop and scroll complete cast cards at mobile width',async({page})=>{
@@ -77,7 +78,7 @@ test('details render the selected backdrop and scroll complete cast cards at mob
   await page.goto('/#atlas-house');
   await expect(page.locator('.detail-background img')).toHaveAttribute('src','/art/backdrops/atlas-house.webp');
   await expect(page.locator('.detail-background')).toHaveCSS('position','absolute');
-  await expect(page.locator('#case-instructions')).toHaveClass(/sr-only/);
+  await expect(page.getByText(/Drag to turn|Tap to open/i)).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Back to library'})).toHaveCSS('border-top-width','0px');
   const row=page.locator('[data-cast-track]');
   await row.focus();
@@ -130,6 +131,7 @@ test('touch can preview a spine and activate the same title on the second tap',a
     const page=await context.newPage();
     await page.goto('/');
     await page.locator('[data-view="spine"]').tap();
+    if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
     const card=page.locator('[data-focus-key="movies:night-drive"]');
     await card.tap();
     await expect(page.getByRole('tooltip')).toContainText('Night Drive');
@@ -181,7 +183,7 @@ test('Disc Launch aligns an opaque disc behind the player face and keeps Skip im
   const dialog=page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const layout=await dialog.evaluate(async el=>{
-    for(const motion of el.getAnimations({subtree:true})){motion.pause();motion.currentTime=1824;}
+    for(const motion of el.getAnimations({subtree:true})){motion.pause();motion.currentTime=2070;}
     await new Promise(requestAnimationFrame);
     const stage=el.querySelector('.disc-launch-scene')!.getBoundingClientRect();
     const disc=el.querySelector('.launch-moving-disc')!;

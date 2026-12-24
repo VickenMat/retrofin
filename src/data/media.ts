@@ -39,6 +39,7 @@ const demo4k = new Set(['night-drive', 'silverline', 'sunward', 'northbound']);
 for (const [index,item] of titles.entries()) {
   if (item.kind === 'movie') item.resolution = demo4k.has(item.id) ? 2160 : 1080;
   item.genres = index % 4 === 0 ? ['Adventure'] : index % 5 === 0 ? ['Drama'] : [];
+  item.studio=['Horizon Pictures','Northlight Films','Arcway Studio'][index%3];
   item.tags = [item.shelf, index % 2 === 0 ? 'Critics pick' : 'Family night'];
   item.features = index % 3 === 0 ? ['Commentary','Behind the scenes'] : index % 3 === 1 ? ['Behind the scenes'] : [];
   item.videoType = index % 4 === 0 ? '4K feature' : 'Feature';

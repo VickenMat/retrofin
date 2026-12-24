@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { titles, type Title } from './media.ts';
-import { defaultLibraryPrefs, filterCatalog, groupCatalog, normalizePrefs, sortCatalog } from './catalog.ts';
+import { defaultLibraryPrefs, filterCatalog, filterOptions, groupCatalog, normalizePrefs, sortCatalog } from './catalog.ts';
 const context={favorites:new Set(['night-drive']),watched:new Set(['moon-garden'])};
 test('genre groups include multi-genre media and sort alphabetically',()=>{
  const extra:Title={...titles[0]!,id:'extra',name:'A Test Case',genres:['Drama']};
@@ -38,4 +38,17 @@ test('the primary genre is deterministic and a valid override is respected', () 
  assert.deepEqual(groups({...context,genreOverrides:{multiple:'Wrong'}}),['Action']);
  assert.deepEqual(groups({...context,allGenres:true}),['Action','Drama','Mystery']);
  assert.equal(filterCatalog([item],{genre:['Drama']},context).length,1);
+});
+
+
+test('filter choices omit unavailable facts and release dates sort within a year',()=>{
+  const early:Title={...titles[0]!,premiereDate:'1987-04-05'};
+  const late:Title={...early,id:'late',premiereDate:'1987-10-10'};
+  const unknown:Title={...early,id:'unknown',resolution:undefined,hdr:undefined,audioLanguages:undefined,
+    studio:undefined,studios:undefined,communityRating:undefined,premiereDate:undefined};
+  const facets=filterOptions([unknown],context);
+  for(const key of ['resolution','hdr','audio','studio','communityRating'] as const)assert.deepEqual(facets[key],[]);
+  assert.deepEqual(filterCatalog([early,unknown],{hdr:['HDR10']},context).map(value=>value.id),[early.id]);
+  assert.deepEqual(sortCatalog([late,early],'releaseDate',false,context).map(value=>value.id),[early.id,late.id]);
+  assert.deepEqual(sortCatalog([unknown,early],'communityRating',true,context).map(value=>value.id),[early.id,unknown.id]);
 });

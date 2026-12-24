@@ -32,38 +32,73 @@ export function genreMembership(item: Title, context: QueryContext): string[] {
 }
 const seeded=(id:string)=>{let h=2166136261;for(let i=0;i<id.length;i++)h=Math.imul(h^id.charCodeAt(i),16777619);return h>>>0;};
 const parseRuntime=(value:string)=>{const h=/([0-9]+)h/.exec(value),m=/([0-9]+)m/.exec(value);return (h?Number(h[1])*60:0)+(m?Number(m[1]):0);};
-export function metadata(item:Title,context:QueryContext) {
-  const index=seeded(item.id), details=titles.length>100?{studio:['Horizon Pictures','Northlight Films','Arcway Studio'][index%3],director:['Elena Brooks','Nolan Reeves','Sofia Marin','Daniel Kessler','Mina Cho'][index%5]}:demoDetails(item), collection=collections.find(c=>c.itemIds.includes(item.id));
-  const genres=titleGenres(item);
-  return {
-    genre:genres, studio:item.studio||details.studio, director:item.director||details.director, franchise:item.franchise||collection?.name||'',
-    year:String(item.year), parentalRating:item.rating, decade:`${Math.floor(item.year/10)*10}s`, rating:item.rating, tag:item.tags||[item.shelf],
-    status:item.kind==='series'?(item.status||'Continuing'):'',feature:item.features||[],videoType:item.videoType||'Video',
-    resolution:String(item.resolution||1080)+'p',hdr:item.hdr||'SDR',audio:item.audioLanguages||['English'],subtitle:item.subtitleLanguages||['English'],
-    caseType:visualFormat(item,context.overrides?.[item.id]),artwork:context.artwork?.has(item.id)?'Available':'Basic fallback',authenticity:context.artwork?.get(item.id)||'Basic fallback',
-    watched:context.watched.has(item.id)?'Yes':'No',unwatched:context.watched.has(item.id)?'No':'Yes',
-    inProgress:item.progress&&item.progress>0&&item.progress<100?'Yes':'No',favorites:context.favorites.has(item.id)?'Yes':'No',
-    communityRating:item.communityRating??(6+(index%34)/10),criticRating:item.criticRating??(50+index%45),
-    dateAdded:item.dateAdded||`${Math.min(2025,item.year+1)}-01-01`,dateShowAdded:item.dateShowAdded||item.dateAdded||`${item.year}-02-01`,
-    dateEpisodeAdded:item.dateEpisodeAdded||item.dateAdded||`${item.year}-03-01`,datePlayed:item.datePlayed||'',runtime:parseRuntime(item.runtime),random:index
-  };
+type CatalogValue = string | number | readonly string[];
+type CatalogKey = FilterKey | Exclude<SortBy,'name'> | 'director' | 'franchise';
+
+function catalogValue(item:Title,key:CatalogKey,context:QueryContext):CatalogValue {
+  switch(key){
+    case 'genre': return titleGenres(item);
+    case 'studio': return item.studios?.length?item.studios:item.studio??'';
+    case 'director': return item.director??(titles.length<100&&titles.includes(item)?demoDetails(item).director:'');
+    case 'franchise': return item.franchise??collections.find(collection=>collection.itemIds.includes(item.id))?.name??'';
+    case 'year': return item.year?String(item.year):'';
+    case 'releaseDate': return item.premiereDate??(item.year?String(item.year):'');
+    case 'parentalRating':
+    case 'rating': return item.rating;
+    case 'decade': return item.year?`${Math.floor(item.year/10)*10}s`:'';
+    case 'tag': return item.tags??[];
+    case 'status': return item.kind==='series'?item.status??'':'';
+    case 'feature': return item.features??[];
+    case 'videoType': return item.videoType??'';
+    case 'resolution': return item.resolution?`${item.resolution}p`:'';
+    case 'hdr': return item.hdr??'';
+    case 'audio': return item.audioLanguages??[];
+    case 'subtitle': return item.subtitleLanguages??[];
+    case 'caseType': return visualFormat(item,context.overrides?.[item.id]);
+    case 'artwork': return context.artwork?.has(item.id)?'Available':'Basic fallback';
+    case 'authenticity': return context.artwork?.get(item.id)??'Basic fallback';
+    case 'watched': return context.watched.has(item.id)?'Yes':'No';
+    case 'unwatched': return context.watched.has(item.id)?'No':'Yes';
+    case 'inProgress': return item.progress&&item.progress>0&&item.progress<100?'Yes':'No';
+    case 'favorites': return context.favorites.has(item.id)?'Yes':'No';
+    case 'communityRating': return item.communityRating??'';
+    case 'criticRating': return item.criticRating??'';
+    case 'dateAdded': return item.dateAdded??'';
+    case 'dateShowAdded': return item.dateShowAdded??'';
+    case 'dateEpisodeAdded': return item.dateEpisodeAdded??'';
+    case 'datePlayed': return item.datePlayed??'';
+    case 'runtime': return parseRuntime(item.runtime)||'';
+    case 'random': return seeded(item.id);
+  }
 }
+
+function valuesOf(value:CatalogValue):readonly string[] {
+  return typeof value==='object'?value:value===''?[]:[String(value)];
+}
+
+export function groupValues(item:Title,group:GroupBy,context:QueryContext):readonly string[] {
+  if(group==='none')return ['All titles'];
+  if(group==='genre')return genreMembership(item,context);
+  const values=valuesOf(catalogValue(item,group,context));
+  return values.length?values:['Unknown'];
+}
+
 export function filterCatalog(items:readonly Title[],filters:Filters,context:QueryContext,genre=''):Title[] {
   const active=Object.entries(filters).filter(([,values])=>values?.length) as [FilterKey,string[]][];
   if(!active.length&&!genre)return [...items];
-  return items.filter(item=>{const meta=metadata(item,context);if(genre&&!meta.genre.includes(genre))return false;
-    return active.every(([key,values])=>{const raw=meta[key];const actual=Array.isArray(raw)?raw.map(String):[String(raw)];return values.some(value=>actual.includes(value));});
-  });
+  return items.filter(item=>(!genre||titleGenres(item).includes(genre))&&
+    active.every(([key,values])=>valuesOf(catalogValue(item,key,context)).some(value=>values.includes(value))));
 }
 export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=false,context:QueryContext={favorites:new Set(),watched:new Set()}):Title[] {
   if(sortBy==='name')return [...items].sort((a,b)=>(descending?-1:1)*alpha(a.name,b.name) || alpha(a.id,b.id));
-  const key = sortBy === 'releaseDate' ? 'year' : sortBy;
+  const key = sortBy;
   // Name is the default path. Avoid constructing metadata for every item in a large library.
   const entries = items.map((item, index) => ({
     item, index,
-    value: key === 'random' ? seeded(item.id) : metadata(item, context)[key]
+    value: catalogValue(item,key,context)
   }));
   entries.sort((a, b) => {
+    if((a.value==='')!==(b.value===''))return a.value===''?1:-1;
     const comparison = typeof a.value === 'number' && typeof b.value === 'number'
       ? a.value - b.value
       : alpha(String(a.value), String(b.value));
@@ -74,14 +109,18 @@ export function sortCatalog(items:readonly Title[],sortBy:SortBy,descending=fals
 export function groupCatalog(items:readonly Title[],groupBy:GroupBy,sortBy:SortBy,descending:boolean,context:QueryContext):CatalogGroup[] {
   if(groupBy==='none')return [{key:'All titles',items:sortCatalog(items,sortBy,descending,context)}];
   const groups=new Map<string,Title[]>();
-  for(const item of items){const value=groupBy==='genre'?genreMembership(item,context):metadata(item,context)[groupBy];for(const key of Array.isArray(value)?value:[value||'Unknown']){
+  for(const item of items)for(const key of groupValues(item,groupBy,context)){
     if(!groups.has(key))groups.set(key,[]);groups.get(key)!.push(item);
-  }}
+  }
   return [...groups].sort(([a],[b])=>alpha(a,b)).map(([key,values])=>({key,items:sortCatalog(values,sortBy,descending,context)}));
 }
 export function filterOptions(items:readonly Title[],context:QueryContext):Partial<Record<FilterKey,string[]>> {
   const sets=Object.fromEntries(filterKeys.map(key=>[key,new Set<string>(['watched','unwatched','inProgress','favorites'].includes(key)?['Yes','No']:[])])) as Record<FilterKey,Set<string>>;
-  for(const item of items){const meta=metadata(item,context);for(const key of filterKeys){const raw=meta[key];for(const value of Array.isArray(raw)?raw:[raw])if(String(value))sets[key].add(String(value));}}
+  for(const item of items)for(const key of filterKeys){
+    const value=catalogValue(item,key,context);
+    if(typeof value==='object'){for(const entry of value)if(entry)sets[key].add(entry);}
+    else if(value!=='')sets[key].add(String(value));
+  }
   return Object.fromEntries(filterKeys.map(key=>[key,[...sets[key]].sort(alpha)])) as Partial<Record<FilterKey,string[]>>;
 }
 export const hasActiveFilters=(prefs:LibraryPrefs)=>Boolean(prefs.genre||prefs.groupValue||prefs.alpha||Object.values(prefs.filters).some(v=>v?.length));

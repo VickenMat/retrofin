@@ -12,6 +12,8 @@ export class FeatureShelf {
   private rows=new Map<string,{catalog:FeatureCatalog;index:number}>();
   private selections=new Map<string,string>();
 
+  constructor(private motionAllowed:()=>boolean) {}
+
   clear():void {this.rows.clear();}
 
   build(id:string,catalog:FeatureCatalog,focusKey:string|null):string {
@@ -32,8 +34,15 @@ export class FeatureShelf {
     const index=Math.max(0,Math.min(row.catalog.length-1,row.index+direction));
     if(index!==row.index){
       row.index=index;
+      this.selections.delete(id);
       this.selections.set(id,row.catalog.key(index));
+      const oldest=this.selections.keys().next();
+      if(this.selections.size>128&&!oldest.done)this.selections.delete(oldest.value);
       shelf.innerHTML=this.contents(row);
+      const track=shelf.querySelector('.feature-track');
+      if(this.motionAllowed()){
+        track?.animate([{transform:`translateX(${direction<0?-9:9}px)`,opacity:.87},{transform:'translateX(0)',opacity:1}],{duration:150,easing:'ease-out'});
+      }
       shelf.querySelector<HTMLElement>('[data-feature-position="0"] .browse-target')?.focus({preventScroll:true});
     }
     return true;

@@ -1,3 +1,4 @@
+import { libraryPanel, setGroup } from './library-controls';
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,10 +8,12 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
  await page.setViewportSize({width:1920,height:1080});await page.goto('/');
  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
- await page.locator('[data-library-group]').selectOption('genre');
+ await setGroup(page,'genre');
  await expect(page.locator('.shelf-section[data-shelf="Adventure"]')).toBeVisible();
- await expect(page.locator('[data-library-sort]')).toHaveValue('name');
- await page.locator('[data-alpha="N"]').click();await expect(page.locator('.wall-mode')).toBeVisible();await expect(page.locator('.active-filters')).toContainText('Letter: N');await page.locator('[data-clear-alpha]').click();
+ const sort=await libraryPanel(page,'sort');
+ await expect(sort.locator('[data-library-sort]')).toHaveValue('name');
+ await sort.locator('[data-alpha="N"]').click();await sort.locator('[data-close-library]').click();
+ await expect(page.locator('.wall-mode')).toBeVisible();await expect(page.locator('.active-filters')).toContainText('Letter: N');await page.locator('[data-clear-alpha]').click();
  await page.screenshot({path:join(artifactDir,'movies-grouped.png'),animations:'disabled'});
  await page.locator('[data-group-value="Drama"]').first().click();
  await expect(page.locator('.wall-mode')).toBeVisible();
@@ -19,14 +22,17 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
  await page.screenshot({path:join(artifactDir,'drama-wall.png'),animations:'disabled'});
  const card=page.locator('.wall-track .media-card').first();await card.focus();const key=await card.getAttribute('data-focus-key');await card.click();
  await page.getByRole('button',{name:'Back to library'}).click();await expect(page.locator(`[data-focus-key="${key}"]`)).toBeFocused();
- await page.locator('[data-clear-group]').click();await page.locator('[data-library-group]').selectOption('none');
- await page.locator('[data-library-sort]').selectOption('releaseDate');await page.locator('[data-sort-order]').click();
+ await page.locator('[data-clear-group]').click();await setGroup(page,'none');
+ await libraryPanel(page,'sort');await sort.locator('[data-library-sort]').selectOption('releaseDate');await sort.locator('[data-sort-order]').click();
+ await sort.locator('[data-close-library]').click();
  await expect(page.locator('.wall-track .media-card').first()).toHaveAttribute('data-open','sunward');
- await page.locator('[data-filter-toggle]').click();await page.locator('[data-library-filter="favorites"][value="Yes"]').check();
+ const filters=await libraryPanel(page,'filters');await filters.locator('[data-library-filter="favorites"][value="Yes"]').check();
+ await filters.locator('[data-close-library]').click();
  await expect(page.locator('.active-filters')).toContainText('Favorites: Yes');await expect(page.locator('.empty-state')).toBeVisible();
  await page.locator('[data-reset-filters]').click();await expect(page.locator('.active-filters')).toHaveCount(0);
  await page.reload();await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
- await expect(page.locator('[data-library-group]')).toHaveValue('none');await expect(page.locator('[data-library-sort]')).toHaveValue('releaseDate');
+ const view=await libraryPanel(page,'view');await expect(view.locator('[data-library-group]')).toHaveValue('none');await view.locator('[data-close-library]').click();
+ await libraryPanel(page,'sort');await expect(sort.locator('[data-library-sort]')).toHaveValue('releaseDate');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });
 
@@ -57,7 +63,7 @@ for(const theme of benchmarkThemes)for(const grouped of benchmarkLayouts)for(con
   observer.disconnect();return {count,renderMs,nodes,cards,focusMs,frames,droppedFrames:frames.filter(value=>value>20).length,longTasks,heap};
  },{count,grouped});
  const sorted=[...result.frames].sort((a,b)=>a-b);const p95=sorted[Math.floor(sorted.length*.95)];
- const output=join(process.cwd(),'test-artifacts','collection-wall','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+ const output=join(process.cwd(),'test-artifacts','experience-refinement','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
  mkdirSync(output,{recursive:true});
  writeFileSync(join(output,`synthetic-${count}-${grouped?'grouped':'wall'}.json`),JSON.stringify({...result,p95},null,2));
  expect(result.cards).toBeLessThan(250);expect(result.nodes).toBeLessThan(10000);
@@ -87,7 +93,6 @@ test('selected case interaction timing, reduced motion and request activity',asy
 test('mobile filtered wall fits complete cases without page overflow',async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.goto('/');
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
- await page.locator('[data-library-group]').selectOption('none');
  await expect(page.locator('.wall-track').first().locator('.media-card')).toHaveCount(3);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
  await page.screenshot({path:join(artifactDir,'mobile-wall.png'),animations:'disabled'});
@@ -96,7 +101,6 @@ test('mobile filtered wall fits complete cases without page overflow',async({pag
 
 test('large ungrouped wall loads the next batch and keeps directional focus',async({page})=>{
  await page.goto('/');await page.evaluate(()=>{(window as Window & {__retrofinBenchmark:{setSyntheticCount:(count:number)=>number}}).__retrofinBenchmark.setSyntheticCount(1000);});
- await page.locator('[data-library-group]').selectOption('none');
  await expect(page.locator('.wall-track .media-card')).toHaveCount(48);
  await page.locator('[data-load-more]').click();
  await expect(page.locator('.wall-track .media-card')).toHaveCount(96);

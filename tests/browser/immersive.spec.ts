@@ -121,5 +121,5 @@ test('Disc Launch remains skippable and reports simulated playback', async ({pag
   await expect(page.locator('.launch-deck')).toBeVisible();
   await shot(page,'disc-launch');
   await page.getByRole('button',{name:'Skip animation'}).click();
-  await expect(page.getByText('Jellyfin playback is not connected yet.')).toBeVisible();
+  await expect(page.getByText('Simulated resume · Night Drive · 46:26')).toBeVisible();
 });

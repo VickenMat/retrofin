@@ -1,3 +1,4 @@
+import { setGroup } from './library-controls';
 import { expect, test } from '@playwright/test';
 
 for (const [legacy,theme,label] of [
@@ -66,7 +67,7 @@ for(const theme of ['store','collector','theater']){
     await page.getByRole('button',{name:'Skip animation'}).click();
     await expect(page.getByText('Simulated resume · A Room for Rain · 10:42')).toBeVisible();
     await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
-    await page.locator('[data-library-group]').selectOption('genre');
+    await setGroup(page,'genre');
     await page.locator('[data-group-value="Adventure"]').click();
     await expect(page.locator('.wall-track').first()).toBeVisible();
     await page.setViewportSize({width:390,height:844});

@@ -31,11 +31,10 @@ test('first, middle and last cases have hover clearance along a scrolled shelf',
   ] as const){
     const row=page.locator(`[data-shelf="${id}"]`);
     const track=row.locator('.shelf-track');
-    const next=row.getByRole('button',{name:'Next case'});
-    await expect(next).toBeVisible();
+    await expect(row.getByRole('button',{name:'Next case'})).toHaveCount(0);
     for(const [index,key] of keys.entries()){
       if(index===2){
-        await next.click();
+        await track.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'}));
         await expect.poll(()=>track.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
       }
       const card=row.locator(`[data-focus-key="${key}"]`);
@@ -98,3 +97,66 @@ for(const theme of ['store','collector','theater']) {
     await expect(page.getByRole('dialog')).toContainText('Simulated playback');
   });
 }
+
+
+test('partially hidden top shelf lifts below the sticky header without moving the scroll position',async({page})=>{
+  await page.setViewportSize({width:920,height:800});
+  await openHome(page);
+  const card=page.locator('[data-focus-key="libraries:series"]');
+  const face=card.locator('.case-shell');
+  const start=await card.evaluate(el=>{
+    const header=document.querySelector('.site-header')!.getBoundingClientRect();
+    window.scrollBy({top:el.getBoundingClientRect().top-header.bottom-5,behavior:'instant'});
+    return window.scrollY;
+  });
+  const pointer=(await face.boundingBox())!;
+  await page.mouse.move(pointer.x+pointer.width*.5,pointer.y+pointer.height*.5);
+  await expect.poll(()=>card.evaluate(el=>parseFloat(el.style.getPropertyValue('--pointer-clearance')))).toBeGreaterThan(0);
+  await expect.poll(()=>face.evaluate(el=>el.getBoundingClientRect().top-document.querySelector('.site-header')!.getBoundingClientRect().bottom)).toBeGreaterThan(2);
+  expect(await page.evaluate(()=>window.scrollY)).toBe(start);
+});
+
+test('automatic opening can be turned off independently and the expanded booklet returns focus',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('retrofin:settings',JSON.stringify({autoOpen:false})));
+  await page.goto('/#night-drive');
+  const stage=page.locator('.viewer-stage');
+  await expect(stage).toHaveAttribute('data-reveal','turn');
+  await page.locator('.viewer-rotator').evaluate(el=>el.getAnimations()[0].finish());
+  await expect(stage).not.toHaveClass(/case-open/);
+  await page.getByRole('button',{name:'Open case'}).click();
+  await expect(stage).toHaveClass(/case-open/);
+  await page.locator('.detail-more > summary').click();
+  const read=page.getByRole('button',{name:'Read printed insert'});
+  await read.click();
+  const booklet=page.getByRole('dialog',{name:'Night Drive printed insert'});
+  await expect(booklet).toContainText('The Late Shift');
+  await page.keyboard.press('Escape');
+  await expect(booklet).toHaveCount(0);
+  await expect(read).toBeFocused();
+});
+
+
+test('directional remote changes Sort and Back returns to its trigger',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('retrofin:settings',JSON.stringify({mode:'tenfoot'})));
+  await openHome(page);
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
+  const trigger=page.locator('[data-library-panel="sort"]');
+  await trigger.click();
+  const sort=page.locator('[data-library-sort]');
+  await sort.focus();
+  await page.evaluate(()=>{
+    const buttons=Array.from({length:17},()=>({pressed:false}));
+    Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[{buttons}]});
+    Object.assign(window,{retroshelfRemote(index:number){for(const [i,button] of buttons.entries())button.pressed=i===index;}});
+    window.dispatchEvent(new Event('gamepadconnected'));
+  });
+  const button=(index:number)=>page.evaluate(i=>(window as Window&{retroshelfRemote(index:number):void}).retroshelfRemote(i),index);
+  await button(15);
+  await expect(sort).toHaveValue('random');
+  await expect(sort).toBeFocused();
+  await button(-1);
+  await page.waitForTimeout(135);
+  await button(1);
+  await expect(page.locator('.library-panel')).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

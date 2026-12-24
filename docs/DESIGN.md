@@ -130,3 +130,12 @@ The new product assets are the three WebPs supplied in RetroFin-Showcase. Room c
 ## Showcase
 
 Concept A presents one face-out case, inward-facing neighbors and a shared ledge. The paper card uses title metadata and progress from the current selection. The active result set keeps its sort and filters, and each shelf renders at most five cases. Narrow shelves show three or one complete case. There is no automatic advance. Concept B, the Flip Bin, is an alternative for a later review. Concept C, the Screening Room, informed the details composition. The concept images remain local.
+
+
+## Experience refinement review
+
+Video Store uses the supplied blue painted masonry with a photographic ceiling and carpet. Modern Collector uses a repeatable neutral wall section that carries the window edge down the collection. Private Theater repeats the acoustic wall and side uprights between the upper sconces and lower seating. The wall can grow with the catalog while the upper and lower room sections remain at their actual boundaries. The Performance preset suppresses room photography.
+
+Concept A drives the Showcase feature shelf. Selection follows the current order or filter, with locally restored selection and neutral title facts. Concept B is available in the local design package for later review. Concept C informs the two-column detail view, its title backdrop and the emphasis on playback and metadata next to the physical case.
+
+The printed insert uses available chapters, a selected season's episodes, or a collectible art page. An approved Cover Engine insert surface can overlay the generated layout. Full-size inspection uses the same source as the case. Details prefer same-origin backdrops and posters with basic fallbacks. The selected CSS 3D case performs a single front-to-front turn, then opens if enabled. Disc Launch uses available selected artwork and a timed disc-to-slot path with housing occlusion, with 2.76-second Quick and 5.29-second Cinematic modes. Playback and resume remain labelled demo interactions.

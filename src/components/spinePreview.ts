@@ -36,6 +36,8 @@ export class SpinePreview {
     window.visualViewport?.addEventListener('resize',()=>{if(this.box)this.place();});
   }
 
+  get focusKey():string|undefined {return this.anchor?.dataset.focusKey;}
+
   /** The first touch reveals a spine; a second touch activates the same case. */
   touch(card:HTMLElement):boolean {
     if(!card.matches(spineSelector)) return false;
