@@ -24,6 +24,8 @@ export interface CoverCatalog {
   entries: ReadonlyMap<string, CatalogEntryV1>;
 }
 
+export const emptyCatalog: CoverCatalog = { scoped: true, identities: Object.freeze(Object.create(null)), entries: new Map() };
+
 export function catalogView(read: () => CoverCatalog): CoverCatalog {
   const identities = new Proxy<Record<string, MediaIdentity>>(Object.create(null), {
     get: (_, key) => typeof key === 'string' ? read().identities[key] : undefined,

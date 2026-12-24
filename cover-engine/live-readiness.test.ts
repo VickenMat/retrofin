@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import sharp from 'sharp';
 import { issueArtworkGrant } from './artwork-grant.ts';
 import { startCoverServer } from './server.ts';
@@ -80,6 +81,18 @@ test('the realistic catalog preserves approved editions, groups episodes and enf
     const poster = await (await get(route)).json() as ArtworkManifest;
     assert.equal(poster.presentation, 'basic');
     assert.equal(poster.catalog?.imageTags?.Primary, 'new-fixture-poster');
+
+    scenario.movies[0]!.Etag = 'fixture-changed-before-publication';
+    scenario.movies[0]!.ImageTags = { Primary: 'fixture-retry-poster' };
+    const interrupted = sync.sync();
+    const rejection = assert.rejects(interrupted);
+    while (sync.syncing && sync.status().progress?.phase !== 'publishing') await nextTurn();
+    assert.equal(sync.status().progress?.phase, 'publishing');
+    sync.cancel();
+    await rejection;
+    assert.equal(sync.catalog.entries.has(firstMovie), false);
+    await sync.sync();
+    assert.equal(sync.catalog.entries.get(firstMovie)?.jellyfin?.imageTags?.Primary, 'fixture-retry-poster');
 
     fixture.state.libraries = [collectionLibrary];
     await assert.rejects(sync.testConnection(), /no longer accessible/);

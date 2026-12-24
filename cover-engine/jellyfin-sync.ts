@@ -9,6 +9,7 @@ type Settings = { selected: string[]; automatic: boolean; intervalMinutes: numbe
 type Operation = 'test' | 'sync' | 'probe' | 'preview';
 type Progress = { phase: 'checking' | 'reading' | 'committing' | 'publishing'; libraryId?: string; scanned: number; detailed: number; failed: number };
 type RunCounts = { failed: number; added: number; changed: number; removed: number; unchanged: number; detailed: number };
+type RunMetrics = { durationMs: number; cpuMs: number; sampledPeakRss: number; databaseGrowthBytes: number };
 const defaults: Settings = { selected: [], automatic: false, intervalMinutes: 30 };
 const maxItems = 250_000;
 const cases: CaseType[] = ['dvd', 'bluray', 'uhd', 'series_box', 'season', 'collection_box'];
@@ -63,6 +64,8 @@ export class JellyfinSync {
   }
 
   get configured() { return Boolean(this.client); }
+  get catalogIdle() { return this.ready && !this.active; }
+  get syncing() { return this.active?.kind === 'sync'; }
 
   async install(candidate: JellyfinClient, save: (client: JellyfinClient) => Promise<JellyfinClient>, expectedServerId?: string) {
     await this.begin('test', async signal => {
@@ -180,10 +183,16 @@ export class JellyfinSync {
   }
 
   private async verify(signal: AbortSignal) {
-    this.connection = undefined;
     if (!this.client) throw new JellyfinError('Save and test the Jellyfin connection first.');
-    const tested = await this.client.connect(signal);
-    this.bind(tested);
+    let tested;
+    try {
+      tested = await this.client.connect(signal);
+      signal.throwIfAborted();
+      this.bind(tested);
+    } catch (error) {
+      if (!signal.aborted) this.connection = undefined;
+      throw error;
+    }
     this.connection = tested;
     const allowed = new Set(tested.libraries.map(library => library.id));
     if (this.settings.selected.some(id => !allowed.has(id))) {
@@ -204,16 +213,20 @@ export class JellyfinSync {
 
   manifestStatus() {
     const row = this.store.db.prepare("SELECT finished FROM jf_runs WHERE state='completed' ORDER BY id DESC LIMIT 1").get();
-    return { lastSuccessfulAt: row ? Number(row.finished) : null, syncing: this.active?.kind === 'sync' };
+    return { lastSuccessfulAt: row ? Number(row.finished) : null, syncing: this.syncing };
   }
 
   status() {
     const db = this.store.db;
     const last = db.prepare("SELECT MAX(finished) AS ts FROM jf_runs WHERE state='completed'").get()?.ts ?? null;
     const history = db.prepare('SELECT id,started,finished,state,full,counts,error FROM jf_runs ORDER BY id DESC LIMIT 20').all()
-      .map(row => ({ id: Number(row.id), started: Number(row.started), finished: row.finished === null ? null : Number(row.finished),
-        state: String(row.state), error: typeof row.error === 'string' ? row.error : null,
-        full: Boolean(row.full), counts: row.counts ? { failed: 0, ...JSON.parse(String(row.counts)) } as RunCounts : null }));
+      .map(row => {
+        const payload = row.counts ? { failed: 0, ...JSON.parse(String(row.counts)) } as RunCounts & { metrics?: RunMetrics } : undefined;
+        const { metrics, ...counts } = payload ?? {};
+        return { id: Number(row.id), started: Number(row.started), finished: row.finished === null ? null : Number(row.finished),
+          state: String(row.state), error: typeof row.error === 'string' ? row.error : null,
+          full: Boolean(row.full), counts: payload ? counts as RunCounts : null, metrics: metrics ?? null };
+      });
     return { configured: this.configured, ready: this.ready, operation: this.active?.kind ?? null, error: this.lastError ?? null,
       serverName: this.connection?.serverName ?? null, serverUrl: this.client?.location ?? null, serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
       libraries: this.connection?.libraries ?? [], settings: this.settings, lastSync: last, nextSync: this.scheduledAt, history, progress: this.progress ?? null,
@@ -285,6 +298,14 @@ export class JellyfinSync {
     const latestFull = Number(db.prepare("SELECT MAX(finished) AS ts FROM jf_runs WHERE state='completed' AND full=1").get()?.ts ?? 0);
     const full = force || Date.now() - latestFull >= 24 * 60 * 60 * 1000;
     const run = db.prepare("INSERT INTO jf_runs(started,state,full) VALUES(?,'running',?)").run(Date.now(), Number(full)).lastInsertRowid;
+    const clock = performance.now();
+    const cpuStart = process.cpuUsage();
+    const pages = db.prepare('PRAGMA page_count');
+    const initialPages = Number(pages.get()?.page_count ?? 0);
+    const pageBytes = Number(db.prepare('PRAGMA page_size').get()?.page_size ?? 0);
+    let sampledPeakRss = process.memoryUsage.rss();
+    const sample = () => { sampledPeakRss = Math.max(sampledPeakRss, process.memoryUsage.rss()); };
+    const sampler = setInterval(sample, 100).unref();
     db.exec('DELETE FROM jf_stage; DELETE FROM jf_stage_membership');
     try {
       const connection = await this.verify(signal);
@@ -345,13 +366,17 @@ export class JellyfinSync {
         throw new JellyfinError('Jellyfin library access changed during synchronization.', 403);
       }
       signal.throwIfAborted();
+      sample();
       const scalar = (sql: string) => Number(db.prepare(sql).get()?.n ?? 0);
-      const added = scalar('SELECT COUNT(*) n FROM jf_stage s WHERE NOT EXISTS (SELECT 1 FROM jf_items i WHERE i.id=s.id)');
-      const changed = scalar('SELECT COUNT(*) n FROM jf_stage s JOIN jf_items i ON s.id=i.id WHERE s.record<>i.record');
+      const comparison = db.prepare(`SELECT COUNT(*) AS total, COALESCE(SUM(i.id IS NULL),0) AS added,
+        COALESCE(SUM(s.record<>i.record),0) AS changed,
+        MAX(i.id IS NOT NULL AND s.library_id IS NOT i.library_id) AS moved
+        FROM jf_stage s LEFT JOIN jf_items i ON s.id=i.id`).get();
+      const added = Number(comparison?.added);
+      const changed = Number(comparison?.changed);
       const removed = scalar('SELECT COUNT(*) n FROM jf_items i WHERE NOT EXISTS (SELECT 1 FROM jf_stage s WHERE s.id=i.id)');
-      const counts = { added, changed, removed, failed, unchanged: scalar('SELECT COUNT(*) n FROM jf_stage') - added - changed, detailed };
-      const movedPrimary = !!scalar(`SELECT EXISTS(SELECT 1 FROM jf_stage s JOIN jf_items i ON s.id=i.id
-        WHERE s.library_id IS NOT i.library_id) AS n`);
+      const counts = { added, changed, removed, failed, unchanged: Number(comparison?.total) - added - changed, detailed };
+      const movedPrimary = Boolean(comparison?.moved);
       const movedExtra = !!scalar(`SELECT
         EXISTS(SELECT id,library_id FROM jf_stage_membership EXCEPT SELECT id,library_id FROM jf_membership) OR
         EXISTS(SELECT id,library_id FROM jf_membership EXCEPT SELECT id,library_id FROM jf_stage_membership) AS n`);
@@ -364,15 +389,19 @@ export class JellyfinSync {
             WHERE jf_items.revision<>excluded.revision OR jf_items.record<>excluded.record OR jf_items.library_id IS NOT excluded.library_id;`);
         if (movedPrimary) db.exec(`UPDATE jf_items AS i SET library_id=s.library_id FROM jf_stage s
           WHERE s.id=i.id AND s.library_id IS NOT i.library_id;`);
-        db.prepare("UPDATE jf_runs SET finished=?,state='completed',counts=? WHERE id=?").run(Date.now(), JSON.stringify(counts), run);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
-      const publish = !this.ready || !!(added || changed || removed || movedPrimary || movedExtra);
+      const publish = !this.ready || Boolean(added || changed || removed || movedPrimary || movedExtra);
       if (publish) {
         this.progress = { phase: 'publishing', scanned: observed, detailed, failed };
         await this.publish(signal);
       }
       if (manual) db.prepare('INSERT OR REPLACE INTO jf_manual_result VALUES(1,?,?)').run(run, JSON.stringify(ids));
+      sample();
+      const cpu = process.cpuUsage(cpuStart);
+      const metrics: RunMetrics = { durationMs: Math.round(performance.now() - clock), cpuMs: Math.round((cpu.user + cpu.system) / 1000),
+        sampledPeakRss, databaseGrowthBytes: (Number(pages.get()?.page_count ?? 0) - initialPages) * pageBytes };
+      db.prepare("UPDATE jf_runs SET finished=?,state='completed',counts=? WHERE id=?").run(Date.now(), JSON.stringify({ ...counts, metrics }), run);
       this.onPublished?.(publish);
       return counts;
     } catch (error) {
@@ -381,6 +410,7 @@ export class JellyfinSync {
         state === 'cancelled' ? null : error instanceof JellyfinError ? error.message : 'Catalog synchronization failed.', run);
       throw error;
     } finally {
+      clearInterval(sampler);
       db.exec('DELETE FROM jf_stage; DELETE FROM jf_stage_membership; DELETE FROM jf_runs WHERE id NOT IN (SELECT id FROM jf_runs ORDER BY id DESC LIMIT 40);');
     }
   }

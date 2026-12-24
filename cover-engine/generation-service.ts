@@ -31,13 +31,16 @@ export class GenerationService {
     this.catalog = catalog;
     this.store = store; this.queue = new JobQueue(store); this.adapter = adapter;
     store.db.exec(`CREATE TABLE IF NOT EXISTS generation_requests (job_id TEXT PRIMARY KEY, request TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS generation_pilot (id INTEGER PRIMARY KEY CHECK(id=1), started_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS generation_cache (cache_key TEXT PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL, template TEXT NOT NULL, created_at TEXT NOT NULL);`);
   }
-  async metadata(mediaId: string) {
-    if (this.adapter) return this.adapter.getMetadata(mediaId);
+  private catalogMetadata(mediaId: string) {
     const entry = this.catalog.entries.get(mediaId);
     if (!entry) return undefined;
     return entry.jellyfin?.chapters?.length ? { ...entry.metadata, chapters: entry.jellyfin.chapters } : entry.metadata;
+  }
+  async metadata(mediaId: string) {
+    return this.adapter ? this.adapter.getMetadata(mediaId) : this.catalogMetadata(mediaId);
   }
   async enqueue(mediaId: string, options: GenerationOptions = {}) {
     const job = await this.addRequest(mediaId, options);
@@ -48,29 +51,64 @@ export class GenerationService {
     if (this.closed) throw new Error('Generation service closed');
     const meta = await this.metadata(mediaId);
     if (!meta || meta.identity.itemId !== mediaId) throw new Error('Media item not found');
-    validateMetadata(meta);
     if (this.closed) throw new Error('Generation service closed');
+    const request = this.prepareRequest(meta, options);
+    const existing = this.activeJob(mediaId);
+    if (existing) return existing;
+    this.checkCapacity(1);
+    return this.transaction(() => this.insertRequest(request));
+  }
+  private prepareRequest(meta: NormalizedMediaMetadata, options: GenerationOptions): GenerationRequest {
+    validateMetadata(meta);
     const template = options.template ?? suggestTemplate(meta);
     if (typeof template !== 'string' || !Object.hasOwn(templates, template)) throw new Error('Unknown template');
     const kinds = options.kinds ?? (options.review ? generatedKinds : legacyKinds);
     if (!Array.isArray(kinds) || !kinds.length || kinds.some(kind => !generatedKinds.includes(kind))) throw new Error('Invalid generation kinds');
-    const existing = this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
-    if (existing) return existing;
+    return { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, review: options.review, useCatalogPoster: options.useCatalogPoster, createdAt: new Date().toISOString() };
+  }
+  private activeJob(mediaId: string) {
+    return this.store.db.prepare("SELECT * FROM jobs WHERE media_id=? AND status IN ('queued','running','retry')").get(mediaId) as Job | undefined;
+  }
+  private checkCapacity(size: number) {
     const pending = this.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running','retry')").get()?.n;
-    if (Number(pending) >= 2000) throw new Error('Generation queue is full. Wait for active jobs to finish.');
-    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, review: options.review, useCatalogPoster: options.useCatalogPoster, createdAt: new Date().toISOString() };
-    const requestJson = JSON.stringify(request);
+    if (Number(pending) + size > 2000) throw new Error('Generation queue is full. Wait for active jobs to finish.');
+  }
+  private insertRequest(request: GenerationRequest) {
+    const job = this.queue.enqueue(request.metadata.identity.itemId, true);
+    this.store.db.prepare('INSERT INTO generation_requests VALUES(?,?)').run(job.id, JSON.stringify(request));
+    return job;
+  }
+  private transaction<T>(run: () => T) {
     this.store.db.exec('BEGIN');
-    let job: Job;
     try {
-      job = this.queue.enqueue(mediaId, true);
-      this.store.db.prepare('INSERT INTO generation_requests VALUES(?,?)').run(job.id, requestJson);
+      const result = run();
       this.store.db.exec('COMMIT');
+      return result;
     } catch (error) {
       this.store.db.exec('ROLLBACK');
       throw error;
     }
-    return job;
+  }
+  pilotStartedAt() {
+    return this.store.db.prepare('SELECT started_at FROM generation_pilot WHERE id=1').get()?.started_at ?? null;
+  }
+  enqueuePilot(movies: { mediaId: string; kinds: GeneratedKind[] }[]) {
+    if (this.closed || !this.catalog.scoped || movies.length !== 5 || new Set(movies.map(movie => movie.mediaId)).size !== 5) {
+      throw new Error('A pilot requires five distinct movies in the current Jellyfin catalog');
+    }
+    const jobs = this.transaction(() => {
+      if (this.pilotStartedAt()) throw new Error('The five-movie pilot was already queued');
+      this.checkCapacity(movies.length);
+      const requests = movies.map(({ mediaId, kinds }) => {
+        const metadata = this.catalogMetadata(mediaId);
+        if (metadata?.identity.kind !== 'movie' || this.activeJob(mediaId)) throw new Error('A pilot movie is no longer eligible');
+        return this.prepareRequest(metadata, { kinds, review: true, useCatalogPoster: true });
+      });
+      this.store.db.prepare('INSERT INTO generation_pilot VALUES(1,?)').run(new Date().toISOString());
+      return requests.map(request => this.insertRequest(request));
+    });
+    void this.drain();
+    return jobs;
   }
   async enqueueBulk(mediaIds: string[], options: GenerationOptions = {}) {
     if (!Array.isArray(mediaIds) || mediaIds.length > 100 || mediaIds.some(x => typeof x !== 'string')) throw new Error('Invalid bulk request');

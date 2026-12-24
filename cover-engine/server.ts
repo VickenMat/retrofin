@@ -8,7 +8,7 @@ import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
 import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
-import { catalogView, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { AdminPosters } from './admin-posters.ts';
 import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
@@ -76,10 +76,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const setup = options.jellyfinSetup && !options.jellyfin && !options.catalog ? new JellyfinSetup(store.root, options.jellyfinSetup) : undefined;
   const storedClient = options.jellyfin ?? await setup?.load();
   const sync = storedClient || setup ? new JellyfinSync(store, storedClient) : undefined;
-  const fallback = options.catalog ?? fixtureCatalog;
+  const fallback = options.catalog ?? (setup?.allowedOrigins.length ? emptyCatalog : fixtureCatalog);
   const catalog = catalogView(() => sync?.configured ? sync.catalog : fallback);
+  const catalogSource = () => sync?.configured || fallback === emptyCatalog ? 'jellyfin' : options.catalog ? 'snapshot' : 'demo';
   const identities = catalog.identities;
-  const posters = new AdminPosters(catalog);
+  const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string], editionId?: string) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId);
   const selectedEdition = (mediaId: string, value: unknown) => {
@@ -191,7 +192,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method !== 'GET') checkMutation(req, requestOrigin, true);
       if (url.pathname.startsWith('/v1/admin/jellyfin')) {
         if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
-          return json(res, 200, { ...(sync?.status() ?? { configured: false }), artwork: url.searchParams.get('summary') === '0' ? undefined : coverage().summary,
+          return json(res, 200, { ...(sync?.status() ?? { configured: false }), catalogSource: catalogSource(), artwork: url.searchParams.get('summary') === '0' ? undefined : coverage().summary,
             setup: setup ? { allowedOrigins: setup.allowedOrigins } : null });
         }
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/connection/test') {
@@ -290,30 +291,43 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (directoryRoute[2] === 'disable') { watched.disable(directoryRoute[1]!); return json(res, 200, { disabled: true }); }
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !sync?.configured || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
+      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !catalog.scoped || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
       if (method === 'POST' && url.pathname === '/v1/admin/posters') {
         if (!sync?.configured) throw new HttpError(404, 'Synchronize a Jellyfin catalog first');
         const { mediaIds } = await jsonBody(req, 8192);
         if (!Array.isArray(mediaIds) || !mediaIds.length || mediaIds.length > 24 || mediaIds.some(id => !visible(id))) {
           throw new HttpError(400, 'Select up to 24 visible catalog titles');
         }
-        return json(res, 200, await serialize(() => posters.fill(mediaIds, sync)));
+        return json(res, 200, await posters.fill(mediaIds, sync));
       }
       const posterRoute = url.pathname.match(/^\/v1\/admin\/posters\/([a-z0-9_-]{1,200})$/);
       if (method === 'GET' && posterRoute) {
-        const image = posters.get(posterRoute[1]!);
-        if (!image) throw new HttpError(404, 'Poster is not cached');
+        const id = posterRoute[1]!;
+        const image = url.searchParams.get('load') === '1' && sync?.configured ? await posters.load(id, sync) : posters.get(id);
+        if (!image || !visible(id)) throw new HttpError(404, 'Poster is unavailable');
         res.writeHead(200, { 'content-type': 'image/webp', 'content-length': image.length,
           'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' });
         return res.end(image);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/library/catalog') {
         const result = wanted.library(url.searchParams);
-        return json(res, 200, result.items ? { ...result, items: posters.decorate(result.items) } : result);
+        return json(res, 200, result.items ? { ...result, catalogSource: catalogSource(), items: posters.decorate(result.items, url.searchParams.get('thumbnails') === '1') } : result);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
+      if (url.pathname === '/v1/admin/generation/pilot' && (method === 'GET' || method === 'POST')) {
+        const input = method === 'POST' ? await jsonBody(req, 4096) : undefined;
+        const startedAt = generation.pilotStartedAt();
+        const available = Boolean(sync?.catalogIdle);
+        const movies = available && !startedAt ? wanted.pilotMovies() : [];
+        if (method === 'GET') return json(res, 200, { available, startedAt, movies });
+        const selection = movies.map(movie => [movie.mediaId, movie.kinds]);
+        if (!available || startedAt || movies.length !== 5 || JSON.stringify(input?.selection) !== JSON.stringify(selection)) {
+          throw new HttpError(409, 'The pilot selection is no longer available. Refresh the Jellyfin page.');
+        }
+        return json(res, 202, { jobs: generation.enqueuePilot(movies) });
+      }
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
-      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync?.configured || visible(job.mediaId)));
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !catalog.scoped || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
         const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false, useCatalogPoster: input.useCatalogPoster === true };
@@ -326,14 +340,14 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
       if (method === 'POST' && generationRoute) {
-        if (sync?.configured && !visible(generation.queue.get(generationRoute[1]!)?.media_id)) throw new HttpError(404, 'Job not found');
+        if (catalog.scoped && !visible(generation.queue.get(generationRoute[1]!)?.media_id)) throw new HttpError(404, 'Job not found');
         if (generationRoute[2] === 'retry') generation.retry(generationRoute[1]!); else generation.cancel(generationRoute[1]!);
         return json(res, 200, { ok: true });
       }
       const jobRoute = url.pathname.match(/^\/v1\/admin\/jobs\/([a-f0-9-]{36})\/(retry|cancel|approve)$/);
       if (method === 'POST' && jobRoute) {
         const job = watched.getJob(jobRoute[1]!);
-        if (sync?.configured && (!job || (job.media_id ? !visible(job.media_id) : jobRoute[2] === 'approve'))) throw new HttpError(404, 'Job not found');
+        if (catalog.scoped && (!job || (job.media_id ? !visible(job.media_id) : jobRoute[2] === 'approve'))) throw new HttpError(404, 'Job not found');
         if (jobRoute[2] === 'retry') { watched.retry(jobRoute[1]!); return json(res, 200, { retried: true }); }
         if (jobRoute[2] === 'cancel') { watched.cancel(jobRoute[1]!); return json(res, 200, { cancelled: true }); }
         const input = await jsonBody(req);
@@ -343,7 +357,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       if (method === 'GET' && url.pathname === '/v1/admin/wanted') {
         const result = wanted.query(url.searchParams);
-        return json(res, 200, !Array.isArray(result) && result.items ? { ...result, items: posters.decorate(result.items) } : result);
+        return json(res, 200, !Array.isArray(result) && result.items ? { ...result, catalogSource: catalogSource(), items: posters.decorate(result.items, url.searchParams.get('thumbnails') === '1') } : result);
       }
       if (method === 'GET' && url.pathname === '/v1/admin/catalog') return json(res, 200, browseCatalog(url.searchParams));
       if (method === 'POST' && url.pathname === '/v1/admin/wanted/ignore') {
@@ -449,7 +463,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
   if (sync?.configured) sync.start();
-  else {
+  else if (!catalog.scoped) {
     watched.start();
     void watched.scan();
     void generation.drain();

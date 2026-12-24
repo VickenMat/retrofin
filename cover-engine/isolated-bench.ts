@@ -88,7 +88,7 @@ async function catalogBenchmark(directory: string, size: string) {
       await read(engine.url, base + '/test', headers, {});
       await read(engine.url, base + '/settings', headers, { selected: fixture.libraries, automatic: false, intervalMinutes: 30 });
       const idleState = await idle(engine, fixture);
-      type Status = { history: { id: number; state: string; counts: unknown }[]; operation: string | null; catalogSize: number };
+      type Status = { history: { id: number; state: string; counts: unknown; metrics?: unknown }[]; operation: string | null; catalogSize: number };
       let lastId = 0;
       const measure = async () => {
         await engine.request('reset');
@@ -110,7 +110,7 @@ async function catalogBenchmark(directory: string, size: string) {
         const run = status.history[0]!;
         if (run.state !== 'completed') throw new Error('Catalog sync did not complete');
         lastId = run.id;
-        return { ms, counts: run.counts, titles: status.catalogSize, queue: latencies(queue),
+        return { ms, counts: run.counts, resources: run.metrics, titles: status.catalogSize, queue: latencies(queue),
           engine: await engine.request('stats'), fixture: await fixture.request('stats') };
       };
       const full = await measure();
@@ -123,10 +123,24 @@ async function catalogBenchmark(directory: string, size: string) {
         await read(engine.url, '/v1/admin/overview', headers);
         overview.push(performance.now() - start);
       }
+      const pages = {} as Record<string, ReturnType<typeof latencies>>;
+      for (const [name, path] of [
+        ['library', '/v1/admin/library/catalog?page=2&thumbnails=1'],
+        ['wanted', '/v1/admin/wanted?page=2&scope=usable&thumbnails=1']
+      ] as const) {
+        await read(engine.url, path, headers);
+        const times: number[] = [];
+        for (let i = 0; i < 30; i++) {
+          const start = performance.now();
+          await read(engine.url, path, headers);
+          times.push(performance.now() - start);
+        }
+        pages[name] = latencies(times);
+      }
       let databaseBytes = 0;
       for (const entry of await readdir(directory)) if (/^cover\.sqlite/.test(entry)) databaseBytes += (await stat(join(directory, entry))).size;
       console.log(JSON.stringify({ scenario: size, inventory: fixture.inventory, idle: idleState, full, incremental, unchanged,
-        dashboardColdMs: overview[0], dashboardWarmMedianMs: overview.slice(1).sort((a, b) => a - b)[3], databaseBytes }));
+        dashboardColdMs: overview[0], dashboardWarmMedianMs: overview.slice(1).sort((a, b) => a - b)[3], pages, databaseBytes }));
     } finally { await engine.close(); }
   } finally { await fixture.close(); }
 }

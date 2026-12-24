@@ -23,6 +23,7 @@ let librarySummary = '';
 let visibleWantedRows = [];
 let jellyfinTimer;
 let jellyfinFormRevision;
+let jellyfinRenderVersion = 0;
 let candidatePage = 1;
 let queuePage = 1;
 let queueVersion = 0;
@@ -192,13 +193,22 @@ function preview(img, url) {
   else img.removeAttribute('src');
 }
 
+function posterImage(img, url) {
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.addEventListener('error', () => {
+    if (img.closest('.catalog-card')) img.replaceWith(element('div', 'Preview unavailable', 'poster-placeholder'));
+    else img.remove();
+  }, { once: true });
+  img.src = url;
+}
+
 function card(title, detail, url, controls) {
   const container = element('article', undefined, 'artwork-card');
   if (url) {
     const img = element('img', undefined, 'preview');
     img.alt = title;
-    img.loading = 'lazy';
-    img.src = url;
+    posterImage(img, url);
     container.append(img);
   }
   const body = element('div', undefined, 'card-body');
@@ -213,8 +223,7 @@ function titleCell(row) {
   if (row.preview) {
     const image = element('img');
     image.alt = '';
-    image.loading = 'lazy';
-    image.src = row.preview;
+    posterImage(image, row.preview);
     cell.append(image);
   }
   cell.append(document.createTextNode(itemLabel(row)));
@@ -400,7 +409,7 @@ function libraryParams() {
 async function renderLibrary() {
   const version = ++libraryVersion;
   const [result, connection] = await Promise.all([
-    get(`/v1/admin/library/catalog?${libraryParams()}`), get('/v1/admin/jellyfin')
+    get(`/v1/admin/library/catalog?${libraryParams()}&thumbnails=1`), get('/v1/admin/jellyfin?summary=0')
   ]);
   if (version !== libraryVersion) return;
   const source = $('library-source').value;
@@ -409,7 +418,7 @@ async function renderLibrary() {
   libraryPage = result.page;
   visibleLibraryRows = result.items;
   $('library-posters').hidden = !result.items.some(row => row.basicArtwork && !row.preview);
-  librarySummary = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
+  librarySummary = `${catalogLabel(result.catalogSource)} · ${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
   updateLibrarySelection();
   $('library-prev').disabled = result.page <= 1;
   $('library-next').disabled = result.page >= result.pages;
@@ -417,7 +426,8 @@ async function renderLibrary() {
   const host = $('library-list');
   const tableMode = $('library-layout').value === 'table';
   host.className = tableMode ? 'scroll' : 'artwork-grid';
-  const empty = 'No titles match these filters.';
+  const empty = result.catalogSource === 'jellyfin' && !connection.ready
+    ? 'Connect Jellyfin and synchronize a library to browse titles.' : 'No titles match these filters.';
   const openCase = (item, node) => {
     const control = element('input');
     control.type = 'checkbox';
@@ -485,7 +495,7 @@ async function searchPicker(id) {
 async function renderWanted() {
   const version = ++wantedVersion;
   const params = wantedParams();
-  const result = await get(`/v1/admin/wanted?${params}`);
+  const result = await get(`/v1/admin/wanted?${params}&thumbnails=1`);
   if (version !== wantedVersion) return;
   wantedPage = result.page;
   visibleWantedRows = result.items;
@@ -493,7 +503,7 @@ async function renderWanted() {
   const scope = params.get('scope');
   const ignored = params.has('ignored');
   const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
-  const summary = `${result.total} matches of ${result.catalogTotal} titles · Page ${result.page} of ${result.pages}`;
+  const summary = `${catalogLabel(result.catalogSource)} · ${result.total} matches of ${result.catalogTotal} titles · Page ${result.page} of ${result.pages}`;
   const open = Object.entries(result.counts[scope]).map(([key, count]) => `${label(key)} ${count}`).join(' · ');
   const updateCount = () => { $('wanted-counts').textContent = `${summary} · ${wantedSelection.size} selected. Open warnings: ${open}`; };
   updateCount();
@@ -502,14 +512,15 @@ async function renderWanted() {
   $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
   $('wanted-ignore').disabled = !$('wanted-kind').value && !params.has('issue');
   $('wanted-bulk').disabled = !result.total;
-  table('wanted-list', ['Title', 'Type', 'Case', 'Artwork', 'Warnings', 'Actions'],
+  table('wanted-list', ['Title', 'Year', 'Type', 'Case', 'Artwork', 'Warnings', 'Actions'],
     result.items.map(row => {
       const issue = params.get('issue');
       const warnings = issue ? (ignored ? row.ignoredIssues : row.issues)[issue] : row[field];
-      return { row, values: [titleCell(row), label(row.mediaType), label(row.caseFormat), surfaceBadges(row),
+      return { row, values: [titleCell(row), row.year, label(row.mediaType), label(row.caseFormat), surfaceBadges(row),
         warnings.map(warning => label(warning === 'item' ? issue : warning)).join(', ')] };
     }),
-    'No artwork warnings match these filters.', (row, td) => {
+    result.catalogSource === 'jellyfin' && !result.catalogTotal
+      ? 'Artwork warnings appear after Jellyfin publishes catalog titles.' : 'No artwork warnings match these filters.', (row, td) => {
       const checkbox = element('input');
       checkbox.type = 'checkbox';
       checkbox.checked = wantedSelection.has(row.mediaId);
@@ -680,9 +691,32 @@ let jellyfinProbe;
 let jellyfinScope;
 let jellyfinConnection;
 let jellyfinMetricsReady = false;
+let pilotSelection = [];
+const catalogLabel = source => ({ jellyfin: 'Jellyfin catalog', demo: 'Fictional demo catalog', snapshot: 'Imported catalog' }[source] ?? 'Catalog');
+
+async function renderPilot() {
+  const data = await get('/v1/admin/generation/pilot');
+  pilotSelection = data.movies.map(movie => [movie.mediaId, movie.kinds]);
+  $('pilot-status').textContent = data.startedAt ? `Pilot queued ${date(data.startedAt)}. Check Queue for progress and Review for candidates.`
+    : !data.available ? 'Synchronize the Movies library to prepare the pilot.'
+    : data.movies.length < 5 ? `The pilot needs five eligible movies with missing usable surfaces. ${data.movies.length} available.`
+    : 'Generate the listed missing surfaces for these five movies. The results will be held for review.';
+  $('pilot-movies').hidden = !data.movies.length;
+  $('pilot-movies').replaceChildren(...data.movies.map(movie => element('li',
+    `${movie.title}${movie.year ? ` (${movie.year})` : ''} · ${movie.kinds.map(label).join(', ')}`)));
+  $('pilot-start').hidden = data.movies.length !== 5;
+}
+
+$('pilot-start').addEventListener('click', action(async () => {
+  const selection = pilotSelection;
+  if (selection.length !== 5 || !await confirmAction('Queue the listed missing surfaces for these five movies?')) return;
+  await post('/v1/admin/generation/pilot', { selection });
+  await renderPilot();
+  status('Five movies queued. Review candidates when processing finishes.');
+}));
 
 function selectedJellyfinLibraries() {
-  return new FormData($('jellyfin-settings')).getAll('jellyfin-library');
+  return [...$('jellyfin-library-list').querySelectorAll('input:checked')].map(input => input.value);
 }
 
 function renderJellyfinOrigin() {
@@ -711,10 +745,11 @@ function renderJellyfinSelection() {
   const verified = Boolean(data.ready || data.manualReviewRunId || saved.length > 1 ||
     (saved.length === 1 && jellyfinScope?.library.id === saved[0]));
   const reviewed = data.scheduleUnlocked && !changing;
+  const available = new Set((data.libraries ?? []).map(library => library.id));
   $('jellyfin-scope-button').disabled = selected.length !== 1 || !!data.operation;
   $('jellyfin-sync').disabled = !data.configured || !!data.operation || !saved.length || changing || !verified;
   $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
-  $('jellyfin-retry').disabled = $('jellyfin-sync').disabled;
+  $('jellyfin-retry').disabled = !data.configured || !!data.operation || changing || !saved.length || saved.some(id => !available.has(id));
   $('jellyfin-automatic').disabled = !reviewed;
   $('jellyfin-minutes').disabled = !reviewed;
   $('jellyfin-schedule-note').textContent = reviewed
@@ -727,8 +762,10 @@ function renderJellyfinSelection() {
 }
 
 async function renderJellyfin(includeMetrics = true) {
+  const version = ++jellyfinRenderVersion;
   clearTimeout(jellyfinTimer);
   const data = await get(`/v1/admin/jellyfin${includeMetrics ? '' : '?summary=0'}`);
+  if (version !== jellyfinRenderVersion) return;
   if (!includeMetrics && !data.operation) return renderJellyfin();
   jellyfinConnection = data;
   $('jellyfin-controls').hidden = !data.configured && !data.operation;
@@ -736,7 +773,8 @@ async function renderJellyfin(includeMetrics = true) {
   $('jellyfin-origin-help').textContent = data.setup?.allowedOrigins.length
     ? `Allowed by deployment: ${data.setup.allowedOrigins.join(', ')}`
     : 'No Jellyfin origin is configured for browser setup.';
-  if (!$('jellyfin-url').value && data.serverUrl) $('jellyfin-url').value = data.serverUrl;
+  if (!$('jellyfin-url').value) $('jellyfin-url').value = data.serverUrl ??
+    (data.setup?.allowedOrigins.length === 1 ? data.setup.allowedOrigins[0] : '');
   $('jellyfin-url').disabled = Boolean(data.operation);
   renderJellyfinOrigin();
   $('jellyfin-fieldset').disabled = !data.configured || !!data.operation;
@@ -782,6 +820,7 @@ async function renderJellyfin(includeMetrics = true) {
   renderJellyfinSelection();
   if (includeMetrics || !jellyfinMetricsReady) {
     const overview = await get('/v1/admin/overview');
+    if (version !== jellyfinRenderVersion) return;
     const metrics = [
       ['Catalog titles', data.catalogSize ?? '—'], ['Complete artwork', data.artwork?.completePercent == null ? '—' : `${data.artwork.completePercent}%`],
       ['Failed jobs', overview.failedJobs], ['Pending reviews', overview.needsReview],
@@ -796,10 +835,13 @@ async function renderJellyfin(includeMetrics = true) {
       .map(([part, count]) => `Missing ${part} ${count}`).join(' · ') : '';
     jellyfinMetricsReady = true;
   }
-  table('jellyfin-history', ['Started', 'Finished', 'Result', 'Scan', 'Items', 'Details'], (data.history ?? []).map(row => ({
+  table('jellyfin-history', ['Started', 'Finished', 'Result', 'Scan', 'Items', 'Resources', 'Details'], (data.history ?? []).map(row => ({
     row, values: [date(row.started), date(row.finished), label(row.state), row.full ? 'Full' : 'Incremental',
-      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed · ${row.counts.failed} failed` : '', row.error]
+      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed · ${row.counts.failed} failed` : '',
+      row.metrics ? `${row.metrics.durationMs} ms elapsed · ${row.metrics.cpuMs} ms CPU · ${size(row.metrics.sampledPeakRss)} peak RSS · ${size(row.metrics.databaseGrowthBytes)} database growth` : '', row.error]
   })), 'No catalog synchronizations recorded.');
+  if (includeMetrics) await renderPilot();
+  if (version !== jellyfinRenderVersion) return;
   if (!document.hidden && activeView === 'jellyfin' && (data.operation || data.settings?.automatic)) {
     jellyfinTimer = setTimeout(action(() => renderJellyfin(!data.operation)), data.operation ? 1000 : 30000);
   }

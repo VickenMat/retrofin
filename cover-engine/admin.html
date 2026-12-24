@@ -124,6 +124,13 @@
       <h2>Synchronization history</h2>
       <div id="jellyfin-history" class="scroll"></div>
     </section>
+    <section id="jellyfin-pilot" data-view="jellyfin" class="panel">
+      <h2>Five-movie artwork pilot</h2>
+      <p id="pilot-status" role="status"></p>
+      <ol id="pilot-movies" hidden></ol>
+      <div class="toolbar"><button id="pilot-start" class="primary" type="button" hidden>Queue five movies for review</button>
+      <a href="#queue">Open Queue</a><a href="#review">Open Review</a></div>
+    </section>
     <section id="settings" data-view="settings" class="panel"><h2>Artwork policy</h2><p>Existing posters supply basic covers. Approved authentic and pinned artwork have priority. Generation starts from an administrator request.</p><h2>Catalog</h2><p id="catalog-settings"></p><h2>Storage</h2>
       <p id="storage-budget"></p><div class="toolbar"><button id="cache-preview" type="button">Check reclaimable space</button><button id="cache-prune" type="button">Remove unused derivatives</button></div></section>
     <section id="library" data-view="library" class="panel" aria-label="Artwork library">

@@ -16,19 +16,35 @@ const emptyProvenance: string[] = [];
 const posterProvenance = ['jellyfin'];
 const noIssues: Partial<Record<Issue, string[]>> = {};
 const scopes: Scope[] = ['authentic', 'usable'];
+const newCounts = () => ({ usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
+  authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) });
 
 export class WantedArtwork {
   private readonly store: ArtworkStore;
   private readonly catalog: CoverCatalog;
   private readonly libraryOrders = new Map<string, ReturnType<WantedArtwork['rows']>>();
-  private inventory?: { revision: string; rows: ReturnType<WantedArtwork['rows']> };
+  private inventory?: { revision: string; rows: ReturnType<WantedArtwork['rows']>; counts: ReturnType<typeof newCounts> };
+  private readonly changes: ReturnType<ArtworkStore['db']['prepare']>;
   constructor(store: ArtworkStore, catalog: CoverCatalog) {
     this.store = store;
     this.catalog = catalog;
     store.db.exec(`CREATE TABLE IF NOT EXISTS wanted_ignored (
       media_id TEXT NOT NULL, warning TEXT NOT NULL, scope TEXT NOT NULL,
       PRIMARY KEY(media_id, warning, scope)
-    )`);
+    );
+      CREATE TABLE IF NOT EXISTS wanted_revision (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL);
+      INSERT OR IGNORE INTO wanted_revision VALUES(1,0);`);
+    for (const [table, events] of [
+      ['wanted_ignored', ['INSERT', 'DELETE']],
+      ['import_jobs', ['INSERT', 'UPDATE OF status,error,media_id,updated_at', 'DELETE']],
+      ['jobs', ['INSERT', 'UPDATE OF status', 'DELETE']],
+      ['artwork_history', ['INSERT', 'DELETE']]
+    ] as const) {
+      for (const event of events) store.db.exec(`CREATE TRIGGER IF NOT EXISTS wanted_${table}_${event.split(' ')[0]} AFTER ${event} ON ${table}
+        BEGIN UPDATE wanted_revision SET revision=revision+1 WHERE id=1; END;`);
+    }
+    this.changes = store.db.prepare(`SELECT (SELECT revision FROM wanted_revision WHERE id=1) AS wanted,
+      (SELECT version FROM artwork_revision WHERE id=1) AS artwork`);
   }
 
   updateIgnored(ids: unknown, warning: unknown, scope: unknown, ignored: unknown) {
@@ -162,19 +178,44 @@ export class WantedArtwork {
     });
   }
 
-  private inventoryRows() {
-    const ownChanges = this.store.db.prepare('SELECT total_changes() AS count').get()?.count;
-    const dataVersion = this.store.db.prepare('PRAGMA data_version').get()?.data_version;
-    const revision = `${ownChanges}:${dataVersion}:${this.catalog.revision ?? 0}`;
+  private currentInventory() {
+    const changes = this.changes.get();
+    const revision = `${changes?.wanted}:${changes?.artwork}:${this.catalog.revision ?? 0}`;
     if (this.inventory?.revision !== revision) {
-      this.inventory = { revision, rows: this.rows() };
+      const rows = this.rows();
+      const counts = newCounts();
+      for (const row of rows) for (const key of scopes) for (const kind of row[key]) counts[key][kind]++;
+      this.inventory = { revision, rows, counts };
       this.libraryOrders.clear();
     }
-    return this.inventory.rows;
+    return this.inventory;
+  }
+
+  pilotMovies() {
+    const movies = [];
+    for (const row of this.libraryRows('title')) {
+      if (row.mediaType !== 'movie' || row.reviewStatus !== 'none' || ['queued', 'running', 'retry'].includes(String(row.generationStatus))) continue;
+      const kinds = surfaces.filter(kind => row.missing.includes(kind));
+      if (!kinds.length) continue;
+      movies.push({ mediaId: row.mediaId, title: row.title, year: row.year, kinds });
+      if (movies.length === 5) break;
+    }
+    return movies;
+  }
+
+  private libraryRows(sort: string): ReturnType<WantedArtwork['rows']> {
+    const { rows } = this.currentInventory();
+    let ordered = this.libraryOrders.get(sort);
+    if (!ordered) {
+      ordered = sort === 'title_desc' ? [...this.libraryRows('title')].reverse() : [...rows].sort((a, b) => (sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'updated' ? b.updated - a.updated :
+        sort === 'completeness' ? Number(b.complete) - Number(a.complete) : 0) ||
+        a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId));
+      this.libraryOrders.set(sort, ordered);
+    }
+    return ordered;
   }
 
   library(params: URLSearchParams) {
-    const rows = this.inventoryRows();
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
     const facets = ['mediaType', 'caseFormat', 'reviewStatus', 'primaryGenre', 'region', 'edition'] as const;
     const filter = facets.flatMap(key => params.get(key) ? [[key, params.get(key)!.trim().toLocaleLowerCase()] as const] : []);
@@ -185,14 +226,7 @@ export class WantedArtwork {
     const language = params.get('language')?.trim().toLocaleLowerCase();
     const complete = params.get('complete');
     const requestedSort = params.get('sort') ?? '';
-    const sort = ['year', 'updated', 'completeness'].includes(requestedSort) ? requestedSort : 'title';
-    let ordered = this.libraryOrders.get(sort);
-    if (!ordered) {
-      ordered = [...rows].sort((a, b) => (sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'updated' ? b.updated - a.updated :
-        sort === 'completeness' ? Number(b.complete) - Number(a.complete) : 0) ||
-        a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId));
-      this.libraryOrders.set(sort, ordered);
-    }
+    const ordered = this.libraryRows(['year', 'updated', 'completeness'].includes(requestedSort) ? requestedSort : 'title');
     const hasFilters = q || filter.length || country || language || library || provenance || pinned || complete;
     const items = hasFilters ? ordered.filter(row => (!q || [row.title, row.year, row.mediaId, row.primaryGenre, row.edition].join(' ').toLocaleLowerCase().includes(q))
       && filter.every(([key, value]) => String(row[key] ?? '').toLocaleLowerCase() === value)
@@ -208,7 +242,7 @@ export class WantedArtwork {
   }
 
   query(params: URLSearchParams) {
-    const rows = this.inventoryRows();
+    const { rows, counts } = this.currentInventory();
     // Keep the CE-4/5 array response for callers that omit query parameters.
     if (!params.size) return rows;
     const scope = params.get('scope') === 'authentic' ? 'authentic' : 'usable';
@@ -218,28 +252,19 @@ export class WantedArtwork {
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
     const ignored = params.get('ignored') === '1';
     const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
-    const counts = { usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
-      authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) };
-    for (const row of rows) for (const key of scopes) for (const kind of row[key]) counts[key][kind]++;
     const issue = params.get('issue') as Issue | null;
     const rowWarnings = (row: typeof rows[number]) => issue && issueNames.includes(issue)
       ? (ignored ? row.ignoredIssues : row.issues)[issue] ?? [] : row[field];
-    const filtered = rows.filter(row => {
+    const sort = params.get('sort');
+    const ordered = this.libraryRows(sort === 'year' || sort === 'title_desc' ? sort : 'title');
+    const filtered = ordered.filter(row => {
       const searchable = q ? [row.title, row.mediaId, row.year, row.edition, row.primaryGenre,
         row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase() : '';
       const problems = rowWarnings(row);
       return (!q || searchable.includes(q)) && problems.length > 0 && (!filter || problems.includes(filter as Warning))
         && selectedFacets.every(([key, value]) => row[key] === value);
     });
-    const byTitle = (a: typeof rows[number], b: typeof rows[number]) =>
-      a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId);
-    const sort = params.get('sort');
-    filtered.sort((a, b) => {
-      if (sort === 'missing') return rowWarnings(b).length - rowWarnings(a).length || byTitle(a, b);
-      if (sort === 'title_desc') return byTitle(b, a);
-      if (sort === 'year') return (b.year ?? 0) - (a.year ?? 0) || byTitle(a, b);
-      return byTitle(a, b);
-    });
+    if (sort === 'missing') filtered.sort((a, b) => rowWarnings(b).length - rowWarnings(a).length);
     if (params.get('view') === 'ids') {
       const maximum = params.has('limit') ? Math.min(2000, Math.max(1, Number(params.get('limit')) || 1)) : filtered.length;
       return { ids: filtered.slice(0, maximum).map(row => row.mediaId), total: filtered.length };
