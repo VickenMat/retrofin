@@ -4,32 +4,30 @@ import { resolve } from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import sharp from 'sharp';
 import { startCoverServer } from '../cover-engine/server.ts';
-import { mockCatalog } from '../cover-engine/manifest.ts';
+import { createCoverCatalog, fixtureCatalog } from '../cover-engine/catalog.ts';
 import { titles } from '../src/data/media.ts';
-import { proxyArtwork } from './proxy.ts';
+import { coverSession, proxyArtwork } from './proxy.ts';
 
 const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
 const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
-const catalog = {
-  ...mockCatalog,
-  ...Object.fromEntries(titles.map(item => [item.id,{
-    itemId:item.id, kind:item.kind, title:item.name, year:item.year, videoHeight:item.resolution
-  }]))
-};
+const entries = new Map(fixtureCatalog.entries);
+for(const item of titles)entries.set(item.id,{metadata:{
+  identity:{itemId:item.id,kind:item.kind,title:item.name,year:item.year,videoHeight:item.resolution},
+  synopsis:item.synopsis,genres:[item.genre,...(item.genres??[])],contentRating:item.rating,
+  subtitleLanguages:item.subtitleLanguages
+}});
 const engine = await startCoverServer({
-  dataDirectory:resolve(process.env.RETROFIN_COVER_DATA ?? '.cover-engine-data'),port:enginePort,catalog,
-  metadata:Object.fromEntries(titles.map(item=>[item.id,{
-    identity:catalog[item.id]!,synopsis:item.synopsis,genres:[item.genre,...(item.genres??[])],
-    contentRating:item.rating,subtitleLanguages:item.subtitleLanguages
-  }]))
+  dataDirectory:resolve(process.env.RETROFIN_COVER_DATA ?? '.cover-engine-data'),
+  port:enginePort,catalog:createCoverCatalog({version:1,items:[...entries.values()]}),localDevelopment:true
 });
+const getCoverCookie = coverSession(engine.url, engine.token);
 async function importLocalReference(): Promise<void> {
   const path = resolve(process.env.RETROFIN_SPECTRE_PATH ?? '../retrofin/references/spectre-full-wrap.webp');
   let data: Buffer;
   try { data=await readFile(path); } catch { console.log('Local Spectre reference not found; fictional demo remains available.'); return; }
   const meta=await sharp(data).metadata();
   if (meta.width !== 2048 || meta.height !== 1374) { console.log(`Local reference measured ${meta.width}x${meta.height}; automatic crop skipped.`); return; }
-  const headers={origin:engine.url,'x-cover-admin':'1',cookie:`rf_cover=${engine.token}`};
+  const headers={origin:engine.url,'x-cover-admin':'1',cookie:await getCoverCookie()};
   const sourceHash=createHash('sha256').update(data).digest('hex');
   const existing=await fetch(`${engine.url}/v1/media/local-reference/manifest`,{headers:{cookie:headers.cookie}}).then(response=>response.json()) as {availability:string;crop?:{backEnd:number;spineEnd:number};provenance?:{hash:string}};
   if (existing.availability==='ready' && existing.crop?.backEnd===970 && existing.crop?.spineEnd===1078 && existing.provenance?.hash===sourceHash) { console.log('Local Spectre reference ready (2048x1374; crop 970–1078).'); return; }
@@ -45,7 +43,7 @@ async function importLocalReference(): Promise<void> {
 try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
 const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true},plugins:[{
   name:'local-cover-engine-read-proxy',
-  configureServer(server) { server.middlewares.use('/cover-api',(req,res) => { void proxyArtwork(req,res,engine.url,engine.token); }); }
+  configureServer(server) { server.middlewares.use('/cover-api',(req,res) => { void proxyArtwork(req,res,engine.url,getCoverCookie); }); }
 }]});
 await frontend.listen();
 console.log(`RetroFin integration: http://127.0.0.1:${frontendPort}`);

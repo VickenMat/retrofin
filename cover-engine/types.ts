@@ -9,11 +9,13 @@ export interface MediaIdentity {
   originalTitle?: string;
   year?: number;
   seasonNumber?: number;
+  seriesYear?: number;
   ids?: { tmdb?: string; imdb?: string; tvdb?: string };
   videoHeight?: number;
   language?: string;
   region?: string;
   edition?: string;
+  versionCount?: number;
   upcEan?: string;
   physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray';
   caseOverride?: CaseType;
@@ -50,6 +52,9 @@ export interface ArtworkRecord {
   format: string;
   bytes: number;
   crop?: Crop;
+  orientation?: { rotation: number; mirror: boolean };
+  correctedWidth?: number;
+  correctedHeight?: number;
   cropConfidence?: number;
   cropMethod?: 'manual' | 'edge_detection' | 'proportional_estimate';
   pinned: boolean;

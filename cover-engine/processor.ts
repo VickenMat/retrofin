@@ -72,29 +72,66 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   return record;
 }
 
-export async function correctCrop(store: ArtworkStore, id: string, crop: Crop) {
-  const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(id);
-  if (!row) throw new Error('Artwork not found');
-  const record = JSON.parse(String(row.record)) as ArtworkRecord;
-  if (record.kind !== 'full_wrap') throw new Error('Artwork is not a full wrap');
-  validateCrop(crop, record.width);
-  const original = await store.readFile(record.derivatives.original.path);
-  const segments = await segmentWrap(original, crop, defaultLimits.maxPixels, record);
-  const outputHash = createHash('sha256').update(`${record.hash}:${record.kind}:${JSON.stringify(crop)}`).digest('hex');
+type Orientation = NonNullable<ArtworkRecord['orientation']>;
+
+async function correctedImage(original: Buffer, record: ArtworkRecord, orientation?: Orientation) {
+  if (!orientation || (!orientation.rotation && !orientation.mirror)) return { data: original, width: record.width, height: record.height };
+  // Mirror in original coordinates, then rotate. The original object is immutable.
+  const image = sharp(original, { limitInputPixels: defaultLimits.maxPixels, failOn: 'error' });
+  if (orientation.mirror) image.flop();
+  const { data, info } = await image.rotate(orientation.rotation).png().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
+async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, orientation?: Orientation, crop?: Crop) {
+  const image = await correctedImage(await store.readFile(record.derivatives.original.path), record, orientation);
+  const detection = record.kind !== 'full_wrap' ? undefined : crop
+    ? { crop: validateCrop(crop, image.width), confidence: 1, method: 'manual' as const }
+    : await detectCrop(image.data, record.release?.physicalFormat === 'dvd' ? 'dvd' : undefined, image);
+  const outputHash = createHash('sha256').update(JSON.stringify([record.hash, record.kind, orientation, detection?.crop])).digest('hex');
+  const segments = detection ? await segmentWrap(image.data, detection.crop, defaultLimits.maxPixels, image) : { [record.kind]: image.data };
+  // Preserve original metadata and references for rollback and independent rights review.
+  const outputs: ArtworkRecord['derivatives'] = { original: record.derivatives.original };
   for (const [label, data] of Object.entries(segments)) {
-    const path = await store.putFile(outputHash, `${label}.png`, data);
-    const info = await sharp(data).metadata();
-    record.derivatives[label] = { path, bytes: data.length, width: info.width!, height: info.height! };
+    if (record.kind === 'full_wrap') {
+      const info = await sharp(data).metadata();
+      const path = await store.putFile(outputHash, `${label}.png`, data);
+      outputs[label] = { path, bytes: data.length, width: info.width!, height: info.height! };
+    }
     for (const edge of sizes) {
       const optimized = await derivative(data, edge);
-      const optimizedPath = await store.putFile(outputHash, `${label}_${edge}.webp`, optimized);
       const detail = await sharp(optimized).metadata();
-      record.derivatives[`${label}_${edge}`] = { path: optimizedPath, bytes: optimized.length, width: detail.width!, height: detail.height! };
+      const path = await store.putFile(outputHash, `${label}_${edge}.webp`, optimized);
+      outputs[`${label}_${edge}`] = { path, bytes: optimized.length, width: detail.width!, height: detail.height! };
     }
   }
-  record.crop = crop;
-  record.cropConfidence = 1;
-  record.cropMethod = 'manual';
-  store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(record), id);
-  return record;
+  if (orientation?.rotation || orientation?.mirror) {
+    const preview = await derivative(image.data, 1280);
+    const detail = await sharp(preview).metadata();
+    const path = await store.putFile(outputHash, 'corrected_1280.webp', preview);
+    outputs.corrected_1280 = { path, bytes: preview.length, width: detail.width!, height: detail.height! };
+  }
+  // Re-read metadata so an in-flight pin or selection operation is retained.
+  const latest = recordById(store, record.id);
+  Object.assign(latest, { derivatives: outputs, orientation, correctedWidth: image.width, correctedHeight: image.height,
+    crop: detection?.crop, cropConfidence: detection?.confidence, cropMethod: detection?.method });
+  store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(latest), record.id);
+  return latest;
+}
+
+function recordById(store: ArtworkStore, id: string) {
+  const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(id);
+  if (!row) throw new Error('Artwork not found');
+  return JSON.parse(String(row.record)) as ArtworkRecord;
+}
+
+export async function correctCrop(store: ArtworkStore, id: string, crop: Crop) {
+  const record = recordById(store, id);
+  if (record.kind !== 'full_wrap') throw new Error('Artwork is not a full wrap');
+  return updateDerivatives(store, record, record.orientation, crop);
+}
+
+export async function correctOrientation(store: ArtworkStore, id: string, rotation: unknown, mirror: unknown) {
+  if (typeof rotation !== 'number' || ![0, 90, 180, 270].includes(rotation) || typeof mirror !== 'boolean') throw new Error('Choose a valid orientation');
+  return updateDerivatives(store, recordById(store, id), { rotation, mirror });
 }

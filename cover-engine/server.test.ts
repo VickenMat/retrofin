@@ -7,13 +7,15 @@ import sharp from 'sharp';
 import { Script } from 'node:vm';
 import { startCoverServer } from './server.ts';
 import { mockCatalog } from './manifest.ts';
+import { createCoverCatalog,fixtureCatalog } from './catalog.ts';
 const responseJson = async (response: Response): Promise<any> => response.json();
 
-test('admin page JavaScript parses', async () => {
+test('admin script parses and its static element references are present in the page', async () => {
   const html = await readFile(new URL('./admin.html', import.meta.url), 'utf8');
-  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
-  assert.ok(script);
+  const script = await readFile(new URL('./admin.js', import.meta.url), 'utf8');
+  assert.match(html, /src="\/admin\/client\.js"/);
   assert.doesNotThrow(() => new Script(script));
+  for (const [, id] of script.matchAll(/\$\('([^']+)'\)/g)) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 test('local HTTP import, preview, crop, confirm, pin and manifest workflow', async () => {
@@ -124,7 +126,7 @@ test('watched directory admin endpoints preserve v1 manifest and hide source pat
 
 test('authenticated generation API adds v1 surface provenance without changing legacy fields', async () => {
   const root = await mkdtemp(join(tmpdir(), 'retrofin-http-gen-'));
-  const catalog = {...mockCatalog,'beta-title':{itemId:'beta-title',kind:'movie' as const,title:'Beta test title'}};
+  const catalog = createCoverCatalog({version:1,items:[...fixtureCatalog.entries.values(),{metadata:{identity:{itemId:'beta-title',kind:'movie',title:'Beta test title'}}}]});
   const service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret', catalog });
   try {
     const login = await fetch(`${service.url}/v1/session`, { method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-only-secret' }) });
@@ -132,7 +134,7 @@ test('authenticated generation API adds v1 surface provenance without changing l
     const auth = { Origin: service.url, Cookie: cookie, 'x-cover-admin': '1', 'content-type': 'application/json' };
     assert.equal((await fetch(`${service.url}/v1/admin/generation/templates`)).status, 401);
     assert.equal((await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/json' }, body: JSON.stringify({ mediaId: 'fictional-blue-orbit' }) })).status, 403);
-    const queued = await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: auth, body: JSON.stringify({ mediaId: 'fictional-blue-orbit', template: 'modern_bluray' }) });
+    const queued = await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: auth, body: JSON.stringify({ review: false, mediaId: 'fictional-blue-orbit', template: 'modern_bluray' }) });
     assert.equal(queued.status, 202);
     await service.generation.drain();
     const manifest = await responseJson(await fetch(`${service.url}/v1/media/fictional-blue-orbit/manifest`, { headers: { Cookie: cookie } }));
@@ -144,7 +146,7 @@ test('authenticated generation API adds v1 surface provenance without changing l
     const jobs = await responseJson(await fetch(`${service.url}/v1/admin/generation/jobs`, { headers: { Cookie: cookie } }));
     assert.equal(jobs[0].status, 'complete');
     const beta = await fetch(`${service.url}/v1/admin/generation`, {
-      method:'POST',headers:auth,body:JSON.stringify({mediaId:'beta-title',kinds:['front']})
+      method:'POST',headers:auth,body:JSON.stringify({mediaId:'beta-title',kinds:['front'],review:false})
     });
     assert.equal(beta.status,202);
     await service.generation.drain();
@@ -152,5 +154,93 @@ test('authenticated generation API adds v1 surface provenance without changing l
       headers:{Cookie:cookie}
     }).then(responseJson);
     assert.equal(betaSelection.textures.front.authenticity,'generated');
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('Wanted distinguishes poster availability from authentic packaging and persists ignored warnings', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-wanted-'));
+  let service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+  const login = async () => {
+    const response = await fetch(`${service.url}/v1/session`, {
+      method: 'POST', headers: { Origin: service.url, 'content-type': 'application/json' },
+      body: JSON.stringify({ token: 'test-only-secret' })
+    });
+    return { Origin: service.url, Cookie: response.headers.get('set-cookie')!.split(';')[0]!,
+      'x-cover-admin': '1', 'content-type': 'application/json' };
+  };
+  try {
+    let headers = await login();
+    const get = (path: string) => fetch(service.url + path, { headers });
+    const post = (path: string, body: object) => fetch(service.url + path, { method: 'POST', headers, body: JSON.stringify(body) });
+    const mediaId = 'fictional-space-collection';
+    const manifestPath = `/v1/media/${mediaId}/manifest`;
+    const basic = await responseJson(await get(manifestPath));
+    assert.equal(basic.version, 1);
+    assert.equal(basic.presentation, 'basic');
+    assert.equal(basic.textures.front, null);
+    assert.deepEqual(service.generation.listJobs(), []);
+    const usable = await responseJson(await get('/v1/admin/wanted?page=1&pageSize=1&q=Space&scope=usable'));
+    assert.equal(usable.total, 1);
+    assert.equal(usable.items[0].usable.includes('front'), false);
+    assert.equal(usable.items[0].authentic.includes('full_wrap'), true);
+    const paged = await responseJson(await get('/v1/admin/wanted?page=2&pageSize=1&sort=title_desc'));
+    assert.equal(paged.page, 2);
+    assert.equal(paged.items.length, 1);
+    const season = await responseJson(await get('/v1/admin/wanted?page=1&kind=season_packaging'));
+    assert.deepEqual(season.items.map((item: { mediaId: string }) => item.mediaId), ['fictional-signal-stories-s1']);
+    const route = '/v1/admin/wanted/ignore';
+    const warning = { mediaIds: [mediaId], scope: 'authentic', kind: 'full_wrap', ignored: true };
+    const denied = await fetch(service.url + route, { method: 'POST', headers: { Cookie: headers.Cookie, 'content-type': 'application/json' }, body: JSON.stringify(warning) });
+    assert.equal(denied.status, 403);
+    assert.equal((await post(route, warning)).status, 200);
+    assert.equal((await post('/v1/admin/generation', { mediaId, kinds: ['front', 'spine'], review: false })).status, 202);
+    await service.generation.drain();
+    assert.equal(service.generation.generatedRecords(mediaId).some(x => x.kind === 'front'), false);
+    assert.equal((await responseJson(await get(manifestPath))).textures.spine.authenticity, 'generated');
+    await service.close();
+    service = await startCoverServer({ dataDirectory: root, token: 'test-only-secret' });
+    headers = await login();
+    const ignored = '/v1/admin/wanted?page=1&q=Space&scope=authentic&kind=full_wrap&ignored=1';
+    assert.equal((await responseJson(await get(ignored))).total, 1);
+    assert.equal((await post(route, { ...warning, ignored: false })).status, 200);
+    assert.equal((await responseJson(await get(ignored))).total, 0);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('mixed case manifest serves back, spine and disc with a null front and protects pinned artwork', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retrofin-http-mixed-'));
+  const service = await startCoverServer({ dataDirectory: root, token: 'test-fixture-token' });
+  const { importArtwork } = await import('./processor.ts');
+  const mediaItemId = 'fictional-space-collection';
+  try {
+    const login = await fetch(`${service.url}/v1/session`, { method: 'POST',
+      headers: { Origin: service.url, 'content-type': 'application/json' }, body: JSON.stringify({ token: 'test-fixture-token' }) });
+    const Cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const data = await sharp({ create: { width: 100, height: 150, channels: 3, background: '#6b5847' } }).png().toBuffer();
+    const back = await importArtwork(service.store, { mediaItemId, data, kind: 'back', authenticity: 'verified_retail' });
+    const disc = await importArtwork(service.store, { mediaItemId, data, kind: 'disc' });
+    service.store.select(mediaItemId, back.id);
+    service.store.select(mediaItemId, disc.id, true);
+    await service.generation.generateNow(mediaItemId, { kinds: ['spine'] });
+    const response = await fetch(`${service.url}/v1/media/${mediaItemId}/manifest`, { headers: { Cookie } });
+    const manifest = await responseJson(response);
+    assert.equal(manifest.version, 1);
+    assert.equal(manifest.presentation, 'basic');
+    assert.equal(manifest.textures.front, null);
+    for (const [part, authenticity] of [['back', 'verified_retail'], ['spine', 'generated'], ['disc', 'user_supplied']]) {
+      assert.equal(manifest.surfaceProvenance[part!].authenticity, authenticity);
+      const texture = await fetch(service.url + manifest.textures[part!].url, { headers: { Cookie } });
+      assert.equal(texture.status, 200);
+      assert.match(texture.headers.get('content-type')!, /^image\//);
+    }
+    const alternate = await importArtwork(service.store, { mediaItemId, kind: 'disc', data: await sharp(data).negate().png().toBuffer() });
+    const confirmation = await fetch(`${service.url}/v1/artwork/${alternate.id}/confirm`, { method: 'POST',
+      headers: { Cookie, Origin: service.url, 'X-Cover-Admin': '1', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: true }) });
+    assert.equal(confirmation.status, 400);
+    assert.equal(service.store.selected(mediaItemId, 'disc')?.id, disc.id);
+    const library = await responseJson(await fetch(`${service.url}/v1/admin/library?pageSize=2&page=2`, { headers: { Cookie } }));
+    assert.equal(library.total, 4);
+    assert.equal(library.items.length, 2);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });

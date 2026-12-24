@@ -56,3 +56,63 @@ Generation is an authenticated administrative operation. The existing session co
 | `POST /v1/admin/generation/jobs/{id}/cancel` | Cancel a queued/retry job. |
 
 The existing manifest remains `version: 1`. Its existing fields and texture URLs retain their meanings. Optional `surfaceProvenance` maps `front`, `back`, `spine` and `disc` to artwork ID, provider, authenticity, template and disc number. Optional `generation` reports the latest job status and template. `alternates` may contain template and disc number. The authenticated artwork detail route also exposes generation provenance. Consumers that ignore these fields remain compatible.
+
+## CE-6 Wanted and catalog
+
+The existing authenticated routes and v1 manifest remain in use. The manifest may add `presentation: "basic"` when the client should present its existing catalog poster. The front texture is nullable as before. Existing selected local and pinned textures remain available through the same routes. No manifest read starts a generation job.
+
+- `GET /v1/admin/catalog` lists item IDs and labels for the admin picker.
+- `GET /v1/admin/wanted` without parameters returns the legacy array shape with additive fields. With query parameters it returns `items`, `total`, `catalogTotal`, `page`, `pageSize`, `pages` and per-scope, per-kind open `counts`.
+- Query parameters include `scope=usable|authentic`, `kind`, `q`, `mediaType`, `caseFormat`, `availability`, `reviewStatus`, `generationStatus`, `primaryGenre`, `sort=title|title_desc|year|missing`, `page`, `pageSize` (maximum 100), and `ignored=1`.
+- `POST /v1/admin/wanted/ignore` takes `{ "mediaIds": ["fictional-copper-planet"], "kind": "full_wrap", "scope": "authentic", "ignored": true }`. Set `ignored` to `false` to restore the warning. Up to 100 IDs can be submitted per request. Session, origin and admin header checks apply.
+- Confirming artwork that would replace a protected selected record returns an error and keeps the existing selection.
+
+See [CE-6 administration and snapshot format](CE-6.md).
+
+## CE-7 local session and paged admin resources
+
+`POST /v1/session` retains its token request and authentication response. The `rf_cover` cookie now contains an opaque session ID issued by the server. Authenticated `GET /v1/session` returns the current mode. `POST /v1/session/local` issues the per-port development cookie only on the explicit loopback development launch, with exact origin, admin marker, Fetch Metadata, and direct socket checks. See [CE-7 administration](CE-7.md).
+
+The v1 manifest and surface URLs retain their existing shape. Each of `front`, `back`, `spine`, and `disc` is independently nullable. A null front with `presentation: "basic"` lets the frontend use its own catalog poster while loading any other available textures. Per-surface provenance describes the actual available image.
+
+- `GET /v1/admin/catalog` preserves the unpaged array. Query by `q`, `mediaType`, `seriesId`, or exact `id` and provide `page` and `pageSize` for a paged response. `view=ids` returns the catalog IDs for an administrator's bulk action.
+- `GET /v1/admin/library` retains the legacy array and accepts `mediaId` and title search `q`. Supply `page` for `items`, `total`, `page`, and `pages`. A record can include a derived `preview` URL.
+- `GET /v1/admin/wanted?view=ids` accepts existing Wanted filters and returns the full filtered set of IDs for a bulk action.
+
+## CE-8 Jellyfin integration and Project A
+
+The optional `catalog` object is additive within manifest version 1. The existing `suggestedCase`, `presentation`, `textures` and `surfaceProvenance` fields retain their meanings. In a Jellyfin-backed catalog, `catalog.source` is `jellyfin`. The object can contain `caseOverride`, `chapters` (`title`, `startMs`), `episodes` (Jellyfin ID, number, title and optional synopsis), `episodeCount`, `versions`, `imageTags`, `backdropTags` and `sync` (`lastSuccessfulAt` in epoch milliseconds and `syncing`). Movie, season and collection poster tags use the same representation. Chapters are data for a future insert layout. Backdrop tag array order is the image index. The object has no direct image URLs or credentials.
+
+Project A should resolve image tags with its own authorized Jellyfin client and check the viewer's permission before serving Cover Engine textures. A basic front and independently available back, spine, or disc can be rendered together. Missing, deleted, or inaccessible IDs may return 404; callers should clear stale metadata or art for those IDs. Existing development token and local-unlock sessions retain their CE-7 behavior.
+
+| Administrator route | Behavior |
+| --- | --- |
+| `GET /v1/admin/jellyfin` | Configuration state, tested capability and version, accessible libraries, settings, sync history, and artwork counts. |
+| `POST /v1/admin/jellyfin/test` | Verify the configured server, scoped login and library access. |
+| `POST /v1/admin/jellyfin/settings` | Save `selected` library IDs, `automatic` and `intervalMinutes` (5–1440). |
+| `POST /v1/admin/jellyfin/sync` | Queue reconciliation and return 202. A body with `full: true` requests fresh details. |
+| `POST /v1/admin/jellyfin/cancel` | Cancel an in-flight test or sync. |
+| `PUT /v1/admin/jellyfin/case/{id}` | Set `caseType` on a visible item. Use `null` to restore the automatic case. |
+
+Mutations require the existing Cover Engine session, exact Origin and admin request marker. Connection settings and credential files are configured server-side. [Setup and permission boundaries](CE-8.md)
+
+## CE-9 additions
+
+The v1 manifest retains its existing fields and media access checks. `textures.interior` and `surfaceProvenance.interior` are optional and appear for selected inserts. Front, back, spine, disc and insert refer to independent records. A Jellyfin Primary poster is still represented by `presentation: "basic"` with an absent managed front texture. Clients should resolve that image using the browsing user's Jellyfin authorization. See [fictional manifest examples](ce9-manifests.json).
+
+| Operation | Behavior |
+| --- | --- |
+| `GET /v1/admin/overview` | Catalog totals by type, per-surface coverage, job counts and recent activity, scoped Jellyfin status, process metrics and tracked storage. SQLite size excludes uncheckpointed WAL bytes. |
+| `GET /v1/admin/library/catalog` | Twenty-four catalog titles per page. Filters include `q`, `libraryId`, `mediaType`, `primaryGenre`, `edition`, `region`, `caseFormat`, `provenance`, `pinned`, `complete`, `reviewStatus` and `sort`. `view=ids` returns up to 2,000 IDs and the full match count. |
+| `GET /v1/admin/wanted` | Accepts `issue=generated\|resolution\|aspect\|edition\|unconfirmed\|failed`. Existing usable and authentic coverage views remain available. |
+| `POST /v1/admin/wanted/ignore` | Use `kind: "item"` to suppress or restore all warnings of the given scope on a selected title. An issue name can be used as the scope for non-missing warnings. |
+| `GET /v1/admin/activity` | Unified paginated queue and history, filtered by `q` and `status`. Returns timestamps, progress where available and a `hasNext` flag. |
+| `POST /v1/admin/activity` | Set `paused`, or provide up to 100 IDs and either `action: "retry"`, `action: "cancel"` or `priority: 0\|1`. Running cancellation completes at a processing boundary. |
+| `POST /v1/admin/generation` or `/bulk` | Requests missing surfaces as review candidates by default, with optional `interior` kind. Trusted callers can explicitly preapprove gap filling with `review: false`. Existing and protected selections retain priority. |
+| `GET /v1/media/:id/artwork-history` | Returns the last 25 prior selections. Reuse the confirm endpoint to restore one, subject to protection on the current selection. |
+| `PUT /v1/artwork/:id/orientation` | Accepts `rotation: 0\|90\|180\|270` and boolean `mirror`. Refreshes derivatives while preserving the original. |
+| `PUT /v1/artwork/:id/release` | Accepts `edition` and `region` strings. Empty strings clear each label. |
+| `POST /v1/artwork/:id/reject` | Removes an unselected candidate from open review while retaining the artwork. |
+| `POST /v1/admin/cache` | Use `remove: false` to preview reclaimable derivatives and `remove: true` to remove only unreferenced derivative files. |
+
+All these routes require an authorized administrator session. Mutations enforce the configured request origin and the administrator request header. Project A may continue to consume v1 manifests without implementing the admin routes.

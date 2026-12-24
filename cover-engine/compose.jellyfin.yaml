@@ -1,0 +1,13 @@
+services:
+  cover-engine:
+    environment:
+      COVER_ENGINE_JELLYFIN_URL: ${COVER_ENGINE_JELLYFIN_URL:?Set the trusted Jellyfin HTTPS URL}
+      COVER_ENGINE_JELLYFIN_USERNAME: ${COVER_ENGINE_JELLYFIN_USERNAME:?Set the scoped Jellyfin username}
+      COVER_ENGINE_JELLYFIN_PASSWORD_FILE: /run/secrets/jellyfin-password
+    volumes:
+      - type: bind
+        source: ${COVER_ENGINE_JELLYFIN_SECRET:?Set COVER_ENGINE_JELLYFIN_SECRET to a protected file}
+        target: /run/secrets/jellyfin-password
+        read_only: true
+        bind:
+          create_host_path: false

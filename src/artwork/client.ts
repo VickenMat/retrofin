@@ -32,7 +32,7 @@ export function parseManifest(value: unknown, mediaId: string): ArtworkManifest 
     if (typeof m.surfaceProvenance !== 'object' || Array.isArray(m.surfaceProvenance)) throw new Error('Invalid surface provenance');
     for (const [surface,value] of Object.entries(m.surfaceProvenance)) {
       const record = value as Record<string,unknown> | null;
-      if (!['front','back','spine','disc','insert'].includes(surface) || !record || typeof record !== 'object' ||
+      if (!['front','back','spine','disc','interior','insert'].includes(surface) || !record || typeof record !== 'object' ||
           typeof record.artworkId !== 'string' || typeof record.provider !== 'string' ||
           typeof record.authenticity !== 'string') throw new Error('Invalid surface provenance');
     }

@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!cover-engine/
+!cover-engine/*.ts
+!cover-engine/admin.html
+!cover-engine/admin.js
+!cover-engine/admin.css
+!cover-engine/Dockerfile
+cover-engine/*.test.ts
+cover-engine/jellyfin-fixture.ts
+cover-engine/*bench.ts

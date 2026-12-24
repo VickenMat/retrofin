@@ -1,0 +1,233 @@
+import { hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import type { ArtworkStore } from './store.ts';
+import { suggestedCase, type ArtworkKind } from './types.ts';
+
+export const warnings = ['full_wrap', 'front', 'back', 'spine', 'disc', 'interior', 'season_packaging'] as const;
+type Warning = typeof warnings[number];
+type Scope = 'authentic' | 'usable';
+const wholeItem = 'item';
+const issueNames = ['generated', 'resolution', 'aspect', 'edition', 'unconfirmed', 'failed'] as const;
+type Issue = typeof issueNames[number];
+const noIssues: Partial<Record<Issue, string[]>> = {};
+const scopes: Scope[] = ['authentic', 'usable'];
+
+export class WantedArtwork {
+  private readonly store: ArtworkStore;
+  private readonly catalog: CoverCatalog;
+  private inventory?: { revision: string; rows: ReturnType<WantedArtwork['rows']> };
+  constructor(store: ArtworkStore, catalog: CoverCatalog) {
+    this.store = store;
+    this.catalog = catalog;
+    store.db.exec(`CREATE TABLE IF NOT EXISTS wanted_ignored (
+      media_id TEXT NOT NULL, warning TEXT NOT NULL, scope TEXT NOT NULL,
+      PRIMARY KEY(media_id, warning, scope)
+    )`);
+  }
+
+  updateIgnored(ids: unknown, warning: unknown, scope: unknown, ignored: unknown) {
+    if (!Array.isArray(ids) || !ids.length || ids.length > 100 || ids.some(id => typeof id !== 'string' || !this.catalog.entries.has(id))
+      || (warning !== wholeItem && !warnings.includes(warning as Warning)) || (!scopes.includes(scope as Scope) && !issueNames.includes(scope as Issue)) || typeof ignored !== 'boolean') {
+      throw new Error('Invalid warning selection');
+    }
+    const statement = this.store.db.prepare(ignored
+      ? 'INSERT OR IGNORE INTO wanted_ignored VALUES(?,?,?)'
+      : 'DELETE FROM wanted_ignored WHERE media_id=? AND warning=? AND scope=?');
+    this.store.db.exec('BEGIN');
+    try {
+      for (const id of new Set<string>(ids)) statement.run(id, warning as string, scope as string);
+      this.store.db.exec('COMMIT');
+    } catch (error) {
+      this.store.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  private rows() {
+    const db = this.store.db;
+    const ignored = new Map<string, Set<string>>();
+    for (const row of db.prepare('SELECT * FROM wanted_ignored').iterate()) {
+      const key = String(row.media_id);
+      if (!ignored.has(key)) ignored.set(key, new Set());
+      ignored.get(key)!.add(`${row.scope}:${row.warning}`);
+    }
+    type PhysicalArtwork = import('./types.ts').ArtworkRecord;
+    const selections = new Map<string, PhysicalArtwork[]>();
+    for (const row of db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id').iterate()) {
+      const record = JSON.parse(String(row.record)) as PhysicalArtwork;
+      const selected = selections.get(record.mediaItemId);
+      if (selected) selected.push(record);
+      else selections.set(record.mediaItemId, [record]);
+    }
+    const reviews = new Map(db.prepare(`SELECT media_id, id FROM (
+      SELECT media_id, id, ROW_NUMBER() OVER (PARTITION BY media_id ORDER BY updated_at DESC, id) AS rank
+      FROM import_jobs WHERE status='needs_review' AND media_id IS NOT NULL) WHERE rank=1`)
+      .all().map(row => [String(row.media_id), row.id]));
+    const candidates = new Map(db.prepare(`SELECT a.media_id, a.id FROM artwork a JOIN (
+      SELECT a.media_id, MAX(a.rowid) AS latest FROM artwork a
+      WHERE NOT EXISTS (SELECT 1 FROM selections s WHERE s.artwork_id=a.id)
+        AND NOT EXISTS (SELECT 1 FROM artwork_rejected r WHERE r.artwork_id=a.id)
+        AND NOT EXISTS (SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) GROUP BY a.media_id
+    ) c ON c.latest=a.rowid`).all().map(row => [String(row.media_id), row.id]));
+    const failedImports = new Set(db.prepare("SELECT DISTINCT media_id FROM import_jobs WHERE status='failed' AND media_id IS NOT NULL")
+      .all().map(row => String(row.media_id)));
+    const editionIssues = new Set(db.prepare(`SELECT DISTINCT media_id FROM import_jobs
+      WHERE media_id IS NOT NULL AND status='needs_review' AND error='Edition needs confirmation'`).all().map(row => String(row.media_id)));
+    const generations = new Map(db.prepare(`SELECT j.media_id, j.id, j.status FROM jobs j JOIN (
+      SELECT j.media_id, MAX(j.rowid) AS latest FROM jobs j JOIN generation_requests r ON r.job_id=j.id
+      GROUP BY j.media_id
+    ) g ON g.latest=j.rowid`).all().map(row => [String(row.media_id), row]));
+    return [...this.catalog.entries.values()].map(entry => {
+      const media = entry.metadata.identity;
+      const mediaId = media.itemId;
+      const records = selections.get(mediaId) ?? [];
+      const wrapAsSurface = (kind: ArtworkKind) => ['front', 'back', 'spine'].includes(kind);
+      const available = (kind: ArtworkKind, authentic: boolean) => records.some(record =>
+        (record.kind === kind || (wrapAsSurface(kind) && record.kind === 'full_wrap'))
+        && (!authentic || record.authenticity === 'verified_retail'));
+      const missing = (scope: Scope) => warnings.filter(kind => {
+        const authentic = scope === 'authentic';
+        if (kind === 'season_packaging') return media.kind === 'season'
+          && !(['front', 'back', 'spine'] as const).every(part => available(part, authentic));
+        if (kind === 'front' && !authentic && hasBasicArtwork(this.catalog, mediaId)) return false;
+        return !available(kind, authentic);
+      });
+      const missingUsable = missing('usable');
+      const missingVerified = missing('authentic');
+      const basic = hasBasicArtwork(this.catalog, mediaId);
+      const wrap = records.find(record => record.kind === 'full_wrap');
+      const rank = (record?: PhysicalArtwork) => !record ? 5 : record.pinned ? 0 : record.authenticity === 'verified_retail' ? 1 : record.authenticity === 'generated' ? 4 : 2;
+      const physical = ['front', 'back', 'spine', 'disc', 'interior'] as const;
+      const chosen = physical.map(kind => {
+        const direct = records.find(record => record.kind === kind);
+        const inherited = wrapAsSurface(kind) ? wrap : undefined;
+        const resolved = rank(direct) <= rank(inherited) ? direct : inherited;
+        return [kind, kind === 'front' && basic && rank(resolved) === 4 ? undefined : resolved] as const;
+      });
+      const front = chosen[0]![1];
+      const preview = front?.derivatives.front_192 ? `/v1/artwork/${front.id}/file/front_192` : undefined;
+      const provenance = [...new Set(chosen.flatMap(([kind, record]) => record ? [record.authenticity] : kind === 'front' && basic ? ['jellyfin'] : []))];
+      const selectedRelease = records.find(record => record.release?.edition || record.release?.region)?.release;
+      const updated = records.reduce((latest, record) => Math.max(latest, Date.parse(record.acquiredAt) || 0), 0);
+      const lowResolution: string[] = [];
+      const incorrectAspect: string[] = [];
+      for (const [kind, record] of chosen) {
+        const derivative = record?.derivatives[`${kind}_1280`];
+        if (!record || !derivative) continue;
+        const { width, height } = record.kind === 'full_wrap' ? derivative : record;
+        const ratio = width / height;
+        if (Math.max(width, height) < 640 || (kind === 'spine' && width < 35)) lowResolution.push(kind);
+        if (((kind === 'front' || kind === 'back') && (ratio < .5 || ratio > .95)) ||
+          (kind === 'spine' && ratio > .28) || (kind === 'disc' && (ratio < .85 || ratio > 1.15))) incorrectAspect.push(kind);
+      }
+      const generated = chosen.filter(([, record]) => record?.authenticity === 'generated').map(([kind]) => kind);
+      const dismissed = ignored.get(mediaId);
+      const reviewJobId = reviews.get(mediaId);
+      const candidateId = candidates.get(mediaId);
+      const job = generations.get(mediaId);
+      const suppressed = (scope: Scope | Issue, kind: string) => dismissed?.has(`${scope}:${kind}`) || dismissed?.has(`${scope}:${wholeItem}`);
+      const selectWarnings = (values: Warning[], scope: Scope) => values.filter(kind => !suppressed(scope, kind));
+      const problems: Record<Issue, string[]> = {
+        generated, resolution: lowResolution, aspect: incorrectAspect, edition: editionIssues.has(mediaId) ? ['item'] : [],
+        unconfirmed: candidateId ? ['item'] : [], failed: job?.status === 'failed' || failedImports.has(mediaId) ? ['item'] : []
+      };
+      let visibleIssues: Partial<Record<Issue, string[]>> | undefined;
+      let ignoredIssues: Partial<Record<Issue, string[]>> | undefined;
+      for (const issue of issueNames) {
+        for (const kind of problems[issue]) {
+          const target = suppressed(issue, kind) ? (ignoredIssues ??= {}) : (visibleIssues ??= {});
+          (target[issue] ??= []).push(kind);
+        }
+      }
+      return {
+        mediaId, title: media.title, year: media.year, mediaType: media.kind,
+        seasonNumber: media.seasonNumber, edition: selectedRelease?.edition ?? media.edition, region: selectedRelease?.region ?? media.region,
+        primaryGenre: entry.primaryGenre, libraryIds: entry.libraryIds, preview, pinned: records.some(record => record.pinned),
+        updated, provenance, lowResolution, incorrectAspect, generated, issues: visibleIssues ?? noIssues, ignoredIssues: ignoredIssues ?? noIssues,
+        complete: !missingUsable.some(kind => kind === 'front' || kind === 'back' || kind === 'spine' || kind === 'disc'),
+        caseFormat: suggestedCase(media), basicArtwork: hasBasicArtwork(this.catalog, mediaId),
+        availability: records.length || basic ? 'ready' : candidateId ? 'pending_review' : 'missing',
+        reviewStatus: reviewJobId || candidateId ? 'needs_review' : 'none',
+        candidateId, reviewJobId, generationJobId: job?.id, generationStatus: job?.status,
+        missing: missingUsable.filter(kind => kind !== 'season_packaging'),
+        missingAuthentic: missingVerified.includes('full_wrap'),
+        usable: selectWarnings(missingUsable, 'usable'),
+        authentic: selectWarnings(missingVerified, 'authentic'),
+        ignoredUsable: missingUsable.filter(kind => suppressed('usable', kind)),
+        ignoredAuthentic: missingVerified.filter(kind => suppressed('authentic', kind))
+      };
+    });
+  }
+
+  private inventoryRows() {
+    const ownChanges = this.store.db.prepare('SELECT total_changes() AS count').get()?.count;
+    const dataVersion = this.store.db.prepare('PRAGMA data_version').get()?.data_version;
+    const revision = `${ownChanges}:${dataVersion}:${this.catalog.revision ?? 0}`;
+    if (this.inventory?.revision !== revision) this.inventory = { revision, rows: this.rows() };
+    return this.inventory.rows;
+  }
+
+  library(params: URLSearchParams) {
+    const rows = this.inventoryRows();
+    const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
+    const facets = ['mediaType', 'caseFormat', 'reviewStatus', 'primaryGenre', 'region', 'edition'] as const;
+    const filter = facets.flatMap(key => params.get(key) ? [[key, params.get(key)!.trim().toLocaleLowerCase()] as const] : []);
+    const library = params.get('libraryId');
+    const provenance = params.get('provenance');
+    const pinned = params.get('pinned');
+    const complete = params.get('complete');
+    const items = rows.filter(row => (!q || [row.title, row.year, row.mediaId, row.primaryGenre, row.edition].join(' ').toLocaleLowerCase().includes(q))
+      && filter.every(([key, value]) => String(row[key] ?? '').toLocaleLowerCase() === value)
+      && (!library || row.libraryIds?.includes(library)) && (!provenance || row.provenance.includes(provenance))
+      && (!pinned || row.pinned === (pinned === '1')) && (!complete || row.complete === (complete === '1')));
+    const sort = params.get('sort');
+    items.sort((a, b) => (sort === 'year' ? (b.year ?? 0) - (a.year ?? 0) : sort === 'updated' ? b.updated - a.updated :
+      sort === 'completeness' ? Number(b.complete) - Number(a.complete) : 0) ||
+      a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId));
+    if (params.get('view') === 'ids') return { ids: items.slice(0, 2000).map(row => row.mediaId), total: items.length };
+    const pageSize = 24;
+    const pages = Math.max(1, Math.ceil(items.length / pageSize));
+    const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page')) || 1)));
+    return { items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, pages, page };
+  }
+
+  query(params: URLSearchParams) {
+    const rows = this.inventoryRows();
+    // Keep the CE-4/5 array response for callers that omit query parameters.
+    if (!params.size) return rows;
+    const scope = params.get('scope') === 'authentic' ? 'authentic' : 'usable';
+    const filter = params.get('kind');
+    const facets = ['mediaType', 'caseFormat', 'availability', 'reviewStatus', 'generationStatus', 'primaryGenre'] as const;
+    const selectedFacets = facets.flatMap(key => params.get(key) ? [[key, params.get(key)] as const] : []);
+    const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
+    const ignored = params.get('ignored') === '1';
+    const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
+    const counts = { usable: Object.fromEntries(warnings.map(kind => [kind, 0])),
+      authentic: Object.fromEntries(warnings.map(kind => [kind, 0])) };
+    for (const row of rows) for (const key of scopes) for (const kind of row[key]) counts[key][kind]++;
+    const issue = params.get('issue') as Issue | null;
+    const rowWarnings = (row: typeof rows[number]) => issue && issueNames.includes(issue)
+      ? (ignored ? row.ignoredIssues : row.issues)[issue] ?? [] : row[field];
+    const filtered = rows.filter(row => {
+      const searchable = q ? [row.title, row.mediaId, row.year, row.edition, row.primaryGenre,
+        row.seasonNumber === undefined ? '' : `season ${row.seasonNumber}`].join(' ').toLocaleLowerCase() : '';
+      const problems = rowWarnings(row);
+      return (!q || searchable.includes(q)) && problems.length > 0 && (!filter || problems.includes(filter as Warning))
+        && selectedFacets.every(([key, value]) => row[key] === value);
+    });
+    const byTitle = (a: typeof rows[number], b: typeof rows[number]) =>
+      a.title.localeCompare(b.title) || (a.seasonNumber ?? -1) - (b.seasonNumber ?? -1) || a.mediaId.localeCompare(b.mediaId);
+    const sort = params.get('sort');
+    filtered.sort((a, b) => {
+      if (sort === 'missing') return rowWarnings(b).length - rowWarnings(a).length || byTitle(a, b);
+      if (sort === 'title_desc') return byTitle(b, a);
+      if (sort === 'year') return (b.year ?? 0) - (a.year ?? 0) || byTitle(a, b);
+      return byTitle(a, b);
+    });
+    if (params.get('view') === 'ids') return { ids: filtered.map(row => row.mediaId) };
+    const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(params.get('pageSize')) || 25)));
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page')) || 1)));
+    return { items: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length,
+      catalogTotal: rows.length, page, pageSize, pages, counts };
+  }
+}

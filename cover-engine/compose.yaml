@@ -1,0 +1,46 @@
+services:
+  cover-engine:
+    build:
+      context: ..
+      dockerfile: cover-engine/Dockerfile
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3210:3210"
+    environment:
+      COVER_ENGINE_PROFILE: ${COVER_ENGINE_PROFILE:-eco}
+      COVER_ENGINE_GENERATION_WORKERS: ${COVER_ENGINE_GENERATION_WORKERS:-}
+      COVER_ENGINE_DERIVATIVE_LIMIT_MIB: ${COVER_ENGINE_DERIVATIVE_LIMIT_MIB:-4096}
+      COVER_ENGINE_ADMIN_TOKEN_FILE: /run/secrets/cover-admin
+      COVER_ENGINE_PUBLIC_ORIGIN: ${COVER_ENGINE_PUBLIC_ORIGIN:-}
+    cpus: ${COVER_ENGINE_CPUS:-1.5}
+    mem_limit: ${COVER_ENGINE_MEMORY:-768m}
+    pids_limit: 128
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 60s
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: "3"
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - cover-engine-data:/var/lib/retrofin
+      - type: bind
+        source: ${COVER_ENGINE_ADMIN_SECRET:?Set COVER_ENGINE_ADMIN_SECRET to a protected file}
+        target: /run/secrets/cover-admin
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${COVER_ENGINE_IMPORTS:?Set COVER_ENGINE_IMPORTS to an existing artwork directory}
+        target: /imports
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  cover-engine-data:

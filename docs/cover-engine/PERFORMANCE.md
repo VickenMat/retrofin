@@ -26,3 +26,67 @@ Future measurements: sample peak RSS throughout batch runs, derivative sizes, im
 ## CE-4 watched-import measurement
 
 Run `node --experimental-strip-types cover-engine/watch-bench.ts` to reproduce a local synthetic check. On 2026-12-23, Darwin/Node 24.8.0, 1,000 non-image directories plus one flat-color 1600×1000 PNG (24,099 bytes), one-worker and 10 ms stabilization: initial scan plus processing **195 ms**; the image pipeline reported **139 ms**; unchanged incremental scan **25 ms** with zero new jobs; SQLite reopen **1 ms** with one job retained. Baseline RSS was **115,195,904 bytes**, sampled peak **141,852,672 bytes**, post **141,885,440 bytes**. Cache tree growth was **183,797 bytes**. The first job entered review. These are one-run development-machine observations, not NAS targets or photographic-art throughput. A concurrent processing benchmark was not recorded; keep the default at one worker until NAS measurements justify more.
+
+## CE-6 sustained generation
+
+Darwin with Node 24.8.0, Sharp cache disabled, two libvips threads per image and 60 synthetic catalog items per run. A single case was generated before the batch. Each batch ran in three waves of 20 with mixed movie, series, season and collection metadata and a flat-color poster. A repeat with the same inputs tested cache reuse. Reproduce with `node --experimental-strip-types cover-engine/generation-bench.ts 60 1` (or `60 2`).
+
+| Generation workers | 60-item batch | Cache repeat | Baseline RSS | Sampled peak RSS | RSS after each wave | RSS after repeat | Cache tree |
+| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
+| 1 | 54.77 s (65.7 items/min) | 67 ms | 108.6 MB | 262.1 MB | 194.1 → 254.6 → 239.7 MB | 243.8 MB | 28.2 MB |
+| 2 | 26.92 s (133.7 items/min) | 52 ms | 108.4 MB | 358.2 MB | 306.6 → 282.0 → 288.7 MB | 292.2 MB | 28.5 MB |
+
+One-worker timings were 116 ms for a front, 65 ms for a disc and 817 ms for a full case including storage. Both runs produced 252 records. The third wave finished below the earlier maximum in each run. RSS stayed above baseline after the cache repeat. These runs are too short to establish long-term stabilization. Test larger photographic inputs, import overlap and sustained Linux container workloads on the target NAS before increasing concurrency.
+
+The watched-import benchmark on the same development machine scanned 1,000 directories and processed one fixture in 231 ms. The unchanged scan took 59 ms and created zero jobs. Reopening SQLite took 1 ms and retained the job. Tests also cover interrupted import and generation state, overlapping scans, changes during stabilization, symlinks and a staged rename.
+
+## CE-7 catalog and generation
+
+Run `node --experimental-strip-types cover-engine/catalog-bench.ts` to build a synthetic administrative catalog with 30,000 titles (movies, series, seasons and collections), a 5.39 MB JSON snapshot and 3,000 artwork metadata records. On Darwin and Node 24.8.0, snapshot parsing and validation took 53 ms. The first paged Wanted response took 77.8 ms. Across seven samples, the median was 19.5 ms for an unfiltered page and 23.1 ms for an authentic season search. The same fixture on the CE-6 commit gave medians of 422.5 ms and 422.0 ms. The page response sizes matched at 12.2 KB and 13.2 KB. Process RSS after the catalog runs was 315 MB for CE-7 and 533 MB for CE-6. These are separate-process, fixture-only results. The CE-7 inventory is recalculated after database writes.
+
+A native 60-item CE-7 generation run with one worker took 50.0 seconds, with a 98 ms cache repeat. Sampled peak RSS was 284.5 MB, and RSS after the batch was 255.9 MB. The previous CE-6 one-worker run took 54.8 seconds and peaked at 262.1 MB. The separate runs do not isolate a performance change in the image pipeline. They exclude simultaneous real-library queries, NAS storage and container limits.
+
+## CE-8 Jellyfin catalog
+
+Run `node --experimental-strip-types cover-engine/jellyfin-bench.ts 1000 10000 30000 100000` with loopback binding available. Measurements below used separate Darwin/Node 24.8 processes per size. The process hosted both the isolated Jellyfin fixture and Cover Engine. Each library includes additional episode records. Incremental runs modify 1% of titles. Unchanged runs still enumerate the allowed inventory to detect removals. Disk includes SQLite, WAL and SHM while the store was open.
+
+| Titles | Initial | Incremental | Unchanged | Sampled peak RSS | Disk | Dashboard cold / warm median |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 103 ms | 53 ms | 31 ms | 161 MB | 1.3 MB | 6 / 1 ms |
+| 10,000 | 308 ms | 309 ms | 158 ms | 270 MB | 19.6 MB | 18 / 3 ms |
+| 30,000 | 1.01 s | 939 ms | 794 ms | 420 MB | 58.0 MB | 59 / 8 ms |
+| 100,000 | 3.02 s | 7.76 s | 5.93 s | 676 MB | 192.8 MB | 163 / 44 ms |
+
+At 100,000 titles, 1,000 item details were read in 20 batches during the changed run, versus zero detail batches on the unchanged run. All runs downloaded zero artwork images. The large initial sync received full rows in inventory pages; incremental runs also stage a lightweight inventory, compare SQLite revisions and fetch changed detail batches. The 100,000-title result limits assumptions about speed gains from deltas. Fixtures and Cover Engine shared memory in these runs, and they exclude real network latency, actual Jellyfin database scans, Docker limits and concurrent image jobs. Check the NAS memory and disk budget with real workloads before scheduling large libraries.
+
+## CE-9
+
+Measurements used Node 24.8.0 on Darwin arm64. Each catalog size started in a separate process with Cover Engine and a fictional Jellyfin fixture. The fixture includes one extra episode per season, so the largest run enumerated 120,000 records to publish 100,000 titles. The incremental test changes 1% of titles. Figures are elapsed milliseconds. Warm requests are medians from six samples.
+
+| Titles | CE-8 Overview cold / warm | CE-9 Overview cold / warm | CE-8 Jellyfin cold / warm | CE-9 Jellyfin cold / warm | CE-9 full / incremental / unchanged sync |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 1.0 / 0.4 | 2.1 / 0.4 | 2.7 / 0.5 | 1.2 / 0.3 | 33 / 22 / 15 |
+| 10,000 | 2.6 / 1.0 | 7.5 / 0.4 | 15.6 / 1.7 | 0.3 / 0.2 | 568 / 250 / 161 |
+| 30,000 | 11.3 / 2.0 | 12.0 / 0.4 | 45.9 / 3.4 | 0.3 / 0.2 | 817 / 748 / 427 |
+| 100,000 | 12.9 / 8.1 | 35.5 / 0.4 | 126.9 / 21.0 | 0.2 / 0.2 | 2,198 / 6,781 / 4,812 |
+
+CE-9 calculates more metrics on the first Overview request. The Jellyfin timings follow the Overview request, so CE-9 reuses the coverage snapshot. The 100,000-title CE-8 full, incremental and unchanged syncs took 2,268, 6,545 and 4,674 ms respectively. Three additional unchanged CE-9 syncs at that size took 4,874, 4,680 and 5,227 ms, each with zero detail and image requests. The combined fixture and service sampled 738 MB peak RSS for CE-9 and 862 MB for CE-8. CE-9 still exceeds the NAS memory budget for this combined large-catalog scenario. The 100,000-title CE-9 data directory held 197 MB during testing, including SQLite journals. The 10,000-title sample showed higher synchronization latency than CE-8. These are single measurements per configuration.
+
+The processing run used 80 distinct fictional titles in four batches of 20, generating up to five surfaces per title. Default to Eco. Peak RSS is periodically sampled and excludes other processes. Idle CPU is measured over three seconds with no user work, and stabilized RSS is sampled three seconds after the repeated batch.
+
+| Profile | Workers | 80 titles | Sampled peak RSS | Idle RSS | Idle CPU | RSS after settling | Repeat of 20 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Eco | 1 | 87.6 s | 284 MB | 128 MB | 0.4% | 121 MB | 32 ms |
+| Balanced | 2 | 110.7 s | 343 MB | 100 MB | 0.6% | 288 MB | 43 ms |
+
+Eco wave-end RSS was 234, 217, 260 and 186 MB. Balanced ended the waves at 198, 161, 301 and 283 MB. Balanced had higher sampled peak and final RSS and slower total time in this run, with its last two waves faster than Eco's. This comparison included local development workload variation. CE-6's 60-item run used different artwork inputs, four surface types and standalone generation, so its 54.8 s / 262 MB and 26.9 s / 358 MB results provide context only. The large-catalog and initial processing measurements preceded the final derivative quota accounting. They do not establish resource use on Linux, Btrfs or Intel, or performance alongside Jellyfin playback.
+
+Reproduce catalog runs with `COVER_ENGINE_BENCH_REPEATS=3 node --experimental-strip-types cover-engine/jellyfin-bench.ts 100000` and choose the other sizes in separate processes. Reproduce processing with `node --experimental-strip-types cover-engine/processing-bench.ts eco 80` and `balanced 80`. Run one benchmark at a time for hardware comparisons.
+
+SQLite query plans used `artwork_by_title_kind` for item artwork, the compound selection key plus artwork primary key for a selected surface, and `import_jobs_state` for watched claims. Generation uses `jobs_due` to filter eligible work and a temporary sort for priority, with a bounded active queue. On a coverage cache miss, the engine scans the selected artwork and catalog once. A warm response reads the existing aggregate.
+
+### Final runtime check
+
+A separate run on the build with storage quota accounting used 60 titles, up to five surfaces each, three waves of 20. Eco completed in 65.8 s with 355 MB sampled peak RSS and 133 MB idle RSS. Wave-end RSS reached 308, 330 and 354 MB, settling at 355 MB after three seconds without image work. Balanced completed in 30.1 s with 419 MB peak RSS and 124 MB idle RSS. Its waves ended at 338, 385 and 396 MB, settling at 321 MB. Both repeated the first 20 requests in 25 ms using cached outputs. Measured idle CPU was 0.9% in Eco and 1.0% in Balanced.
+
+The final Eco sample exceeded the 350 MB processing target by 5 MB and had higher retained memory than the earlier 80-title run. Balanced exceeded the processing target by 69 MB. The samples bracket variability from native memory and other local workloads. They do not demonstrate stable memory on the NAS. Run a representative Linux test with a separate fixture, actual authorized scan sizes, and concurrent Jellyfin playback before deploying continuously.
