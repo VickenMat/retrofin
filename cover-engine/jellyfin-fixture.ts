@@ -5,6 +5,7 @@ import type { JellyfinItem } from './jellyfin.ts';
 export const fixtureId = (n: number) => n.toString(16).padStart(32, '0');
 export const movieLibrary = fixtureId(11);
 export const seriesLibrary = fixtureId(12);
+export const collectionLibrary = fixtureId(14);
 export const hiddenLibrary = fixtureId(13);
 export const movieId = fixtureId(101);
 export const seriesId = fixtureId(102);
@@ -32,6 +33,7 @@ export function fixtureItems() {
       { Id: seasonId, Type: 'Season', Name: 'Season 1', SeriesId: seriesId, SeriesName: 'Signal Archive', IndexNumber: 1, Etag: 'season-v1' },
       { Id: episodeId, Type: 'Episode', Name: 'A Station Opens', SeasonId: seasonId, IndexNumber: 1, Etag: 'episode-v1' }
     ]],
+    [collectionLibrary, [{ Id: collectionId, Type: 'BoxSet', Name: 'Paper Stories', Etag: 'box-v1', ImageTags: { Primary: 'box-poster' } }]],
     [hiddenLibrary, [{ Id: hiddenId, Type: 'Movie', Name: 'Inaccessible Fixture', Etag: 'hidden-v1' }]]
   ]);
 }
@@ -49,7 +51,7 @@ export async function startJellyfinFixture(items = fixtureItems()) {
       res.writeHead(status, { 'content-type': 'application/json' });
       res.end(JSON.stringify(payload));
     };
-    if (path === '/System/Info/Public') return send(200, { Id: fixtureId(1), Version: state.version, ProductName: 'Jellyfin Server' });
+    if (path === '/System/Info/Public') return send(200, { Id: fixtureId(1), Version: state.version, ProductName: 'Jellyfin Server', ServerName: 'Fictional Media Lab' });
     if (path === '/Users/AuthenticateByName' && req.method === 'POST') {
       state.loginRequests++;
       const buffers: Buffer[] = [];
@@ -64,8 +66,8 @@ export async function startJellyfinFixture(items = fixtureItems()) {
     if (url.searchParams.get('userId') !== state.principal) { state.unauthorizedQueries++; return send(403, {}); }
     if (path === '/UserViews') {
       state.viewsCount++;
-      return send(200, { Items: state.libraries.map(id => ({ Id: id, Name: id === movieLibrary ? 'Movies' : 'Television',
-        CollectionType: id === movieLibrary ? 'movies' : 'tvshows' })) });
+      return send(200, { Items: state.libraries.map(id => ({ Id: id, Name: id === movieLibrary ? 'Movies' : id === collectionLibrary ? 'Collections' : 'Television',
+        CollectionType: id === movieLibrary ? 'movies' : id === collectionLibrary ? 'unknown' : 'tvshows' })) });
     }
     if (path !== '/Items') { state.imageRequests++; return send(404, {}); }
     const parent = url.searchParams.get('parentId') ?? '';

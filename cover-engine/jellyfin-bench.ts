@@ -59,20 +59,27 @@ for (const size of sizes) {
     }
     const incremental = await measure();
     const unchanged = await measure();
-    const latency: number[] = [];
-    for (let i = 0; i < 7; i++) {
-      const start = performance.now();
-      const response = await fetch(service.url + '/v1/admin/jellyfin', { headers });
-      if (!response.ok) throw new Error('Dashboard failed');
-      await response.json();
-      latency.push(Math.round(performance.now() - start));
+    async function latency(path: string) {
+      const times: number[] = [];
+      for (let i = 0; i < 7; i++) {
+        const start = performance.now();
+        const response = await fetch(service.url + path, { headers });
+        if (!response.ok) throw new Error(`Dashboard failed: ${path}`);
+        await response.json();
+        times.push(Math.round((performance.now() - start) * 10) / 10);
+      }
+      return { coldMs: times[0], warmMedianMs: times.slice(1).sort((a, b) => a - b)[3] };
     }
+    const dashboard = await latency('/v1/admin/overview');
+    const jellyfin = await latency('/v1/admin/jellyfin');
+    const repeated = [];
+    for (let i = 0; i < Number(process.env.COVER_ENGINE_BENCH_REPEATS ?? 0); i++) repeated.push(await measure());
     sample();
     let dbBytes = 0;
     for (const file of await readdir(root)) dbBytes += (await stat(join(root, file))).size;
-    console.log(JSON.stringify({ platform: process.platform, node: process.version, titles: sync.catalog.entries.size,
+    console.log(JSON.stringify({ platform: process.platform, node: process.version, titles: sync.catalog.entries.size, architecture: process.arch,
       inventoryItems: movies.length + tv.length, initial, incremental, unchanged,
-      dashboardColdMs: latency[0], dashboardWarmMedianMs: latency.slice(1).sort((a, b) => a - b)[3],
+      dashboard, jellyfin, repeated,
       baselineRss, initialMemory, peakRss, finalRss: process.memoryUsage().rss, dbBytes, images: fixture.state.imageRequests }));
   } finally {
     clearInterval(sampler);

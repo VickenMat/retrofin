@@ -95,3 +95,24 @@ Project A should resolve image tags with its own authorized Jellyfin client and 
 | `PUT /v1/admin/jellyfin/case/{id}` | Set `caseType` on a visible item. Use `null` to restore the automatic case. |
 
 Mutations require the existing Cover Engine session, exact Origin and admin request marker. Connection settings and credential files are configured server-side. [Setup and permission boundaries](CE-8.md)
+
+## CE-9 additions
+
+The v1 manifest retains its existing fields and media access checks. `textures.interior` and `surfaceProvenance.interior` are optional and appear for selected inserts. Front, back, spine, disc and insert refer to independent records. A Jellyfin Primary poster is still represented by `presentation: "basic"` with an absent managed front texture. Clients should resolve that image using the browsing user's Jellyfin authorization. See [fictional manifest examples](ce9-manifests.json).
+
+| Operation | Behavior |
+| --- | --- |
+| `GET /v1/admin/overview` | Catalog totals by type, per-surface coverage, job counts and recent activity, scoped Jellyfin status, process metrics and tracked storage. SQLite size excludes uncheckpointed WAL bytes. |
+| `GET /v1/admin/library/catalog` | Twenty-four catalog titles per page. Filters include `q`, `libraryId`, `mediaType`, `primaryGenre`, `edition`, `region`, `caseFormat`, `provenance`, `pinned`, `complete`, `reviewStatus` and `sort`. `view=ids` returns up to 2,000 IDs and the full match count. |
+| `GET /v1/admin/wanted` | Accepts `issue=generated\|resolution\|aspect\|edition\|unconfirmed\|failed`. Existing usable and authentic coverage views remain available. |
+| `POST /v1/admin/wanted/ignore` | Use `kind: "item"` to suppress or restore all warnings of the given scope on a selected title. An issue name can be used as the scope for non-missing warnings. |
+| `GET /v1/admin/activity` | Unified paginated queue and history, filtered by `q` and `status`. Returns timestamps, progress where available and a `hasNext` flag. |
+| `POST /v1/admin/activity` | Set `paused`, or provide up to 100 IDs and either `action: "retry"`, `action: "cancel"` or `priority: 0\|1`. Running cancellation completes at a processing boundary. |
+| `POST /v1/admin/generation` or `/bulk` | Requests missing surfaces as review candidates by default, with optional `interior` kind. Trusted callers can explicitly preapprove gap filling with `review: false`. Existing and protected selections retain priority. |
+| `GET /v1/media/:id/artwork-history` | Returns the last 25 prior selections. Reuse the confirm endpoint to restore one, subject to protection on the current selection. |
+| `PUT /v1/artwork/:id/orientation` | Accepts `rotation: 0\|90\|180\|270` and boolean `mirror`. Refreshes derivatives while preserving the original. |
+| `PUT /v1/artwork/:id/release` | Accepts `edition` and `region` strings. Empty strings clear each label. |
+| `POST /v1/artwork/:id/reject` | Removes an unselected candidate from open review while retaining the artwork. |
+| `POST /v1/admin/cache` | Use `remove: false` to preview reclaimable derivatives and `remove: true` to remove only unreferenced derivative files. |
+
+All these routes require an authorized administrator session. Mutations enforce the configured request origin and the administrator request header. Project A may continue to consume v1 manifests without implementing the admin routes.

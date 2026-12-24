@@ -105,7 +105,7 @@ test('authenticated generation API adds v1 surface provenance without changing l
     const auth = { Origin: service.url, Cookie: cookie, 'x-cover-admin': '1', 'content-type': 'application/json' };
     assert.equal((await fetch(`${service.url}/v1/admin/generation/templates`)).status, 401);
     assert.equal((await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: { Cookie: cookie, 'content-type': 'application/json' }, body: JSON.stringify({ mediaId: 'fictional-blue-orbit' }) })).status, 403);
-    const queued = await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: auth, body: JSON.stringify({ mediaId: 'fictional-blue-orbit', template: 'modern_bluray' }) });
+    const queued = await fetch(`${service.url}/v1/admin/generation`, { method: 'POST', headers: auth, body: JSON.stringify({ review: false, mediaId: 'fictional-blue-orbit', template: 'modern_bluray' }) });
     assert.equal(queued.status, 202);
     await service.generation.drain();
     const manifest = await responseJson(await fetch(`${service.url}/v1/media/fictional-blue-orbit/manifest`, { headers: { Cookie: cookie } }));
@@ -155,7 +155,7 @@ test('Wanted distinguishes poster availability from authentic packaging and pers
     const denied = await fetch(service.url + route, { method: 'POST', headers: { Cookie: headers.Cookie, 'content-type': 'application/json' }, body: JSON.stringify(warning) });
     assert.equal(denied.status, 403);
     assert.equal((await post(route, warning)).status, 200);
-    assert.equal((await post('/v1/admin/generation', { mediaId, kinds: ['front', 'spine'] })).status, 202);
+    assert.equal((await post('/v1/admin/generation', { mediaId, kinds: ['front', 'spine'], review: false })).status, 202);
     await service.generation.drain();
     assert.equal(service.generation.generatedRecords(mediaId).some(x => x.kind === 'front'), false);
     assert.equal((await responseJson(await get(manifestPath))).textures.spine.authenticity, 'generated');

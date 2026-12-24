@@ -144,3 +144,23 @@ test('expired development sessions require a new authorized bootstrap', async t 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('a configured HTTPS proxy requires the exact Host and Origin and receives a Secure token cookie', async () => {
+  const dataDirectory = await mkdtemp(join(tmpdir(), 'retrofin-proxy-session-'));
+  const token = 'fictional-proxy-administrator-fixture';
+  const publicOrigin = 'https://cover.example.invalid';
+  const service = await startCoverServer({ dataDirectory, token, publicOrigin });
+  try {
+    const Host = new URL(publicOrigin).host;
+    const headers = { Host, Origin: publicOrigin, 'Content-Type': 'application/json' };
+    const body = JSON.stringify({ token });
+    assert.equal((await exchange(service.url, '/v1/session', 'POST', { ...headers, Host: 'other.example.invalid' }, body)).status, 403);
+    assert.equal((await exchange(service.url, '/v1/session', 'POST', { ...headers, Origin: 'http://' + Host }, body)).status, 403);
+    const login = await exchange(service.url, '/v1/session', 'POST', headers, body);
+    assert.equal(login.status, 200);
+    assert.match(login.headers['set-cookie']?.[0] ?? '', /; Secure$/);
+    const Cookie = login.headers['set-cookie']![0]!.split(';')[0]!;
+    assert.equal((await exchange(service.url, '/v1/admin/overview', 'GET', { Host, Cookie, 'Sec-Fetch-Site': 'same-site' })).status, 401);
+    assert.equal((await exchange(service.url, '/v1/admin/overview', 'GET', { Host, Cookie, 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+  } finally { await service.close(); await rm(dataDirectory, { recursive: true, force: true }); }
+});
