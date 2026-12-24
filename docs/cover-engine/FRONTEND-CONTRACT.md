@@ -1,0 +1,27 @@
+# Project A artwork contract
+
+Cover Engine remains optional. A missing service, denied item, absent selected surface or unavailable edition falls back to Project A's existing Jellyfin presentation. Client code can keep consuming the v1 manifest.
+
+## Per-user delivery
+
+1. The Project A backend verifies the current Jellyfin user's permission to the stable item ID. Use that user's session and permission state, including current library restrictions. For an edition, also check that the requested media-source ID belongs to the authorized item.
+2. After that verification, use `issueArtworkGrant(secret, mediaId, jellyfinUserId)` from `cover-engine/artwork-grant.ts` to produce the value for the `Authorization` header. The helper uses a versioned HMAC-SHA-256 format and issues a 45-second grant for one item and one stable Jellyfin user ID.
+3. Send the grant from the Project A server to `GET /v1/media/:mediaId/manifest`. Pass the optional query `editionId` for the selected source. Cover Engine checks that the title is in its currently published scoped catalog. The grant cannot access admin operations, inspection records, unapproved candidates, original artwork or another item's textures.
+4. Resolve any of `textures.front`, `textures.spine`, `textures.back`, `textures.disc` or optional `textures.interior`. Each contains a relative resource URL, dimensions, format and independent provenance. For the usual WebP variants, replace the `_1280` suffix with `_400` or `_192` for smaller delivery when that variant is present. Keep legacy non-suffixed resource URLs unchanged. To display the basic front cover, resolve the Jellyfin Primary image with the browsing user's Jellyfin authorization.
+5. Deliver textures through the Project A server's user-authorized route. Check item access on each request, send a fresh item grant, and keep the Cover Engine response private and uncached across users. Keep the signing key and grant on the server. Use fixed approved Cover Engine addresses for the proxy.
+
+Cover Engine verifies the integrity, expiry and item of each grant. Project A supplies and enforces the user permission decision. Cover Engine cannot infer a user's live access from its dedicated catalog account. For a Jellyfin library revoked at the engine account level, the catalog is cleared or updated when a connection check or synchronization detects the change. In the meantime, Project A must still use the browsing user's authorization on every route.
+
+The grant stays distinct from the administrator cookie and token. Configure it with a shared operator-generated secret of at least 32 bytes, using `COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE` or the [Compose integration override](../../cover-engine/compose.integration.yaml). Supply the same secret to Project A through its own protected server configuration. Use TLS for communication across a network boundary.
+
+## Reusable contract tests
+
+Run the item-grant tests from this repository with:
+
+```sh
+node --experimental-strip-types --test cover-engine/artwork-grant.test.ts
+```
+
+The fixture proves that approved front and insert textures load for the authorized item; another item, its texture, a draft, an original, other artwork routes, admin routes, altered grants and expired grants are rejected. Project A can reuse the request pattern and extend it with its own user ACL and proxy tests, including a denied user for the same catalog item.
+
+The full [Cover Engine API](API.md) documents the administrator endpoints and existing v1 fields.
