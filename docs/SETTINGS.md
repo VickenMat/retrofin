@@ -15,3 +15,7 @@ The local player remains simulated. Playback quality, audio and subtitle default
 Jellyfin Web CSS customization can restyle the Web interface. RetroFin's catalog, CSS 3D behavior, interaction state and player handoff need application code. A Fire TV browser review establishes neither native app installation nor the device's media capabilities. [CSS customization](https://jellyfin.org/docs/general/clients/css-customization/) · [Supported clients](https://jellyfin.org/docs/general/clients/index.html)
 
 A saved Server branding selection shows the configured display name with the compact mark. A new profile uses the RetroFin wordmark. A display-name environment value alone does not opt a profile into Server branding.
+
+## Live Beta
+
+**Performance** presents Eco, Balanced and Ultra. Older saved presets keep their behavior under the new labels. **Artwork** can switch the connected Home category sleeves to authorized Jellyfin library artwork. **Advanced** can enable and export developer diagnostics for the current page session. Jellyfin account connection and sign-out remain in **Profile**. Actual playback settings and playback activity belong in native Jellyfin.

@@ -148,3 +148,9 @@ The dark feature shelf places the selection at the center, with two progressivel
 Spine View trades display-face width for a dense run of spines. Approved surface textures remain visible. For available Jellyfin posters, the fallback uses a small artwork fragment behind readable type. The preview leaves the shelf's geometry undisturbed. Theme department signage is centered, with dimensional lettering in Video Store, quiet typography in Modern Collector and muted theater lettering in Private Theater.
 
 The thinner header recedes during downward browsing, returns on upward scrolling, and reappears for focus navigation. The connected catalog uses physical category cases with server-provided names and distinct access-scoped routes.
+
+## Live Beta refinements
+
+Eco, Balanced and Ultra use the existing persisted profile values. Eco reduces the cost of room finishes, artwork derivatives and animation. Balanced retains the original case lift and default movement. Ultra prioritizes larger artwork and the full case presentation. System reduced-motion and user appearance controls retain precedence.
+
+The three room photographs stay in the shared ceiling, wall and floor structure. Video Store has a shorter ceiling. Connected details keep the title's backdrop across the details surface, with a directional contrast layer and the title's poster as fallback. The selected case remains CSS 3D, with a more defined hinge and disc hub. Spine preview loads the basic front immediately and optionally enhances it with approved front and spine surfaces. The existing Showcase shelf and directional focus model are retained.

@@ -282,3 +282,34 @@ The Cover Engine synthetic import processed eight wraps with a median of 523 ms 
 The final production build is 47.81 KB gzip JavaScript and 31.59 KB gzip CSS, up by 1.95 KB and 0.37 KB from Gamma. The 84 model, backend and Cover Engine tests, TypeScript checks and production build passed. The full browser pass completed 74 tests per browser with seven opt-in benchmarks skipped in each of Chrome, Firefox and WebKit. The subsequent targeted recheck passed 30 tests per browser. The full Chrome performance run passed 43 tests and the npm advisory audit reported zero vulnerabilities.
 
 At desktop scale, the measured Cover gap is 12 px and Spine gap is 3 px. Typical combined inter-shelf blank space decreased about 35% in the Gamma style comparison. Chrome measured a 15.1 px rise at peak lift versus 14.2 px on the original shelf and 27.2 px in Gamma. The current hover uses the original 200 ms ease and the same transform matrix at peak. Review screenshots, recordings and raw metrics are in ignored `test-artifacts/live-alpha/`.
+
+
+## Live Beta measurements
+
+The same profile harness ran at the Live Alpha starting commit and on the Live Beta preview. It used headless Chromium on an Apple M2 Mac at 1920 × 1080 with a fresh context per synthetic catalog. The tables compare development previews. Frame metrics come from 90 active scroll callbacks. A frame above 25 ms counts as a dropped-frame estimate. The browse round trip includes opening a selected case and returning to its shelf.
+
+| Titles | Wall render (ms) | Grouped render (ms) | Active frame p95 (ms) | Active frame p99 (ms) | Browse round trip p95 (ms) | Frames >25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 24.2 → 26.1 | 3.7 → 3.5 | 16.7 → 16.8 | 16.8 → 33.3 | 32.6 → 30.1 | 0 → 1 |
+| 1,000 | 17.8 → 18.6 | 10.1 → 10.6 | 16.7 → 16.8 | 16.8 → 33.3 | 32.3 → 21.6 | 0 → 1 |
+| 10,000 | 19.8 → 20.3 | 18.8 → 18.4 | 16.7 → 16.7 | 50.0 → 33.3 | 30.7 → 26.9 | 1 → 1 |
+| 30,000 | 25.5 → 24.8 | 27.5 → 22.1 | 16.8 → 16.7 | 66.7 → 66.6 | 30.3 → 26.2 | 1 → 1 |
+| 100,000 | 39.2 → 40.2 | 68.3 → 44.3 | 16.8 → 16.8 | 149.9 → 133.3 | 20.3 → 24.8 | 1 → 1 |
+
+Deferring sort work for unmounted shelves reduced the grouped 100,000-title render by about 35%. Initial ungrouped pages still mount 48 cases, with at most 144 in the moving browsing window. The profiled four initially populated shelves mounted up to 160 total cases across the 42-genre fixture. The browser still had a large initial scroll interval at 100,000 records. The sample landed at 133.3 ms, compared with 149.9 ms on Alpha. Wall render at that size rose by about 1 ms. Cold and warm document load medians were 81.1 → 86.1 ms and 37.0 → 44.2 ms. Browse round-trip p95 improved at four sizes and regressed at 100,000 titles. These small runs show variance and do not establish an overall startup speedup.
+
+The separate 180-round 100,000-title stress run included alternating scrolling, focus moves and repeated details. It held at 160 mounted cases and 2,941 elements in each 30-round snapshot. Observed JS heap across those snapshots ranged from 31.10 to 31.78 MB. Browse round-trip p95 was 20.1 ms. Chromium reported 5.12s of cumulative main-thread task time, including 1.00s of layout and 0.72s of script. The recorded active scroll window had one frame above 25 ms and the performance observer saw one 52 ms long task. The browser heap figures depend on garbage collection and exclude GPU and decoded artwork memory.
+
+| Loopback catalog | Sign-in to first shelf (ms) | Cold library (ms) | Warm library (ms) | Filter response (ms) | Catalog bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 100 | 53.0 | 58.2 | 36.5 | 13.3 | 58,595 |
+| 1,000 | 57.4 | 61.7 | 35.4 | 42.6 | 72,004 |
+| 10,000 | 107.1 | 46.5 | 35.1 | 15.5 | 72,006 |
+| 30,000 | 113.4 | 44.0 | 36.6 | 24.8 | 72,006 |
+| 100,000 | 109.8 | 70.5 | 34.7 | 44.9 | 72,008 |
+
+These are single-run loopback fixture measurements with small images. Each cold open issued one upstream item-page query and each warm open reused it. Every initial page mounted 48 cases. Five image requests transferred 1,840 bytes. At 10,000 titles, catalog transfer went from 83,471 bytes in the Alpha fixture to 72,006 bytes in Beta. The scope of the measurement includes the visible Home rails and a genre-filter request. Production images and network latency remain unmeasured.
+
+Initial compressed JavaScript moved from 47.81 to 50.95 KB and CSS from 31.59 to 31.88 KB. The opt-in diagnostics chunk is 0.83 KB gzip and is fetched only when enabled. No runtime dependency was added. Eighty-seven automated tests passed. Chrome, Firefox and WebKit each passed 77 browser checks in the full suite and six checks after the final session change. One pre-existing timed Cover Engine watcher test failed under concurrent load and passed on the isolated rerun. TypeScript checks, the production build and the advisory audit passed. The default browser suite skipped seven opt-in or local-reference checks per browser.
+
+Run the comparison harness against the relevant loopback preview with `RETROFIN_BENCH_PORT=5175 node scripts/live-beta-profile.mjs baseline` or label the new run `final`. Set `RETROFIN_STRESS=1` for the extended case. Raw measurements, screenshots and recordings are stored under ignored `test-artifacts/live-beta/`. Fire TV Stick 4K, iPhone 16 Pro, Windows and Android TV, their input devices, GPU usage and higher refresh rates require physical-device verification.
