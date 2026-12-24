@@ -18,6 +18,8 @@ let caseVersion = 0;
 let compareVersion = 0;
 let currentCase;
 let visibleLibraryRows = [];
+const librarySelection = new Set();
+let librarySummary = '';
 let visibleWantedRows = [];
 let jellyfinTimer;
 let jellyfinFormRevision;
@@ -407,7 +409,8 @@ async function renderLibrary() {
   libraryPage = result.page;
   visibleLibraryRows = result.items;
   $('library-posters').hidden = !result.items.some(row => row.basicArtwork && !row.preview);
-  $('library-count').textContent = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
+  librarySummary = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
+  updateLibrarySelection();
   $('library-prev').disabled = result.page <= 1;
   $('library-next').disabled = result.page >= result.pages;
   $('library-bulk').disabled = !result.total;
@@ -415,7 +418,19 @@ async function renderLibrary() {
   const tableMode = $('library-layout').value === 'table';
   host.className = tableMode ? 'scroll' : 'artwork-grid';
   const empty = 'No titles match these filters.';
-  const openCase = (item, node) => button(node, 'Case surfaces', action(() => showCase(item.mediaId, itemLabel(item))));
+  const openCase = (item, node) => {
+    const control = element('input');
+    control.type = 'checkbox';
+    control.checked = librarySelection.has(item.mediaId);
+    control.setAttribute('aria-label', `Select ${itemLabel(item)}`);
+    control.addEventListener('change', () => {
+      if (control.checked) librarySelection.add(item.mediaId);
+      else librarySelection.delete(item.mediaId);
+      updateLibrarySelection();
+    });
+    node.append(control);
+    button(node, 'Case surfaces', action(() => showCase(item.mediaId, itemLabel(item))));
+  };
   if (tableMode) {
     table('library-list', ['Title', 'Year', 'Genre', 'Coverage', 'Provenance', 'Edition / region', 'Case', 'Updated', 'Pinned', 'Review', 'Actions'],
       result.items.map(row => ({ row, values: [titleCell(row), row.year, row.primaryGenre, surfaceBadges(row),
@@ -434,6 +449,11 @@ async function renderLibrary() {
     }));
     if (!result.items.length) host.append(element('p', empty, 'empty'));
   }
+}
+
+function updateLibrarySelection() {
+  $('library-count').textContent = `${librarySummary} · ${librarySelection.size.toLocaleString()} selected`;
+  $('library-generate-selected').disabled = !librarySelection.size;
 }
 
 function wantedParams() {
@@ -843,7 +863,7 @@ debounced($('job-search'), resetQueue);
 
 $('library-prev').addEventListener('click', action(async () => { libraryPage--; await renderLibrary(); }));
 $('library-next').addEventListener('click', action(async () => { libraryPage++; await renderLibrary(); }));
-const resetLibrary = action(async () => { libraryPage = 1; await renderLibrary(); });
+const resetLibrary = action(async () => { libraryPage = 1; librarySelection.clear(); await renderLibrary(); });
 for (const id of Object.values(libraryFilters)) {
   if ($(id).tagName === 'SELECT') $(id).addEventListener('change', resetLibrary);
   else debounced($(id), resetLibrary);
@@ -853,6 +873,7 @@ $('library-layout').addEventListener('change', action(async () => {
   preference('library-layout', $('library-layout').value);
   await renderLibrary();
 }));
+$('library-generate-selected').addEventListener('click', action(() => bulkGeneration([...librarySelection])));
 $('library-bulk').addEventListener('click', action(async () => {
   const params = libraryParams();
   params.set('view', 'ids');

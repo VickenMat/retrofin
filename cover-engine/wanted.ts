@@ -9,6 +9,11 @@ type Scope = 'authentic' | 'usable';
 const wholeItem = 'item';
 const issueNames = ['generated', 'resolution', 'aspect', 'edition', 'unconfirmed', 'failed'] as const;
 type Issue = typeof issueNames[number];
+const emptyWarnings: Warning[] = [];
+const emptySurfaces = Object.fromEntries(surfaces.map(kind => [kind, 'missing']));
+const posterSurfaces = { ...emptySurfaces, front: 'jellyfin' };
+const emptyProvenance: string[] = [];
+const posterProvenance = ['jellyfin'];
 const noIssues: Partial<Record<Issue, string[]>> = {};
 const scopes: Scope[] = ['authentic', 'usable'];
 
@@ -96,10 +101,12 @@ export class WantedArtwork {
       const missingUsable = missing('usable');
       const missingVerified = missing('authentic');
       const basic = hasBasicArtwork(this.catalog, mediaId);
-      const chosen = surfaces.map(kind => [kind, resolveSurface(records, kind)] as const);
-      const front = chosen[0]![1];
+      const chosen = records.length ? surfaces.map(kind => [kind, resolveSurface(records, kind)] as const) : [];
+      const front = chosen.find(([kind]) => kind === 'front')?.[1];
       const preview = front?.derivatives.front_192 ? `/v1/artwork/${front.id}/file/front_192` : undefined;
-      const provenance = [...new Set(chosen.flatMap(([kind, record]) => record ? [record.authenticity] : kind === 'front' && basic ? ['jellyfin'] : []))];
+      const provenance = chosen.length ? [...new Set(chosen.flatMap(([kind, record]) =>
+        record ? [record.authenticity] : kind === 'front' && basic ? ['jellyfin'] : []))]
+        : basic ? posterProvenance : emptyProvenance;
       const selectedRelease = records.find(record => record.release?.edition || record.release?.region)?.release;
       const updated = records.reduce((latest, record) => Math.max(latest, Date.parse(record.acquiredAt) || 0), 0);
       const lowResolution: string[] = [];
@@ -119,7 +126,7 @@ export class WantedArtwork {
       const candidateId = candidates.get(mediaId);
       const job = generations.get(mediaId);
       const suppressed = (scope: Scope | Issue, kind: string) => dismissed?.has(`${scope}:${kind}`) || dismissed?.has(`${scope}:${wholeItem}`);
-      const selectWarnings = (values: Warning[], scope: Scope) => values.filter(kind => !suppressed(scope, kind));
+      const selectWarnings = (values: Warning[], scope: Scope) => dismissed ? values.filter(kind => !suppressed(scope, kind)) : values;
       const problems: Record<Issue, string[]> = {
         generated, resolution: lowResolution, aspect: incorrectAspect, edition: editionIssues.has(mediaId) ? ['item'] : [],
         unconfirmed: candidateId ? ['item'] : [], failed: job?.status === 'failed' || failedImports.has(mediaId) ? ['item'] : []
@@ -136,7 +143,8 @@ export class WantedArtwork {
         mediaId, title: media.title, year: media.year, mediaType: media.kind,
         seasonNumber: media.seasonNumber, edition: selectedRelease?.edition ?? media.edition, region: selectedRelease?.region ?? media.region,
         primaryGenre: entry.primaryGenre, libraryIds: entry.libraryIds, preview, pinned: records.some(record => record.pinned),
-        surfaces: Object.fromEntries(chosen.map(([kind, record]) => [kind, record?.authenticity ?? (kind === 'front' && basic ? 'jellyfin' : 'missing')])),
+        surfaces: chosen.length ? Object.fromEntries(chosen.map(([kind, record]) =>
+          [kind, record?.authenticity ?? (kind === 'front' && basic ? 'jellyfin' : 'missing')])) : basic ? posterSurfaces : emptySurfaces,
         countries: media.productionCountries, audioLanguages: entry.jellyfin?.audioLanguages,
         updated, provenance, lowResolution, incorrectAspect, generated, issues: visibleIssues ?? noIssues, ignoredIssues: ignoredIssues ?? noIssues,
         complete: !missingUsable.some(kind => kind === 'front' || kind === 'back' || kind === 'spine' || kind === 'disc'),
@@ -148,8 +156,8 @@ export class WantedArtwork {
         missingAuthentic: missingVerified.includes('full_wrap'),
         usable: selectWarnings(missingUsable, 'usable'),
         authentic: selectWarnings(missingVerified, 'authentic'),
-        ignoredUsable: missingUsable.filter(kind => suppressed('usable', kind)),
-        ignoredAuthentic: missingVerified.filter(kind => suppressed('authentic', kind))
+        ignoredUsable: dismissed ? missingUsable.filter(kind => suppressed('usable', kind)) : emptyWarnings,
+        ignoredAuthentic: dismissed ? missingVerified.filter(kind => suppressed('authentic', kind)) : emptyWarnings
       };
     });
   }

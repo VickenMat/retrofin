@@ -98,12 +98,13 @@ export function activityReader(store: ArtworkStore, catalog: CoverCatalog) {
   const newest = store.db.prepare(`SELECT * FROM (${jobs}) WHERE ce_visible(media_id)
     AND (?='' OR status=?) AND (?='' OR instr(lower(ce_title(media_id) || ' ' || COALESCE(media_id,'') || ' ' || COALESCE(source,'') || ' ' || COALESCE(error,'')),?)>0)
     ORDER BY updated DESC, id DESC LIMIT ? OFFSET ?`);
-  let cached: { revision: number; expires: number; data: Record<string, number> } | undefined;
+  const activityRevision = store.db.prepare('SELECT revision FROM activity_revision WHERE id=1');
+  let cached: { revision: string; data: Record<string, number> } | undefined;
   return {
     counts() {
-      const now = Date.now();
-      if (!cached || cached.revision !== (catalog.revision ?? 0) || cached.expires <= now) {
-        cached = { revision: catalog.revision ?? 0, expires: now + 2500,
+      const revision = `${catalog.revision}:${activityRevision.get()?.revision}`;
+      if (cached?.revision !== revision) {
+        cached = { revision,
           data: Object.fromEntries(stats.all().map(row => [String(row.status), Number(row.n)])) };
       }
       return cached.data;

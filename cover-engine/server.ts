@@ -358,7 +358,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (!sync?.configured) return json(res, 200, result);
           const entry = catalog.entries.get(media.itemId);
           result.catalog = {
-            source: 'jellyfin', ...entry?.jellyfin, episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
+            source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
+            versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [], episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
             caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: sync.manifestStatus()
           };
           return json(res, 200, result);
