@@ -42,7 +42,7 @@ export async function startJellyfinFixture(items = fixtureItems()) {
   const state = {
     libraries: [movieLibrary, seriesLibrary], auth: true, admin: false, disabled: false, version: '12.1.0', principal: fixtureId(2),
     failStatus: 0, failCount: 0, delayMs: 0, viewsCount: 0, listRequests: 0, detailRequests: 0,
-    imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
+    poster: undefined as Buffer | undefined, imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
   };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -63,6 +63,13 @@ export async function startJellyfinFixture(items = fixtureItems()) {
     if (!state.auth || !req.headers.authorization?.includes('Token="fixture-user-token"')) return send(401, {});
     if (req.method !== 'GET') return send(405, {});
     if (path === '/Users/Me') return send(200, { Id: state.principal, Policy: { IsAdministrator: state.admin, IsDisabled: state.disabled } });
+    const image = path.match(/^\/Items\/([a-f0-9]+)\/Images\/Primary$/);
+    if (image) {
+      state.imageRequests++;
+      if (!state.poster || !state.libraries.some(library => items.get(library)?.some(row => row.Id === image[1]))) return send(404, {});
+      res.writeHead(200, { 'content-type': 'image/png' });
+      return res.end(state.poster);
+    }
     if (url.searchParams.get('userId') !== state.principal) { state.unauthorizedQueries++; return send(403, {}); }
     if (path === '/UserViews') {
       state.viewsCount++;

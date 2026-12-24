@@ -92,7 +92,8 @@ test('catalog sync normalizes metadata, fetches only changed details, preserves 
     const manifestResponse = await fetch(`${service.url}/v1/media/${movieId}/manifest`, { headers });
     const manifest = await manifestResponse.json() as ArtworkManifest;
     assert.equal(manifest.version, 1);
-    assert.equal(manifest.suggestedCase, 'bluray');
+    assert.equal(manifest.suggestedCase, 'dvd');
+    assert.equal(manifest.displayCase, 'dvd');
     assert.equal(manifest.presentation, 'basic');
     assert.equal(manifest.catalog?.imageTags?.Primary, 'primary-v1');
     assert.equal(JSON.stringify(manifest).includes('fictional-private'), false);

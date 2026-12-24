@@ -26,6 +26,7 @@ const token = tokenFile ? await protectedSecret(tokenFile) : undefined;
 if (token !== undefined && Buffer.byteLength(token) < 32) throw new Error('The administrator token must contain at least 32 bytes');
 const grantPath = process.env.COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE;
 const artworkGrantSecret = grantPath ? await protectedSecret(grantPath) : undefined;
+if (artworkGrantSecret && artworkGrantSecret === token) throw new Error('Use a separate secret for Project A artwork grants');
 const service = await startCoverServer({
   jellyfin, token, artworkGrantSecret,
   jellyfinSetup: {

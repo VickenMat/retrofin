@@ -34,7 +34,7 @@ export function itemId(value: unknown): string | undefined {
 }
 
 const mediaTypes = 'Movie,Series,Season,Episode,BoxSet';
-const detailFields = 'Etag,OriginalTitle,Genres,Overview,People,Studios,ProviderIds,Chapters,MediaSourceCount,MediaSources,MediaStreams,ParentId,Width,Height';
+const detailFields = 'Etag,OriginalTitle,ProductionLocations,Genres,Overview,People,Studios,ProviderIds,Chapters,MediaSourceCount,MediaSources,MediaStreams,ParentId,Width,Height';
 const maxPage = 200;
 const maxDetails = 64;
 const responseLimit = 16 * 1024 * 1024;
@@ -153,6 +153,35 @@ export class JellyfinClient {
     const libraries = await this.views(userId, signal);
     if (libraries.length) await this.page(userId, libraries[0]!.id, 0, true, signal, 1);
     return { serverId, serverVersion, serverName, userId, libraries, capabilities: { scopedInventory: !!libraries.length, itemFields: !!libraries.length } };
+  }
+
+  async primaryArtwork(id: string, tag: string, edge: number, signal?: AbortSignal) {
+    if (!itemId(id) || !this.token || !tag || tag.length > 200 || ![256, 640].includes(edge)) return undefined;
+    const url = new URL(`Items/${id}/Images/Primary`, this.base);
+    url.search = new URLSearchParams({ tag, maxWidth: String(edge), maxHeight: String(edge), quality: '85' }).toString();
+    try {
+      const timeout = AbortSignal.timeout(6000);
+      const response = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        redirect: 'error', headers: { accept: 'image/jpeg, image/png, image/webp', authorization: this.authHeader(this.token) } });
+      if (!response.ok || !/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+        await response.body?.cancel();
+        return undefined;
+      }
+      const reader = response.body?.getReader();
+      if (!reader) return undefined;
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          total += part.value.byteLength;
+          if (total > 4 * 1024 * 1024) return undefined;
+          chunks.push(part.value);
+        }
+        return total ? Buffer.concat(chunks, total) : undefined;
+      } finally { await reader.cancel().catch(() => {}); }
+    } catch { return undefined; }
   }
 
   async views(userId: string, signal: AbortSignal): Promise<JellyfinLibrary[]> {

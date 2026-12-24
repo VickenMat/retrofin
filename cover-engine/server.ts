@@ -9,6 +9,7 @@ import { ArtworkStore } from './store.ts';
 import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { AdminPosters } from './admin-posters.ts';
 import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 import { JellyfinSetup, type JellyfinSetupOptions } from './jellyfin-setup.ts';
@@ -43,8 +44,11 @@ async function body(req: IncomingMessage, max: number) {
 }
 async function jsonBody(req: IncomingMessage, max = 4096) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new HttpError(415, 'JSON required');
-  try { return JSON.parse((await body(req, max)).toString('utf8')) as Record<string, unknown>; }
-  catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
+  try {
+    const value = JSON.parse((await body(req, max)).toString('utf8')) as unknown;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, 'A JSON object is required');
+    return value as Record<string, unknown>;
+  } catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
 }
 class HttpError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
@@ -75,10 +79,19 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const fallback = options.catalog ?? fixtureCatalog;
   const catalog = catalogView(() => sync?.configured ? sync.catalog : fallback);
   const identities = catalog.identities;
+  const posters = new AdminPosters(catalog);
   const browseCatalog = catalogBrowser(catalog);
-  const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
+  const manifest = (media: typeof identities[string], editionId?: string) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId);
+  const selectedEdition = (mediaId: string, value: unknown) => {
+    if (value === null || value === undefined || value === '') return undefined;
+    if (typeof value !== 'string' || !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === value)) {
+      throw new HttpError(400, 'Choose an available edition for this title');
+    }
+    return value;
+  };
   const watched = new WatchedArtwork(store, identities, {}, budget, options.container ? '/imports' : undefined);
   const generation = new GenerationService(store, undefined, budget.workers, catalog, budget);
+  generation.catalogPoster = (id, signal) => sync?.poster(id, 640, signal) ?? Promise.resolve(undefined);
   installActivity(store);
   retainJobHistory(store);
   const maintenance = setInterval(() => retainJobHistory(store), 15 * 60_000);
@@ -221,6 +234,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         try { return json(res, 200, await budget.run(() => pruneDerivatives(store, input.remove === true), true)); }
         finally { cleaning = false; }
       }
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/estimate') return json(res, 200, activity.estimate());
       if (url.pathname === '/v1/admin/activity') {
         if (method === 'GET') return json(res, 200, { ...activity.list(url.searchParams), paused: paused(store) });
         if (method === 'POST') {
@@ -266,13 +280,32 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
       if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !sync?.configured || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
-      if (method === 'GET' && url.pathname === '/v1/admin/library/catalog') return json(res, 200, wanted.library(url.searchParams));
+      if (method === 'POST' && url.pathname === '/v1/admin/posters') {
+        if (!sync?.configured) throw new HttpError(404, 'Synchronize a Jellyfin catalog first');
+        const { mediaIds } = await jsonBody(req, 8192);
+        if (!Array.isArray(mediaIds) || !mediaIds.length || mediaIds.length > 24 || mediaIds.some(id => !visible(id))) {
+          throw new HttpError(400, 'Select up to 24 visible catalog titles');
+        }
+        return json(res, 200, await serialize(() => posters.fill(mediaIds, sync)));
+      }
+      const posterRoute = url.pathname.match(/^\/v1\/admin\/posters\/([a-z0-9_-]{1,200})$/);
+      if (method === 'GET' && posterRoute) {
+        const image = posters.get(posterRoute[1]!);
+        if (!image) throw new HttpError(404, 'Poster is not cached');
+        res.writeHead(200, { 'content-type': 'image/webp', 'content-length': image.length,
+          'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' });
+        return res.end(image);
+      }
+      if (method === 'GET' && url.pathname === '/v1/admin/library/catalog') {
+        const result = wanted.library(url.searchParams);
+        return json(res, 200, result.items ? { ...result, items: posters.decorate(result.items) } : result);
+      }
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync?.configured || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
-        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false };
+        const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false, useCatalogPoster: input.useCatalogPoster === true };
         if (url.pathname.endsWith('/bulk')) {
           if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !identities[x])) throw new HttpError(400, 'Invalid media IDs');
           return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
@@ -297,7 +330,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const { source: _source, ...approved } = watched.approve(jobRoute[1]!, input.mediaId, input.pin === true);
         return json(res, 200, approved);
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/wanted') return json(res, 200, wanted.query(url.searchParams));
+      if (method === 'GET' && url.pathname === '/v1/admin/wanted') {
+        const result = wanted.query(url.searchParams);
+        return json(res, 200, !Array.isArray(result) && result.items ? { ...result, items: posters.decorate(result.items) } : result);
+      }
       if (method === 'GET' && url.pathname === '/v1/admin/catalog') return json(res, 200, browseCatalog(url.searchParams));
       if (method === 'POST' && url.pathname === '/v1/admin/wanted/ignore') {
         const input = await jsonBody(req, 32 * 1024);
@@ -310,9 +346,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (grant && grant.mediaId !== mediaRoute[1]) throw new HttpError(403, 'Media access denied');
         const media = identities[mediaRoute[1]!];
         if (!media) throw new HttpError(404, 'Media item not found');
-        if (method === 'GET' && mediaRoute[2] === 'artwork-history') return json(res, 200, store.history(media.itemId));
+        if (method === 'GET' && mediaRoute[2] === 'artwork-history') return json(res, 200, store.history(media.itemId,
+          selectedEdition(media.itemId, url.searchParams.get('editionId'))));
         if (method === 'GET') {
-          const result = manifest(media);
+          const result = manifest(media, selectedEdition(media.itemId, url.searchParams.get('editionId')));
           if (grant) {
             result.alternates = [];
             result.provenance = null;
@@ -322,7 +359,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const entry = catalog.entries.get(media.itemId);
           result.catalog = {
             source: 'jellyfin', ...entry?.jellyfin, episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
-            caseOverride: media.caseOverride, sync: sync.manifestStatus()
+            caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: sync.manifestStatus()
           };
           return json(res, 200, result);
         }
@@ -380,8 +417,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         }
         if (method === 'POST' && artworkRoute[2] === 'confirm') {
           const input = await jsonBody(req);
-          store.select(record.mediaItemId, record.id, input.pin === true);
-          return json(res, 200, manifest(identities[record.mediaItemId]!));
+          const editionId = selectedEdition(record.mediaItemId, input.editionId);
+          store.select(record.mediaItemId, record.id, input.pin === true, editionId);
+          return json(res, 200, manifest(identities[record.mediaItemId]!, editionId));
         }
       }
       throw new HttpError(404, 'Not found');

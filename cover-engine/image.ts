@@ -6,7 +6,7 @@ export interface ImageLimits { maxBytes: number; maxPixels: number; maxEdge: num
 export const defaultLimits: ImageLimits = { maxBytes: 40 * 1024 * 1024, maxPixels: 80_000_000, maxEdge: 12_000 };
 const allowed = new Set(['jpeg', 'png', 'webp', 'avif', 'tiff']);
 
-export async function inspectImage(data: Buffer, limits = defaultLimits) {
+export async function inspectImage(data: Buffer, limits = defaultLimits, verifyPixels = true) {
   if (!data.length || data.length > limits.maxBytes) throw new Error('Image size limit exceeded');
   const metadata = await sharp(data, { failOn: 'error', limitInputPixels: limits.maxPixels }).metadata();
   const { width, height, format } = metadata;
@@ -14,7 +14,7 @@ export async function inspectImage(data: Buffer, limits = defaultLimits) {
     throw new Error('Unsupported image or pixel limit exceeded');
   }
   // Decode to detect truncated and malformed payloads before storing them.
-  await sharp(data, { failOn: 'error', limitInputPixels: limits.maxPixels }).stats();
+  if (verifyPixels) await sharp(data, { failOn: 'error', limitInputPixels: limits.maxPixels }).stats();
   return { width, height, format, hash: createHash('sha256').update(data).digest('hex'), bytes: data.length };
 }
 
@@ -70,16 +70,27 @@ export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd',
 export async function segmentWrap(data: Buffer, crop: Crop, maxPixels = defaultLimits.maxPixels, dimensions?: { width: number; height: number }) {
   const { width, height } = dimensions ?? await inspectImage(data, { ...defaultLimits, maxPixels });
   validateCrop(crop, width);
-  const part = (left: number, partWidth: number) => sharp(data, { limitInputPixels: maxPixels }).extract({ left, top: 0, width: partWidth, height }).png().toBuffer();
-  const back = await part(0, crop.backEnd);
-  const spine = await part(crop.backEnd, crop.spineEnd - crop.backEnd);
-  const front = await part(crop.spineEnd, width - crop.spineEnd);
+  const back = await wrapPart(data, 'back', crop, { width, height }, maxPixels);
+  const spine = await wrapPart(data, 'spine', crop, { width, height }, maxPixels);
+  const front = await wrapPart(data, 'front', crop, { width, height }, maxPixels);
   return { back, spine, front };
 }
 
-export async function derivative(data: Buffer, longestEdge: number) {
+export async function wrapPart(data: Buffer, kind: 'back' | 'spine' | 'front', crop: Crop,
+  dimensions: { width: number; height: number }, maxPixels = defaultLimits.maxPixels) {
+  const positions = { back: [0, crop.backEnd], spine: [crop.backEnd, crop.spineEnd], front: [crop.spineEnd, dimensions.width] };
+  const [left, right] = positions[kind] as [number, number];
+  return sharp(data, { failOn: 'error', limitInputPixels: maxPixels })
+    .extract({ left, top: 0, width: right - left, height: dimensions.height }).png().toBuffer();
+}
+
+export async function derivativeInfo(data: Buffer, longestEdge: number) {
   if (!Number.isInteger(longestEdge) || longestEdge < 1 || longestEdge > 1600) throw new Error('Invalid derivative size');
-  const meta = await sharp(data).metadata();
-  if (!meta.width || !meta.height) throw new Error('Invalid image');
-  return sharp(data).resize({ width: longestEdge, height: longestEdge, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82, effort: 4 }).toBuffer();
+  return sharp(data, { failOn: 'error', limitInputPixels: defaultLimits.maxPixels })
+    .resize({ width: longestEdge, height: longestEdge, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: 82, effort: 3 }).toBuffer({ resolveWithObject: true });
+}
+
+export async function derivative(data: Buffer, longestEdge: number) {
+  return (await derivativeInfo(data, longestEdge)).data;
 }

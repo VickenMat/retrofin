@@ -162,3 +162,21 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
   #library-list .card-body { padding: .55rem; }
   #library-list .card-body h3 { font-size: .91rem; }
 }
+
+.overview-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.compact-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: .5rem; margin: 0; }
+.compact-metrics .metric { padding: .2rem 0; background: transparent; border: 0; }
+.compact-metrics .metric dd { font-size: 1.4rem; }
+.compact-metrics .metric dt { font-size: .8rem; }
+.title-cell { display: flex; min-width: 8rem; gap: .6rem; align-items: center; }
+.title-cell img { width: 2.2rem; height: 3.2rem; object-fit: cover; }
+.surface-badges { display: flex; flex-wrap: wrap; gap: .25rem; max-width: 30rem; padding-block: .35rem; }
+.surface-badge { border: 1px solid var(--line); color: var(--muted); font-size: .75rem; padding: .1rem .3rem; white-space: nowrap; }
+.surface-badge[data-state="verified_retail"] { border-color: var(--good); color: var(--good); }
+.surface-badge[data-state="generated"] { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 700px) {
+  .overview-totals { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+#jellyfin-credentials { min-width: 0; border: 1px solid var(--line); padding: .65rem .85rem; }
+#jellyfin-origin-help, #jellyfin-diagnostics dd { overflow-wrap: anywhere; }
+#jellyfin-diagnostics { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }

@@ -3,7 +3,8 @@ import { constants } from 'node:fs';
 import { mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { ArtworkRecord, Crop } from './types.ts';
+import { resolveSurface } from './artwork-policy.ts';
+import type { ArtworkKind, ArtworkRecord, Crop } from './types.ts';
 
 export class ArtworkStore {
   readonly db: DatabaseSync;
@@ -36,9 +37,17 @@ export class ArtworkStore {
         id INTEGER PRIMARY KEY, media_id TEXT NOT NULL, kind TEXT NOT NULL,
         artwork_id TEXT NOT NULL, replaced_at INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS edition_selections (
+        media_id TEXT NOT NULL, edition_id TEXT NOT NULL, kind TEXT NOT NULL, artwork_id TEXT NOT NULL,
+        PRIMARY KEY(media_id,edition_id,kind)
+      );
+      CREATE INDEX IF NOT EXISTS edition_selections_artwork ON edition_selections(artwork_id);
       CREATE INDEX IF NOT EXISTS artwork_history_candidate ON artwork_history(artwork_id);
       CREATE INDEX IF NOT EXISTS artwork_history_media ON artwork_history(media_id,kind,id DESC);`);
-    for (const table of ['artwork', 'selections', 'artwork_rejected']) {
+    if (!this.db.prepare('PRAGMA table_info(artwork_history)').all().some(row => row.name === 'edition_id')) {
+      this.db.exec("ALTER TABLE artwork_history ADD COLUMN edition_id TEXT NOT NULL DEFAULT ''");
+    }
+    for (const table of ['artwork', 'selections', 'edition_selections', 'artwork_rejected']) {
       for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
         this.db.exec(`CREATE TRIGGER IF NOT EXISTS revision_${table}_${event} AFTER ${event} ON ${table}
           BEGIN UPDATE artwork_revision SET version=version+1 WHERE id=1; END;`);
@@ -79,42 +88,44 @@ export class ArtworkStore {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
   isApproved(artworkId: string) {
-    return Boolean(this.db.prepare('SELECT 1 FROM selections WHERE artwork_id=? LIMIT 1').get(artworkId));
+    return Boolean(this.db.prepare(`SELECT 1 FROM selections WHERE artwork_id=?
+      UNION ALL SELECT 1 FROM edition_selections WHERE artwork_id=? LIMIT 1`).get(artworkId, artworkId));
   }
-  selected(mediaId: string, kind: string): ArtworkRecord | undefined {
-    const row = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=? AND s.kind=?').get(mediaId, kind);
+  selected(mediaId: string, kind: string, editionId?: string): ArtworkRecord | undefined {
+    const row = editionId
+      ? this.db.prepare(`SELECT a.record FROM edition_selections s JOIN artwork a ON a.id=s.artwork_id
+        WHERE s.media_id=? AND s.edition_id=? AND s.kind=?`).get(mediaId, editionId, kind)
+      : this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=? AND s.kind=?').get(mediaId, kind);
     return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
   }
-  surface(mediaId: string, kind: string, basicPoster = false): ArtworkRecord | undefined {
-    const direct = this.selected(mediaId, kind);
-    const wrap = ['front', 'back', 'spine'].includes(kind) ? this.selected(mediaId, 'full_wrap') : undefined;
-    const rank = (record?: ArtworkRecord) => {
-      if (!record) return 5;
-      if (record.pinned) return 0;
-      if (record.authenticity === 'verified_retail') return 1;
-      return record.authenticity === 'generated' ? 4 : 2;
-    };
-    const chosen = rank(direct) <= rank(wrap) ? direct : wrap;
-    if (kind === 'front' && basicPoster && rank(chosen) === 4) return undefined;
-    return chosen;
+  selectedRecords(mediaId: string, editionId?: string) {
+    const base = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=?').all(mediaId);
+    const edition = editionId ? this.db.prepare(`SELECT a.record FROM edition_selections s JOIN artwork a ON a.id=s.artwork_id
+      WHERE s.media_id=? AND s.edition_id=?`).all(mediaId, editionId) : [];
+    return [...edition, ...base].map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
-  select(mediaId: string, artworkId: string, pin = false) {
+  surface(mediaId: string, kind: ArtworkKind, _basicPoster = false, editionId?: string) {
+    return resolveSurface(this.selectedRecords(mediaId, editionId), kind);
+  }
+  select(mediaId: string, artworkId: string, pin = false, editionId?: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
     if (!row) throw new Error('Artwork does not belong to media item');
     const { kind } = JSON.parse(String(row.record)) as ArtworkRecord;
-    const current = this.surface(mediaId, kind);
+    const previous = this.selected(mediaId, kind, editionId);
+    const current = editionId ? previous : this.surface(mediaId, kind);
     if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail')) {
       throw new Error('Selected artwork is protected');
     }
-    const previous = this.selected(mediaId, kind);
     // A savepoint also works inside the watched-import approval transaction.
     this.db.exec('SAVEPOINT choose_artwork');
     try {
       if (previous && previous.id !== artworkId) {
-        this.db.prepare('INSERT INTO artwork_history(media_id,kind,artwork_id,replaced_at) VALUES(?,?,?,?)').run(mediaId, kind, previous.id, Date.now());
+        this.db.prepare('INSERT INTO artwork_history(media_id,kind,artwork_id,replaced_at,edition_id) VALUES(?,?,?,?,?)').run(mediaId, kind, previous.id, Date.now(), editionId ?? '');
       }
       this.db.prepare('DELETE FROM artwork_rejected WHERE artwork_id=?').run(artworkId);
-      this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, kind, artworkId);
+      if (editionId) this.db.prepare(`INSERT INTO edition_selections VALUES(?,?,?,?)
+        ON CONFLICT(media_id,edition_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id`).run(mediaId, editionId, kind, artworkId);
+      else this.db.prepare('INSERT INTO selections(media_id,kind,artwork_id) VALUES(?,?,?) ON CONFLICT(media_id,kind) DO UPDATE SET artwork_id=excluded.artwork_id').run(mediaId, kind, artworkId);
       if (pin) this.pin(artworkId, true);
       this.db.exec('RELEASE choose_artwork');
     } catch (error) {
@@ -123,12 +134,13 @@ export class ArtworkStore {
     }
   }
   reject(mediaId: string, artworkId: string) {
-    if (this.db.prepare('SELECT 1 FROM selections WHERE artwork_id=?').get(artworkId)) throw new Error('Selected artwork cannot be rejected');
+    if (this.isApproved(artworkId)) throw new Error('Selected artwork cannot be rejected');
     this.db.prepare('INSERT OR IGNORE INTO artwork_rejected VALUES(?,?)').run(artworkId, Date.now());
     this.db.prepare("UPDATE import_jobs SET status='cancelled', updated_at=? WHERE artwork_id=? AND media_id=? AND status='needs_review'").run(Date.now(), artworkId, mediaId);
   }
-  history(mediaId: string) {
-    return this.db.prepare('SELECT kind,artwork_id AS artworkId,replaced_at AS replacedAt FROM artwork_history WHERE media_id=? ORDER BY id DESC LIMIT 25').all(mediaId);
+  history(mediaId: string, editionId?: string) {
+    return this.db.prepare(`SELECT kind,artwork_id AS artworkId,replaced_at AS replacedAt FROM artwork_history
+      WHERE media_id=? AND edition_id=? ORDER BY id DESC LIMIT 25`).all(mediaId, editionId ?? '');
   }
   findDuplicate(mediaId: string, hash: string, kind: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);

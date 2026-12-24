@@ -1,3 +1,4 @@
+import { setImmediate as yieldToQueue } from 'node:timers/promises';
 import type { ArtworkStore } from './store.ts';
 import type { CatalogEntryV1, CoverCatalog } from './catalog.ts';
 import { JellyfinClient, JellyfinError, itemId, type JellyfinConnection } from './jellyfin.ts';
@@ -8,12 +9,12 @@ type Settings = { selected: string[]; automatic: boolean; intervalMinutes: numbe
 type RunCounts = { failed: number; added: number; changed: number; removed: number; unchanged: number; detailed: number };
 const defaults: Settings = { selected: [], automatic: false, intervalMinutes: 30 };
 const maxItems = 250_000;
-const cases: CaseType[] = ['dvd', 'bluray', 'series_box', 'season', 'collection_box'];
+const cases: CaseType[] = ['dvd', 'bluray', 'uhd', 'series_box', 'season', 'collection_box'];
 
 export class JellyfinSync {
   readonly catalog: CoverCatalog;
-  private readonly entries = new Map<string, CatalogEntryV1>();
-  private readonly identities: Record<string, MediaIdentity> = Object.create(null);
+  private entries = new Map<string, CatalogEntryV1>();
+  private identities: Record<string, MediaIdentity> = Object.create(null);
   private connection?: JellyfinConnection;
   private settings: Settings;
   private timer?: NodeJS.Timeout;
@@ -29,7 +30,8 @@ export class JellyfinSync {
   constructor(store: ArtworkStore, client?: JellyfinClient) {
     this.store = store;
     this.client = client;
-    this.catalog = { identities: this.identities, entries: this.entries, revision: 0, scoped: true };
+    const self = this;
+    this.catalog = { get identities() { return self.identities; }, get entries() { return self.entries; }, revision: 0, scoped: true };
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS jf_settings (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jf_binding (id INTEGER PRIMARY KEY CHECK(id=1), server TEXT NOT NULL, principal TEXT NOT NULL);
@@ -42,6 +44,7 @@ export class JellyfinSync {
         full INTEGER NOT NULL, counts TEXT, error TEXT
       );
       CREATE TEMP TABLE IF NOT EXISTS jf_stage (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT, library_id TEXT);
+      CREATE INDEX IF NOT EXISTS temp.jf_stage_details ON jf_stage(id) WHERE record IS NOT NULL;
       UPDATE jf_runs SET state='interrupted', finished=unixepoch()*1000 WHERE state='running';
     `);
     if (!store.db.prepare('PRAGMA table_info(jf_items)').all().some(row => row.name === 'library_id')) {
@@ -69,18 +72,22 @@ export class JellyfinSync {
 
   private clear() {
     this.ready = false;
-    for (const id of this.entries.keys()) delete this.identities[id];
-    this.entries.clear();
+    this.identities = Object.create(null);
+    this.entries = new Map();
     this.catalog.revision!++;
   }
 
-  private publish() {
+  private async publish(signal: AbortSignal) {
     const rows = this.store.db.prepare('SELECT record,library_id FROM jf_items').iterate();
     const overrides = new Map(this.store.db.prepare('SELECT id,case_type FROM jf_cases').all().map(row => [String(row.id), row.case_type as CaseType]));
     const episodes = new Map<string, CatalogEpisode[]>();
     const episodeCounts = new Map<string, number>();
     this.clear();
+    const entries = new Map<string, CatalogEntryV1>();
+    const identities: Record<string, MediaIdentity> = Object.create(null);
+    let processed = 0;
     for (const row of rows) {
+      if (++processed % 512 === 0) await yieldToQueue(undefined, { signal });
       const item = JSON.parse(String(row.record)) as JellyfinRow;
       if ('episode' in item) {
         const { episode } = item;
@@ -94,26 +101,31 @@ export class JellyfinSync {
         const identity = entry.metadata.identity;
         if (typeof row.library_id === 'string') entry.libraryIds = [row.library_id];
         identity.caseOverride = overrides.get(identity.itemId);
-        this.entries.set(identity.itemId, entry);
-        this.identities[identity.itemId] = identity;
+        entries.set(identity.itemId, entry);
+        identities[identity.itemId] = identity;
       }
     }
     for (const row of this.store.db.prepare('SELECT id,library_id FROM jf_membership').iterate()) {
-      const entry = this.entries.get(String(row.id));
+      const entry = entries.get(String(row.id));
       if (entry) (entry.libraryIds ??= []).push(String(row.library_id));
     }
-    for (const entry of this.entries.values()) {
+    for (const entry of entries.values()) {
       if (!entry.seriesId) continue;
-      const series = this.identities[entry.seriesId];
+      const series = identities[entry.seriesId];
       if (series?.kind === 'series') entry.metadata.identity.seriesYear = series.year;
     }
     for (const [seasonId, guide] of episodes) {
-      const season = this.entries.get(seasonId)?.metadata;
+      if (++processed % 512 === 0) await yieldToQueue(undefined, { signal });
+      const season = entries.get(seasonId)?.metadata;
       if (!season || season.identity.kind !== 'season') continue;
       season.episodeCount = Math.min(10000, episodeCounts.get(seasonId) ?? guide.length);
       season.episodes = guide.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity) || a.itemId.localeCompare(b.itemId))
         .flatMap(({ number, title, synopsis, itemId: episodeId }) => number === undefined ? [] : [{ number, title, synopsis, itemId: episodeId }]);
     }
+    signal.throwIfAborted();
+    this.entries = entries;
+    this.identities = identities;
+    this.catalog.revision!++;
     this.ready = true;
   }
 
@@ -137,6 +149,15 @@ export class JellyfinSync {
       throw new JellyfinError('A selected Jellyfin library is no longer accessible. Update the library selection.', 403);
     }
     return tested;
+  }
+
+  async poster(id: string, edge: 256 | 640, signal?: AbortSignal) {
+    const client = this.client;
+    const tag = this.entries.get(id)?.jellyfin?.imageTags?.Primary;
+    if (!client || !this.ready || !tag) return undefined;
+    const image = await client.primaryArtwork(id, tag, edge, signal);
+    if (this.client !== client || !this.ready || this.entries.get(id)?.jellyfin?.imageTags?.Primary !== tag) return undefined;
+    return image;
   }
 
   manifestStatus() {
@@ -284,8 +305,8 @@ export class JellyfinSync {
       db.exec('BEGIN');
       try {
         if (movedExtra) db.exec('DELETE FROM jf_membership; INSERT INTO jf_membership SELECT * FROM jf_stage_membership WHERE id IN (SELECT id FROM jf_stage);');
-        db.exec(`DELETE FROM jf_items WHERE id NOT IN (SELECT id FROM jf_stage);
-          INSERT INTO jf_items SELECT * FROM jf_stage WHERE record IS NOT NULL ON CONFLICT(id) DO UPDATE
+        if (removed) db.exec('DELETE FROM jf_items WHERE id NOT IN (SELECT id FROM jf_stage)');
+        if (detailed) db.exec(`INSERT INTO jf_items SELECT * FROM jf_stage WHERE record IS NOT NULL ON CONFLICT(id) DO UPDATE
             SET revision=excluded.revision, record=excluded.record, library_id=excluded.library_id
             WHERE jf_items.revision<>excluded.revision OR jf_items.record<>excluded.record OR jf_items.library_id IS NOT excluded.library_id;`);
         if (movedPrimary) db.exec(`UPDATE jf_items AS i SET library_id=s.library_id FROM jf_stage s
@@ -294,7 +315,7 @@ export class JellyfinSync {
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       const publish = !this.ready || !!(added || changed || removed || movedPrimary || movedExtra);
-      if (publish) this.publish();
+      if (publish) await this.publish(signal);
       this.onPublished?.(publish);
       return counts;
     } catch (error) {

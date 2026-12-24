@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 
@@ -52,9 +52,14 @@ export class JellyfinSetup {
     return new JellyfinClient({ url, deviceId: this.deviceId, username: username.trim(), password });
   }
 
+  private async checkDirectory() {
+    const info = await lstat(this.directory);
+    if (!info.isDirectory() || (info.mode & 0o077) !== 0) throw new Error('Jellyfin credential directory must be private');
+  }
+
   async load() {
     let file;
-    try { file = await open(this.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
+    try { await this.checkDirectory(); file = await open(this.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw new Error('Cannot read the protected Jellyfin connection file');
@@ -73,6 +78,7 @@ export class JellyfinSetup {
     const { url, token } = client.verifiedCredential();
     this.allowed(url);
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
+    await this.checkDirectory();
     const temporary = join(this.directory, `.${randomUUID()}.tmp`);
     try {
       await writeFile(temporary, JSON.stringify({ url, token }), { flag: 'wx', mode: 0o600 });

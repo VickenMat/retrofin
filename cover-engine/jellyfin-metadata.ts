@@ -9,6 +9,8 @@ export interface JellyfinDetails {
   versions?: { id?: string; name?: string; width?: number; height?: number; hdr?: string }[];
   imageTags?: Partial<Record<'Primary' | 'Logo' | 'Thumb' | 'Disc', string>>;
   backdropTags?: string[];
+  productionCountries?: string[];
+  audioLanguages?: string[];
 }
 
 export interface CatalogEpisode {
@@ -35,7 +37,7 @@ const editionLabel = (value: unknown) => {
 export function revisionOf(item: JellyfinItem) {
   const etag = clean(item.Etag, 200);
   if (!etag) return '';
-  return createHash('sha256').update(JSON.stringify([etag, item.Name, item.Type, item.ImageTags, item.SeriesName,
+  return createHash('sha256').update(JSON.stringify(['ce10', etag, item.Name, item.Type, item.ImageTags, item.SeriesName,
     item.BackdropImageTags, item.ParentPrimaryImageTag, item.SeriesPrimaryImageTag, item.IsPlaceHolder,
     item.LocationType, item.SeriesId, item.SeasonId, item.IndexNumber])).digest('hex');
 }
@@ -87,13 +89,16 @@ export function normalizeJellyfinItem(item: JellyfinItem): JellyfinRow {
   }
   const chapters = objects(item.Chapters, 200).flatMap(chapter => {
     const start = integer(chapter.StartPositionTicks, Number.MAX_SAFE_INTEGER);
-    return start === undefined ? [] : [{ title: clean(chapter.Name, 200) ?? 'Chapter', startMs: Math.floor(start / 10000) }];
+    const title = clean(chapter.Name, 200);
+    return start === undefined || !title ? [] : [{ title, startMs: Math.floor(start / 10000) }];
   });
   const backdropTags = Array.isArray(item.BackdropImageTags)
     ? item.BackdropImageTags.slice(0, 6).flatMap(tag => typeof tag === 'string' && tag.length > 0 && tag.length <= 200 ? [tag] : []) : [];
+  const productionCountries = strings(item.ProductionLocations, 15);
+  const audioLanguages = uniq([...audioTracks.values()].flatMap(track => track.language ? [track.language] : [])).slice(0, 30);
   const meta: NormalizedMediaMetadata = {
     identity: { itemId: id, kind, title, originalTitle: kind === 'season' ? clean(item.Name, 300) : clean(item.OriginalTitle, 300), year: integer(item.ProductionYear, 9999),
-      seasonNumber: kind === 'season' ? seasonNumber : undefined, videoHeight: resolution?.height,
+      seasonNumber: kind === 'season' ? seasonNumber : undefined, productionCountries, videoHeight: resolution?.height,
       versionCount: Math.max(versions.length, integer(item.MediaSourceCount, 10_000) ?? 0) || undefined,
       ids: { imdb: clean(providers.Imdb, 100), tmdb: clean(providers.Tmdb, 100), tvdb: clean(providers.Tvdb, 100) } },
     synopsis: clean(item.Overview, 4000), runtimeMinutes: runtime === undefined ? undefined : Math.round(runtime / 600_000_000),
@@ -106,5 +111,5 @@ export function normalizeJellyfinItem(item: JellyfinItem): JellyfinRow {
   };
   return { entry: { metadata: meta, primaryGenre: genres[0], seriesId: kind === 'season' ? itemId(item.SeriesId) : undefined,
     artwork: { poster: !!imageTags.Primary, seasonPoster: kind === 'season' && !!imageTags.Primary },
-    jellyfin: { imageTags, backdropTags, versions, chapters } } };
+    jellyfin: { imageTags, backdropTags, versions, chapters, productionCountries, audioLanguages } } };
 }
