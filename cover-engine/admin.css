@@ -181,3 +181,4 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 #jellyfin-origin-help, #jellyfin-diagnostics dd { overflow-wrap: anywhere; }
 #jellyfin-diagnostics { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 #jellyfin-origin-instructions { overflow-wrap: anywhere; }
+#jellyfin-history table { min-width: 42rem; }

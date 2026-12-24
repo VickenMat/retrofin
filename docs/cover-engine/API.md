@@ -134,3 +134,16 @@ Read responses preserve the version 1 field names. `displayCase` adds a precise 
 | `POST /v1/admin/generation` and `/bulk` | Accept optional `useCatalogPoster: true` to use authorized source artwork during an explicitly requested job. |
 
 For non-admin delivery, use a short-lived item artwork grant with the media manifest or selected texture GET routes. The grant view omits original URLs, unapproved alternate records and administrative provenance notes. The Project A server performs its individual-user authorization before issuing that grant. [Project A artwork contract](FRONTEND-CONTRACT.md)
+
+
+## CE-11 administrator onboarding additions
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /v1/admin/jellyfin/connection/test` | Accepts `url` and `approvedOrigin`. The exact origin must be configured by the deployment operator. Tests public server identity without credentials and returns a short-lived `probeId` plus name and version. |
+| `POST /v1/admin/jellyfin/connection` | The CE-10 fields remain accepted. The CE-11 UI adds `probeId`, tying credential verification to the tested URL and server identity. |
+| `POST /v1/admin/jellyfin/scope` | Accepts the ID of one discovered library and reports estimated counts within that user's access. It does not publish or generate artwork. |
+| `POST /v1/admin/jellyfin/review` | Accepts the successful manual `runId` for the current library selection, allowing the administrator to schedule sync after review. |
+| `GET /v1/admin/jellyfin` | Adds run IDs, progress, the eligible manual review ID and the schedule-unlocked flag. `?summary=0` omits artwork aggregates for progress polling. |
+
+The existing v1 manifest and artwork grant routes keep their established contract. See [Project A contract tests](FRONTEND-CONTRACT.md#reusable-contract-tests).

@@ -17,3 +17,6 @@ The shared processing budget prioritizes one worker in Eco, bounds active jobs a
 ## Authorization
 
 The administration cookie retains its existing login and same-origin mutation controls. A distinct server-to-server grant authorizes only approved texture reads for an individual item. Project A validates the viewing user's permissions before creating a grant. The service scopes grants to approved artwork associated with its currently published catalog. See [security](SECURITY.md), [the frontend contract](FRONTEND-CONTRACT.md) and [deployment](DEPLOYMENT.md).
+
+
+CE-11 adds an anonymous, allowlisted origin probe, scoped library counts, progress reporting and durable manual-review gating for scheduling. Publication and image processing retain separate control paths from frontend artwork reads. Benchmarks collect engine and fixture counters from independent processes, and the image pipeline writes previews from a bounded raster only for large scans while keeping smaller sources on the direct Sharp path. A CLI volume lease prevents a second writer from running restart recovery against active work.

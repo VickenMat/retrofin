@@ -13,3 +13,10 @@ Next: add a permission-scoped HTTP API and local admin crop/review flow, then bu
 - With the owner's authorization, connect a dedicated test account from the admin UI, validate a narrow library selection, and exercise excluded items through the Project A proxy.
 - On the target NAS, measure default Eco memory and CPU during real scan sizes, repeated processing, and concurrent Jellyfin playback before setting a periodic schedule.
 - If the 100,000-title workload becomes routine, profile the remaining synchronous SQLite reconciliation and catalog memory and evaluate a separate publication process or more database-backed projection.
+
+
+## After CE-11
+
+- With the owner's authorization, test one real Jellyfin 12.1 library through the staged admin workflow and verify Project A permissions independent of the dedicated account.
+- Validate Compose on the actual Intel NAS with a dedicated volume and authorized assets, repeat memory and playback measurements, then acknowledge the first manual sync before enabling a schedule.
+- Continue profiling large-catalog reconciliation and Eco native allocation variability before raising concurrency or recommending unattended 100,000-title syncs.

@@ -30,8 +30,8 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
    docker compose -f cover-engine/compose.yaml up -d
    ```
 
-2. Open **Jellyfin** in the administration UI. Enter the full Jellyfin URL including any reverse-proxy base path, then the dedicated username and password. Click **Save and test connection**. Inspect the reported server name, version and discovered libraries. The service writes only the scoped token to `credentials/jellyfin-user.json` inside the private data volume. A different Jellyfin server or account needs a separate data volume.
-3. Select the test library, save the selection and run **Synchronize**. Review counts, episode-to-season grouping and item permissions in **Overview**, **Library** and **Wanted** before broadening the selection. A Collections view classified as Other can be selected when the account can access it.
+2. Open **Jellyfin** and enter the full URL including any reverse-proxy base path. Click **Approve origin and test** and confirm the exact origin. Inspect the server name and version, then enter the dedicated username and password under **Verify account and discover libraries**. The service writes only the scoped token to `credentials/jellyfin-user.json` inside the private data volume. Use a separate volume for a different server or account.
+3. Select one test library and click **Preview library scope**. Save the selection and run **Synchronize**. Review the completed results, grouping and permissions in **Overview**, **Library** and **Wanted**. A Collections view classified as Other can be selected when the account can access it. Click **Mark manual sync reviewed** to unlock the optional schedule for that scope.
 4. The older Jellyfin override remains available for operators who prefer a startup-mounted password or scoped user token. Use either startup configuration or UI credential storage. For a preauthorized frontend service, add `-f cover-engine/compose.integration.yaml` and set `COVER_ENGINE_ARTWORK_GRANT_SECRET` to the protected host signing secret. Project A needs the same key through its own server configuration and must authorize every item access. See the [frontend contract](FRONTEND-CONTRACT.md).
 5. Use the Eco profile and start with a 30-minute or longer schedule. Compare several syncs and an artwork batch with normal Jellyfin playback on the actual Linux NAS before committing to unattended service. Check restart, backup and rollback independently.
 
@@ -39,6 +39,7 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 
 | Setting | Effect |
 | --- | --- |
+| `COVER_ENGINE_PORT` | Loopback host and container service port. Default 3210. Use a different port and a distinct Compose project and volume for an isolated test. |
 | `COVER_ENGINE_IMPORTS` | Existing host path mounted read-only at `/imports`. The container accepts watched roots only under this path. |
 | `COVER_ENGINE_ADMIN_SECRET` | Host administrator secret file used by Compose. |
 | `COVER_ENGINE_ADMIN_TOKEN_FILE` | Runtime path for the administrator token file. Required in production. |
@@ -57,7 +58,7 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 | `COVER_ENGINE_DATA` | Required persistent runtime storage. Compose sets `/var/lib/retrofin`. |
 | `COVER_ENGINE_CATALOG` | Optional local version 1 catalog snapshot for direct launches. Use this only without a configured Jellyfin adapter. |
 
-The volume contains `cover.sqlite` and SQLite journals, and an `objects/` tree logically divided into immutable originals and content-addressed derivatives. Cache accounting covers existing referenced derivatives and files written by CE-9. Old untracked derivative files can be detected by the cleanup scan. New byte reservations are enforced before derivative writes. Cleanup removes orphan derivatives and preserves all records, originals and sources. Keep an independent storage quota or alert for originals and database growth. Container logs live in Docker's rotated logging store. The service never needs a Jellyfin media mount.
+One service process may own a data volume at a time. The entrypoint uses a separate SQLite lock file released by the OS when that process exits. Stop any older Cover Engine process before migrating its volume. The volume contains `cover.sqlite` and SQLite journals, and an `objects/` tree logically divided into immutable originals and content-addressed derivatives. Cache accounting covers existing referenced derivatives and files written by CE-9. Old untracked derivative files can be detected by the cleanup scan. New byte reservations are enforced before derivative writes. Cleanup removes orphan derivatives and preserves all records, originals and sources. Keep an independent storage quota or alert for originals and database growth. Container logs live in Docker's rotated logging store. The service never needs a Jellyfin media mount.
 
 ## Backup, upgrade and rollback
 
@@ -73,3 +74,8 @@ The volume contains `cover.sqlite` and SQLite journals, and an `objects/` tree l
 
 - Build the candidate commit and start it against a restored copy of the volume in a separate Compose project, with a separate loopback port mapping and compatible Host configuration. Verify health, sign-in, manifest v1, watched directory configuration and artwork retrieval before switching. Keep the pre-upgrade data and image. The data backup includes the UI-managed Jellyfin token, so store it as protected credential material.
 - For rollback, stop the upgraded service, restore the pre-upgrade backup into a fresh volume using the prior image and the same container data path, and verify health and selections. To populate a fresh volume, use `docker compose -p cover-engine-restore … run --rm --no-deps -T --entrypoint tar cover-engine -C /var/lib/retrofin -xzf - < cover-engine-backup.tar.gz`. The separate project has its own named volume. Retain the upgraded volume until rollback is verified. Never use `down -v` during an upgrade or rollback.
+
+
+## Verified local container exercise
+
+CE-11 built and ran under local Linux/amd64 emulation and passed its health probe on port 43211. A synthetic pinned artwork record survived a graceful restart. The runtime refused a second owner of the same volume. A stopped-volume backup restored into a fresh volume at the same container data path, and the restored service on port 43212 returned the same pinned artwork. An actual Intel NAS deployment and playback-coexistence test remain separate.

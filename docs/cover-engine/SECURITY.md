@@ -43,3 +43,12 @@ Only an authenticated administrator can submit connection details, with the norm
 The password is used for the Jellyfin user login. The UI-managed data directory stores only the result's scoped token, using a mode-0700 directory and atomic mode-0600 file replacement. The token and password never appear in the browser response. Backups containing that file require the same protection as other credentials. Old grants are limited to the short expiry. Rotate the distinct Project A signing key on both services together. Per-item authorization remains Project A's responsibility, and the Cover Engine independently enforces its own current catalog and approved texture selections.
 
 An explicitly requested admin thumbnail or generation job may fetch a Primary image from the scoped Jellyfin account. Outbound image requests use the approved origin, the documented image endpoint, a six-second timeout and a four-MiB cap. Untrusted files remain subject to decoder and dimensions checks. Browsing and synchronization never fetch poster bytes.
+
+
+## CE-11 authorization and deployment checks
+
+An anonymous connectivity probe checks `System/Info/Public` only after the exact origin is in the deployment allowlist and the administrator confirms it. The staged UI supplies an expiring probe reference at account verification. The service rechecks the public server identity before sending credentials. It refuses destinations outside the allowlist and continues to disable redirect following.
+
+When Cover Engine detects a removed library or a failed Jellyfin authorization, the affected published scope is closed. Scoped artwork delivery also rechecks visibility and selection after resolving a file and before sending bytes. Project A still verifies each user's Jellyfin access and supplies the short-lived grant. The realistic tests exercise expired grants and sessions, inaccessible items, revoked scope and recovery.
+
+The production entrypoint acquires a single data-volume lease and releases it on shutdown or process death. The runtime disables automatic local sign-in, requires the token file and mounts imports read-only. The isolated Linux/amd64 runtime verified restart, backup/restore and the single-writer check.
