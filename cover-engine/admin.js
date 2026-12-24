@@ -603,21 +603,29 @@ async function renderQueue() {
 async function renderJellyfin() {
   clearTimeout(jellyfinTimer);
   const [data, overview] = await Promise.all([get('/v1/admin/jellyfin'), get('/v1/admin/overview')]);
-  $('jellyfin-controls').hidden = !data.configured;
+  $('jellyfin-controls').hidden = !data.configured && !data.operation;
+  $('jellyfin-connection-form').hidden = !data.setup;
+  $('jellyfin-credentials').disabled = Boolean(data.operation) || !data.setup?.allowedOrigins.length;
+  $('jellyfin-origin-help').textContent = data.setup?.allowedOrigins.length
+    ? `Approved origins: ${data.setup.allowedOrigins.join(', ')}. Use an enabled account without administrator access.`
+    : 'Set COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS on the server to enable browser setup.';
+  if (!$('jellyfin-url').value && data.serverUrl) $('jellyfin-url').value = data.serverUrl;
   $('jellyfin-fieldset').disabled = !data.configured || !!data.operation;
-  $('jellyfin-state').textContent = !data.configured ? 'Jellyfin is not configured for this process.'
-    : data.error || (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
-      : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.');
+  $('jellyfin-state').textContent = data.operation === 'test' ? 'Testing Jellyfin…' :
+    data.error || (!data.configured ? 'Connect Jellyfin to discover its libraries.' : (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
+      : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.'));
   $('jellyfin-details').textContent = data.serverVersion
     ? `${data.serverName || 'Jellyfin Server'} · Version ${data.serverVersion}`
-    : 'Configure the trusted server and a scoped credential file at launch.';
+    : '';
   $('jellyfin-diagnostics').replaceChildren(...[
     ['Server URL', data.serverUrl ?? 'Unconfigured'], ['Last successful sync', date(data.lastSync)],
     ['Next scheduled sync', date(data.nextSync)], ['Scoped item query', data.capabilities?.scopedInventory ? 'Verified' : 'Unavailable']
   ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
   $('jellyfin-sync').disabled = !data.configured || !!data.operation || !data.settings?.selected.length;
   $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
-  $('jellyfin-test').disabled = !!data.operation;
+  $('jellyfin-test').disabled = !data.configured || !!data.operation;
+  $('jellyfin-retry').hidden = !['failed', 'cancelled', 'interrupted'].includes(data.history?.[0]?.state);
+  $('jellyfin-retry').disabled = $('jellyfin-sync').disabled;
   $('jellyfin-cancel').disabled = !data.operation;
   const formRevision = JSON.stringify([data.libraries, data.settings]);
   if (jellyfinFormRevision !== formRevision) {
@@ -651,9 +659,9 @@ async function renderJellyfin() {
     .map(([part, count]) => `Missing ${part} ${count}`).join(' · ') : '';
   table('jellyfin-history', ['Started', 'Finished', 'Result', 'Scan', 'Items', 'Details'], (data.history ?? []).map(row => ({
     row, values: [date(row.started), date(row.finished), label(row.state), row.full ? 'Full' : 'Incremental',
-      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed` : '', row.error]
+      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed · ${row.counts.failed} failed` : '', row.error]
   })), 'No catalog synchronizations recorded.');
-  if (!document.hidden && activeView === 'jellyfin' && data.configured && (data.operation || data.settings.automatic)) {
+  if (!document.hidden && activeView === 'jellyfin' && (data.operation || data.settings?.automatic)) {
     jellyfinTimer = setTimeout(action(renderJellyfin), data.operation ? 1500 : 30000);
   }
 }
@@ -663,6 +671,20 @@ async function jellyfinAction(route, input = {}) {
   finally { await renderJellyfin(); }
 }
 
+$('jellyfin-connection-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = { url: $('jellyfin-url').value, username: $('jellyfin-user').value, password: $('jellyfin-password').value };
+  $('jellyfin-password').value = '';
+  void action(async () => {
+    const pending = jellyfinAction('connection', input);
+    $('jellyfin-credentials').disabled = true;
+    $('jellyfin-controls').hidden = false;
+    $('jellyfin-cancel').disabled = false;
+    await pending;
+    status('Connection saved. Choose libraries and synchronize.');
+  })();
+});
+$('jellyfin-retry').addEventListener('click', action(() => jellyfinAction('sync')));
 $('jellyfin-test').addEventListener('click', action(() => jellyfinAction('test')));
 $('jellyfin-sync').addEventListener('click', action(() => jellyfinAction('sync')));
 $('jellyfin-full').addEventListener('click', action(() => jellyfinAction('sync', { full: true })));

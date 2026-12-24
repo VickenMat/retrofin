@@ -24,6 +24,32 @@ export interface CoverCatalog {
   entries: ReadonlyMap<string, CatalogEntryV1>;
 }
 
+export function catalogView(read: () => CoverCatalog): CoverCatalog {
+  const identities = new Proxy<Record<string, MediaIdentity>>(Object.create(null), {
+    get: (_, key) => typeof key === 'string' ? read().identities[key] : undefined,
+    ownKeys: () => Object.keys(read().identities),
+    getOwnPropertyDescriptor: (_, key) => Reflect.getOwnPropertyDescriptor(read().identities, key),
+    has: (_, key) => Reflect.has(read().identities, key)
+  });
+  let current: CoverCatalog | undefined;
+  let upstreamRevision: number | undefined;
+  let revision = 0;
+  return {
+    identities,
+    get entries() { return read().entries; },
+    get scoped() { return read().scoped; },
+    get revision() {
+      const next = read();
+      if (current !== next || upstreamRevision !== next.revision) {
+        current = next;
+        upstreamRevision = next.revision;
+        revision++;
+      }
+      return revision;
+    }
+  };
+}
+
 export function createCoverCatalog(snapshot: unknown): CoverCatalog {
   if (!snapshot || typeof snapshot !== 'object') throw new Error('Invalid catalog snapshot');
   const { version, items } = snapshot as CatalogSnapshotV1;

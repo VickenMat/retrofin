@@ -24,8 +24,15 @@ const tokenFile = process.env.COVER_ENGINE_ADMIN_TOKEN_FILE;
 if (production && !tokenFile) throw new Error('Set COVER_ENGINE_ADMIN_TOKEN_FILE to a protected administrator secret file');
 const token = tokenFile ? await protectedSecret(tokenFile) : undefined;
 if (token !== undefined && Buffer.byteLength(token) < 32) throw new Error('The administrator token must contain at least 32 bytes');
+const grantPath = process.env.COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE;
+const artworkGrantSecret = grantPath ? await protectedSecret(grantPath) : undefined;
 const service = await startCoverServer({
-  jellyfin, token,
+  jellyfin, token, artworkGrantSecret,
+  jellyfinSetup: {
+    allowedOrigins: (process.env.COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean),
+    deviceId: process.env.COVER_ENGINE_JELLYFIN_DEVICE_ID,
+    allowLoopbackFixture: localDevelopment && process.env.COVER_ENGINE_JELLYFIN_LOOPBACK_FIXTURE === '1'
+  },
   derivativeLimitMiB: Number(process.env.COVER_ENGINE_DERIVATIVE_LIMIT_MIB ?? 4096),
   publicOrigin: process.env.COVER_ENGINE_PUBLIC_ORIGIN,
   dataDirectory: process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data'),

@@ -78,6 +78,9 @@ export class ArtworkStore {
   list(mediaId: string): ArtworkRecord[] {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
+  isApproved(artworkId: string) {
+    return Boolean(this.db.prepare('SELECT 1 FROM selections WHERE artwork_id=? LIMIT 1').get(artworkId));
+  }
   selected(mediaId: string, kind: string): ArtworkRecord | undefined {
     const row = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=? AND s.kind=?').get(mediaId, kind);
     return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;

@@ -64,6 +64,11 @@ export class JellyfinClient {
 
   get location() { return this.base.href; }
 
+  verifiedCredential() {
+    if (!this.token) throw new JellyfinError('Test the account before saving its credential.');
+    return { url: this.location, token: this.token };
+  }
+
   private authHeader(token?: string) {
     const part = (name: string, value: string) => `${name}="${encodeURIComponent(value)}"`;
     const parts = [part('Client', 'RetroFin Cover Engine'), part('Device', 'Cover Engine'), part('DeviceId', this.config.deviceId), part('Version', '0.1.0')];

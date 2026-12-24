@@ -74,11 +74,20 @@
       <p id="jellyfin-state" role="status"></p>
       <p id="jellyfin-details" class="muted"></p>
       <dl id="jellyfin-diagnostics" class="resource-list"></dl>
-      <details><summary>Server setup</summary><p>Configure <code>COVER_ENGINE_JELLYFIN_URL</code> and a protected credential file for a dedicated Jellyfin user. Restart Cover Engine, then test the connection and choose libraries.</p></details>
+      <form id="jellyfin-connection-form" hidden autocomplete="off">
+        <fieldset id="jellyfin-credentials"><legend>Dedicated Jellyfin account</legend>
+          <p id="jellyfin-origin-help" class="muted"></p>
+          <label for="jellyfin-url">Jellyfin server URL</label><input id="jellyfin-url" type="url" size="42" maxlength="2048" required>
+          <label for="jellyfin-user">Username</label><input id="jellyfin-user" autocomplete="username" maxlength="200" required>
+          <label for="jellyfin-password">Password</label><input id="jellyfin-password" type="password" autocomplete="off" maxlength="1024" required>
+          <button type="submit" class="primary">Save and test connection</button>
+        </fieldset>
+      </form>
       <div id="jellyfin-controls" hidden>
         <button id="jellyfin-test" type="button">Test connection</button>
         <button id="jellyfin-sync" type="button" class="primary">Synchronize</button>
         <button id="jellyfin-full" type="button">Full rescan</button>
+        <button id="jellyfin-retry" type="button" hidden>Retry synchronization</button>
         <button id="jellyfin-cancel" type="button">Cancel operation</button>
       </div>
     </section>

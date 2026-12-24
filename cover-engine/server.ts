@@ -4,12 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
 import { artworkManifest } from './manifest.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
-import { fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { catalogView, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
+import { JellyfinSetup, type JellyfinSetupOptions } from './jellyfin-setup.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
 import { activityReader, coverageReader } from './operations.ts';
 import { installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
@@ -48,13 +50,16 @@ class HttpError extends Error { readonly status: number; constructor(status: num
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
   const publicUrl = options.publicOrigin ? new URL(options.publicOrigin) : undefined;
   if (publicUrl && (options.localDevelopment || publicUrl.protocol !== 'https:' ||
     publicUrl.origin !== options.publicOrigin)) throw new Error('Set the public origin to an exact HTTPS origin used by the reverse proxy');
+  if (options.artworkGrantSecret !== undefined && Buffer.byteLength(options.artworkGrantSecret) < 32) {
+    throw new Error('The artwork grant secret must be at least 32 bytes');
+  }
   const sessions = new AdminSessions();
   const derivativeMiB = options.derivativeLimitMiB ?? 4096;
   if (!Number.isInteger(derivativeMiB) || derivativeMiB < 1 || derivativeMiB > 1_000_000) throw new Error('Invalid derivative budget in MiB');
@@ -64,8 +69,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   sharp.cache(false);
   sharp.concurrency(budget.profile === 'eco' ? 1 : 2);
   const store = await ArtworkStore.open(options.dataDirectory, derivativeMiB * 1024 * 1024);
-  const sync = options.jellyfin && new JellyfinSync(store, options.jellyfin);
-  const catalog = sync?.catalog ?? options.catalog ?? fixtureCatalog;
+  const setup = options.jellyfinSetup && !options.jellyfin && !options.catalog ? new JellyfinSetup(store.root, options.jellyfinSetup) : undefined;
+  const storedClient = options.jellyfin ?? await setup?.load();
+  const sync = storedClient || setup ? new JellyfinSync(store, storedClient) : undefined;
+  const fallback = options.catalog ?? fixtureCatalog;
+  const catalog = catalogView(() => sync?.configured ? sync.catalog : fallback);
   const identities = catalog.identities;
   const browseCatalog = catalogBrowser(catalog);
   const manifest = (media: typeof identities[string]) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId));
@@ -160,24 +168,35 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       if (!url.pathname.startsWith('/v1/')) throw new HttpError(404, 'Not found');
       const mode = sessions.read(req);
-      if (!mode) throw new HttpError(401, 'Authentication required');
+      const grant = options.artworkGrantSecret && method === 'GET' && !mode
+        ? readArtworkGrant(options.artworkGrantSecret, req.headers.authorization) : undefined;
+      if (!mode && !grant) throw new HttpError(401, 'Authentication required');
+      if (grant && !/^\/v1\/(?:media\/[a-z0-9_-]+\/manifest|artwork\/[a-f0-9-]{36}\/file\/(?:front|back|spine|disc|interior)(?:_\d+)?)$/.test(url.pathname)) {
+        throw new HttpError(403, 'Artwork grants only allow selected artwork reads');
+      }
       if (method === 'GET' && url.pathname === '/v1/session') return json(res, 200, { authenticated: true, mode });
       if (method !== 'GET') checkMutation(req, requestOrigin, true);
       if (url.pathname.startsWith('/v1/admin/jellyfin')) {
         if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
-          return json(res, 200, sync ? { ...sync.status(), artwork: coverage().summary } : { configured: false });
+          return json(res, 200, { ...(sync?.status() ?? { configured: false }), artwork: coverage().summary,
+            setup: setup ? { allowedOrigins: setup.allowedOrigins } : null });
         }
-        if (!sync) throw new HttpError(404, 'Configure the Jellyfin adapter on the server first');
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/connection') {
+          if (!setup || !sync) throw new HttpError(403, 'This installation manages Jellyfin credentials outside the browser');
+          const input = await jsonBody(req, 8192);
+          return json(res, 200, await sync.install(setup.proposed(input), candidate => setup.save(candidate)));
+        }
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/cancel' && sync) {
+          sync.cancel();
+          return json(res, 200, { accepted: true });
+        }
+        if (!sync?.configured) throw new HttpError(404, 'Save and test the Jellyfin connection first');
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/test') return json(res, 200, await sync.testConnection());
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/settings') return json(res, 200, sync.configure(await jsonBody(req, 16 * 1024)));
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/sync') {
           const input = await jsonBody(req);
           void sync.sync(input.full === true).catch(() => {});
           return json(res, 202, { accepted: true });
-        }
-        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/cancel') {
-          sync.cancel();
-          return json(res, 200, { accepted: true });
         }
         const caseRoute = url.pathname.match(/^\/v1\/admin\/jellyfin\/case\/([a-z0-9_-]+)$/);
         if (method === 'PUT' && caseRoute) {
@@ -188,7 +207,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
         const jobs = activity.counts();
         const data = coverage();
-        const selectedSync = sync?.status();
+        const selectedSync = sync?.configured ? sync.status() : undefined;
         return json(res, 200, { ...data, jobs, pendingJobs: (jobs.queued ?? 0) + (jobs.running ?? 0) + (jobs.retry ?? 0),
           failedJobs: jobs.failed ?? 0, cacheBytes: store.cacheBytes(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, resources: resources(),
           jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync, nextSync: selectedSync.nextSync } : null,
@@ -246,11 +265,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (directoryRoute[2] === 'disable') { watched.disable(directoryRoute[1]!); return json(res, 200, { disabled: true }); }
         return json(res, 200, await watched.scan(directoryRoute[1]!));
       }
-      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !sync || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
+      if (method === 'GET' && url.pathname === '/v1/admin/jobs') return json(res, 200, watched.listJobs().filter(job => !sync?.configured || !job.media_id || visible(job.media_id)).map(({ source, ...job }) => ({ ...job, filename: source.split('/').at(-1) })));
       if (method === 'GET' && url.pathname === '/v1/admin/library/catalog') return json(res, 200, wanted.library(url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/library') return json(res, 200, artworkLibrary(store, catalog, url.searchParams));
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
-      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync || visible(job.mediaId)));
+      if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !sync?.configured || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
         const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true, review: input.review !== false };
@@ -263,14 +282,14 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       const generationRoute = url.pathname.match(/^\/v1\/admin\/generation\/jobs\/([a-f0-9-]{36})\/(retry|cancel)$/);
       if (method === 'POST' && generationRoute) {
-        if (sync && !visible(generation.queue.get(generationRoute[1]!)?.media_id)) throw new HttpError(404, 'Job not found');
+        if (sync?.configured && !visible(generation.queue.get(generationRoute[1]!)?.media_id)) throw new HttpError(404, 'Job not found');
         if (generationRoute[2] === 'retry') generation.retry(generationRoute[1]!); else generation.cancel(generationRoute[1]!);
         return json(res, 200, { ok: true });
       }
       const jobRoute = url.pathname.match(/^\/v1\/admin\/jobs\/([a-f0-9-]{36})\/(retry|cancel|approve)$/);
       if (method === 'POST' && jobRoute) {
         const job = watched.getJob(jobRoute[1]!);
-        if (sync && (!job || (job.media_id ? !visible(job.media_id) : jobRoute[2] === 'approve'))) throw new HttpError(404, 'Job not found');
+        if (sync?.configured && (!job || (job.media_id ? !visible(job.media_id) : jobRoute[2] === 'approve'))) throw new HttpError(404, 'Job not found');
         if (jobRoute[2] === 'retry') { watched.retry(jobRoute[1]!); return json(res, 200, { retried: true }); }
         if (jobRoute[2] === 'cancel') { watched.cancel(jobRoute[1]!); return json(res, 200, { cancelled: true }); }
         const input = await jsonBody(req);
@@ -288,12 +307,18 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'User-authorized local files only' }, ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 3, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Pending authorized access and image-use review' }))]);
       const mediaRoute = url.pathname.match(/^\/v1\/media\/([a-z0-9_-]+)\/(manifest|artwork|artwork-history)$/);
       if (mediaRoute) {
+        if (grant && grant.mediaId !== mediaRoute[1]) throw new HttpError(403, 'Media access denied');
         const media = identities[mediaRoute[1]!];
         if (!media) throw new HttpError(404, 'Media item not found');
         if (method === 'GET' && mediaRoute[2] === 'artwork-history') return json(res, 200, store.history(media.itemId));
         if (method === 'GET') {
           const result = manifest(media);
-          if (!sync) return json(res, 200, result);
+          if (grant) {
+            result.alternates = [];
+            result.provenance = null;
+            result.textures.original = null;
+          }
+          if (!sync?.configured) return json(res, 200, result);
           const entry = catalog.entries.get(media.itemId);
           result.catalog = {
             source: 'jellyfin', ...entry?.jellyfin, episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
@@ -316,8 +341,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|release|confirm|reject|file\/([a-z0-9_]+)))?$/);
       if (artworkRoute) {
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkRoute[1]);
-        if (!row) throw new HttpError(404, 'Artwork not found');
+        if (!row) throw new HttpError(grant ? 403 : 404, grant ? 'Media access denied' : 'Artwork not found');
         const record = JSON.parse(String(row.record)) as ArtworkRecord;
+        if (grant && (record.mediaItemId !== grant.mediaId || !store.isApproved(record.id))) throw new HttpError(403, 'Media access denied');
         if (!identities[record.mediaItemId]) throw new HttpError(403, 'Media access denied');
         if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
         if (method === 'GET' && artworkRoute[3]) {
@@ -326,7 +352,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (!output) throw new HttpError(404, 'Variant not found');
           const file = await store.openFile(output.path);
           const contentType = variant === 'original' ? ({ jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', tiff: 'image/tiff' } as Record<string, string>)[record.format] : variant.endsWith('.png') || ['front', 'back', 'spine'].includes(variant) ? 'image/png' : 'image/webp';
-          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, 'cache-control': 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, 'cache-control': grant ? 'private, no-store' : 'private, max-age=300', 'x-content-type-options': 'nosniff' });
           return await pipeline(file.handle.createReadStream(), res);
         }
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
@@ -368,7 +394,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(options.port ?? 0, options.container ? '0.0.0.0' : '127.0.0.1', resolve); });
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('No server address');
-  if (sync) sync.start();
+  if (sync?.configured) sync.start();
   else {
     watched.start();
     void watched.scan();
