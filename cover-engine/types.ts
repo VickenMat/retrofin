@@ -1,5 +1,5 @@
 export type ArtworkKind = 'full_wrap' | 'front' | 'back' | 'spine' | 'disc' | 'interior';
-export type CaseType = 'dvd' | 'bluray' | 'series_box' | 'season' | 'collection_box';
+export type CaseType = 'dvd' | 'bluray' | 'uhd' | 'series_box' | 'season' | 'collection_box';
 export type Authenticity = 'verified_retail' | 'unverified_retail' | 'community' | 'user_supplied' | 'generated';
 export type MediaKind = 'movie' | 'series' | 'season' | 'collection';
 export interface MediaIdentity {
@@ -19,6 +19,7 @@ export interface MediaIdentity {
   upcEan?: string;
   physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray';
   caseOverride?: CaseType;
+  productionCountries?: string[];
 }
 export interface Crop { backEnd: number; spineEnd: number }
 export interface Candidate {
@@ -66,5 +67,5 @@ export function suggestedCase(media: MediaIdentity): CaseType {
   if (media.kind === 'series') return 'series_box';
   if (media.kind === 'season') return 'season';
   if (media.kind === 'collection') return 'collection_box';
-  return (media.videoHeight ?? 0) >= 2160 ? 'bluray' : 'dvd';
+  return 'dvd';
 }

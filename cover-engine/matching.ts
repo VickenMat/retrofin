@@ -17,12 +17,13 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   const mediaTitle = [media.title, media.originalTitle].map(normalize);
   const candidateTitle = [candidate.media.title, candidate.media.originalTitle].map(normalize);
   const titleMatches = mediaTitle.some(x => x && candidateTitle.includes(x));
-  if (!titleMatches) return fail('Title mismatch');
+
   for (const key of ['tmdb', 'imdb', 'tvdb'] as const) {
     const own = media.ids?.[key]; const other = candidate.media.ids?.[key];
     if (own && other && own !== other) return fail(`${key} identifier mismatch`);
   }
   const exactId = (['tmdb', 'imdb', 'tvdb'] as const).some(key => media.ids?.[key] && media.ids?.[key] === candidate.media.ids?.[key]);
+  if (!titleMatches) return fail('Title mismatch');
   const exactRelease = Boolean(media.upcEan && candidate.media.upcEan && media.upcEan === candidate.media.upcEan);
   const identity = exactId || exactRelease ? 1 : candidateYear !== undefined && possibleYears.includes(candidateYear) ? 0.8 : 0.5;
   const physical = media.physicalFormat && candidate.format ? Number(media.physicalFormat === candidate.format) : 0.5;
@@ -32,8 +33,35 @@ export function scoreCandidate(media: MediaIdentity, candidate: Candidate, confi
   const completeness = candidate.kinds.includes('full_wrap') ? 1 : candidate.kinds.filter(k => ['front', 'back', 'spine', 'disc'].includes(k)).length / 4;
   const regionEdition = ((media.region && candidate.media.region ? Number(media.region === candidate.media.region) : 0.5) + (media.edition && candidate.media.edition ? Number(normalize(media.edition) === normalize(candidate.media.edition)) : 0.5)) / 2;
   const score = 0.35 * identity + 0.2 * physical + 0.15 * authenticity + 0.1 * pixels + 0.1 * language + 0.05 * completeness + 0.05 * regionEdition;
-  const action = score >= config.applyThreshold && (exactId || exactRelease) ? 'apply' : score >= config.reviewThreshold ? 'review' : 'reject';
+  const releaseConflict = Boolean(media.region && candidate.media.region && normalize(media.region) !== normalize(candidate.media.region)) ||
+    Boolean(media.edition && candidate.media.edition && normalize(media.edition) !== normalize(candidate.media.edition)) ||
+    Boolean(media.language && candidate.media.language && normalize(media.language) !== normalize(candidate.media.language));
+  const action = !releaseConflict && score >= config.applyThreshold && (exactId || exactRelease) ? 'apply' : score >= config.reviewThreshold ? 'review' : 'reject';
   return { score: Math.round(score * 1000) / 1000, eligible: true, reason: exactRelease ? 'Exact release code and title' : exactId ? 'Exact identifier and title' : 'Title match without exact identifier', action };
+}
+
+const providerKeys = ['tmdb', 'imdb', 'tvdb'] as const;
+
+function matchKeys(media: Omit<MediaIdentity, 'itemId'>) {
+  const prefix = `${media.kind}:${media.seasonNumber ?? ''}:`;
+  const names = [media.title, media.originalTitle].map(normalize)
+    .filter(Boolean).map(name => `${prefix}title:${name}`);
+  const ids = providerKeys.flatMap(key => media.ids?.[key] ? [`${prefix}${key}:${media.ids[key]}`] : []);
+  return new Set([...names, ...ids]);
+}
+
+export function indexMedia(identities: Readonly<Record<string, MediaIdentity>>) {
+  const lookup = new Map<string, string[]>();
+  for (const media of Object.values(identities)) for (const key of matchKeys(media)) {
+    const bucket = lookup.get(key);
+    if (bucket) bucket.push(media.itemId);
+    else lookup.set(key, [media.itemId]);
+  }
+  return (candidate: Omit<MediaIdentity, 'itemId'>) => {
+    const matches = new Set<string>();
+    for (const key of matchKeys(candidate)) for (const id of lookup.get(key) ?? []) matches.add(id);
+    return [...matches].flatMap(id => identities[id] ? [identities[id]] : []);
+  };
 }
 
 export function artworkPriority(record: ArtworkRecord) {

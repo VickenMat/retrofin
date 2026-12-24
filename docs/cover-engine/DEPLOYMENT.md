@@ -22,22 +22,18 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 
 ## Connect Jellyfin
 
-1. Establish the Jellyfin HTTPS URL and trusted CA. In Jellyfin, create a dedicated non-administrator account and limit it to the Movies, Shows and Collections libraries intended for RetroFin. Give the account access to the real Collections view even if it is classified as Other. A narrow collection isolated to test content is a useful first verification.
-2. Put its password in a protected file readable by UID 1000, using mode `0400` or `0600`. Keep both the password file and Cover Engine administrator secret outside the source tree.
-3. Supply the trusted URL, scoped username and secret file to the Jellyfin Compose override.
+1. Create an enabled non-admin Jellyfin account and give it only the intended test library. Approve the exact HTTPS origin in Compose. For the first connection, use the base Compose service so that the UI can manage the credential.
 
    ```sh
-   export COVER_ENGINE_JELLYFIN_URL=https://jellyfin.example.invalid
-   export COVER_ENGINE_JELLYFIN_USERNAME=cover-reader
-   export COVER_ENGINE_JELLYFIN_SECRET=/srv/retrofin/secrets/jellyfin-password
-   docker compose -f cover-engine/compose.yaml -f cover-engine/compose.jellyfin.yaml config --quiet
-   docker compose -f cover-engine/compose.yaml -f cover-engine/compose.jellyfin.yaml up -d
+   export COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS=https://jellyfin.example.invalid
+   docker compose -f cover-engine/compose.yaml config --quiet
+   docker compose -f cover-engine/compose.yaml up -d
    ```
 
-   Replace the example URL and paths with the real settings. The browser shows the configured URL, server identity and diagnostics. It never accepts or displays the Jellyfin password. Direct launches can also use `COVER_ENGINE_JELLYFIN_TOKEN_FILE` with a scoped user token in place of both username and password file. The adapter uses the configured origin, disallows redirects and validates the active account on each synchronization.
-
-4. In **Jellyfin**, run **Test connection**. Check the server name, reported version and accessible libraries. Select a small library, save, and run **Synchronize**. Verify counts and artwork availability in **Overview**, **Library** and **Wanted**. Expand the selection and schedule after the first pass. Use Project A's own access controls to verify a browsing user cannot access excluded libraries.
-5. Start with a 30-minute or longer schedule. Watch container memory during multiple synchronizations and check playback responsiveness. Treat fresh large-catalog startup, backup and rollback as separate acceptance checks before enabling unattended NAS operation.
+2. Open **Jellyfin** in the administration UI. Enter the full Jellyfin URL including any reverse-proxy base path, then the dedicated username and password. Click **Save and test connection**. Inspect the reported server name, version and discovered libraries. The service writes only the scoped token to `credentials/jellyfin-user.json` inside the private data volume. A different Jellyfin server or account needs a separate data volume.
+3. Select the test library, save the selection and run **Synchronize**. Review counts, episode-to-season grouping and item permissions in **Overview**, **Library** and **Wanted** before broadening the selection. A Collections view classified as Other can be selected when the account can access it.
+4. The older Jellyfin override remains available for operators who prefer a startup-mounted password or scoped user token. Use either startup configuration or UI credential storage. For a preauthorized frontend service, add `-f cover-engine/compose.integration.yaml` and set `COVER_ENGINE_ARTWORK_GRANT_SECRET` to the protected host signing secret. Project A needs the same key through its own server configuration and must authorize every item access. See the [frontend contract](FRONTEND-CONTRACT.md).
+5. Use the Eco profile and start with a 30-minute or longer schedule. Compare several syncs and an artwork batch with normal Jellyfin playback on the actual Linux NAS before committing to unattended service. Check restart, backup and rollback independently.
 
 ## Environment and storage
 
@@ -51,6 +47,8 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 | `COVER_ENGINE_GENERATION_WORKERS` | Optional override within the selected profile. Eco allows 1, Balanced up to 2, and Performance up to 4. The processing budget is shared across image operations. |
 | `COVER_ENGINE_DERIVATIVE_LIMIT_MIB` | Tracked derivative limit, default 4096 MiB. New growth is rejected when the budget is exhausted. Existing references can keep the store over a newly lowered limit. |
 | `COVER_ENGINE_CPUS`, `COVER_ENGINE_MEMORY` | Compose CPU and memory limits. Defaults are 1.5 CPUs and 768 MiB. |
+| `COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins the UI is allowed to contact. Leave empty to keep browser setup disabled. |
+| `COVER_ENGINE_ARTWORK_GRANT_SECRET`, `COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE` | Protected signing-key host path for the Compose integration override or runtime path for a direct launch. Must differ from the administrator token. |
 | `COVER_ENGINE_JELLYFIN_URL` | Trusted Jellyfin HTTPS URL and optional base path. Only IPv4 loopback fixtures allow HTTP. |
 | `COVER_ENGINE_JELLYFIN_USERNAME` | Dedicated scoped Jellyfin user for password authentication. |
 | `COVER_ENGINE_JELLYFIN_SECRET` | Host password file for the Compose override. |
@@ -73,5 +71,5 @@ The volume contains `cover.sqlite` and SQLite journals, and an `objects/` tree l
   tar -tzf cover-engine-backup.tar.gz >/dev/null
   ```
 
-- Build the candidate commit and start it against a restored copy of the volume in a separate Compose project, with a separate loopback port mapping and compatible Host configuration. Verify health, sign-in, manifest v1, watched directory configuration and artwork retrieval before switching. Keep the pre-upgrade data and image.
+- Build the candidate commit and start it against a restored copy of the volume in a separate Compose project, with a separate loopback port mapping and compatible Host configuration. Verify health, sign-in, manifest v1, watched directory configuration and artwork retrieval before switching. Keep the pre-upgrade data and image. The data backup includes the UI-managed Jellyfin token, so store it as protected credential material.
 - For rollback, stop the upgraded service, restore the pre-upgrade backup into a fresh volume using the prior image and the same container data path, and verify health and selections. To populate a fresh volume, use `docker compose -p cover-engine-restore … run --rm --no-deps -T --entrypoint tar cover-engine -C /var/lib/retrofin -xzf - < cover-engine-backup.tar.gz`. The separate project has its own named volume. Retain the upgraded volume until rollback is verified. Never use `down -v` during an upgrade or rollback.

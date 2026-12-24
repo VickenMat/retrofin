@@ -116,3 +116,21 @@ The v1 manifest retains its existing fields and media access checks. `textures.i
 | `POST /v1/admin/cache` | Use `remove: false` to preview reclaimable derivatives and `remove: true` to remove only unreferenced derivative files. |
 
 All these routes require an authorized administrator session. Mutations enforce the configured request origin and the administrator request header. Project A may continue to consume v1 manifests without implementing the admin routes.
+
+## CE-10 additions
+
+Read responses preserve the version 1 field names. `displayCase` adds a precise case preference while `suggestedCase` retains existing case categories. `editionId` identifies an optional scoped edition selected from `catalog.versions`. A title's declared production countries, audio languages and digital dimensions remain separate from its physical case preference.
+
+| Operation | Behavior |
+| --- | --- |
+| `POST /v1/admin/jellyfin/connection` | Tests `url`, `username` and `password` against an operator-approved origin. Persists only the verified scoped session credential. |
+| `GET /v1/admin/jellyfin` | Keeps existing connection data and adds setup availability and per-run failed-detail counts. Use the existing test, settings, sync and cancel operations. |
+| `GET /v1/media/:id/manifest?editionId=…` | Resolves the current title's approved edition artwork using the default selections as additional eligible choices. Unknown edition IDs are rejected. |
+| `GET /v1/media/:id/artwork-history?editionId=…` | Reads prior selections in the requested scope. Omit the query for default history. |
+| `POST /v1/artwork/:id/confirm` | Accepts optional `editionId` alongside `pin`. |
+| `POST /v1/admin/posters` | Admin-only, explicit cache fill for up to 24 visible media IDs. A following Library or Wanted page can reference the resulting admin-only thumbnails. |
+| `GET /v1/admin/library/catalog` | Adds production `country` and audio `language` filters and per-surface status. |
+| `GET /v1/admin/generation/estimate` | Returns the median of recent visible successful job durations when at least three are available. This is observed work per title, with no guarantee about a new batch. |
+| `POST /v1/admin/generation` and `/bulk` | Accept optional `useCatalogPoster: true` to use authorized source artwork during an explicitly requested job. |
+
+For non-admin delivery, use a short-lived item artwork grant with the media manifest or selected texture GET routes. The grant view omits original URLs, unapproved alternate records and administrative provenance notes. The Project A server performs its individual-user authorization before issuing that grant. [Project A artwork contract](FRONTEND-CONTRACT.md)

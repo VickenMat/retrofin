@@ -1,3 +1,4 @@
+import { setImmediate as yieldToQueue } from 'node:timers/promises';
 import type { ArtworkStore } from './store.ts';
 import type { CatalogEntryV1, CoverCatalog } from './catalog.ts';
 import { JellyfinClient, JellyfinError, itemId, type JellyfinConnection } from './jellyfin.ts';
@@ -5,15 +6,15 @@ import { normalizeJellyfinItem, revisionOf, type CatalogEpisode, type JellyfinRo
 import type { MediaIdentity, CaseType } from './types.ts';
 
 type Settings = { selected: string[]; automatic: boolean; intervalMinutes: number };
-type RunCounts = { added: number; changed: number; removed: number; unchanged: number; detailed: number };
+type RunCounts = { failed: number; added: number; changed: number; removed: number; unchanged: number; detailed: number };
 const defaults: Settings = { selected: [], automatic: false, intervalMinutes: 30 };
 const maxItems = 250_000;
-const cases: CaseType[] = ['dvd', 'bluray', 'series_box', 'season', 'collection_box'];
+const cases: CaseType[] = ['dvd', 'bluray', 'uhd', 'series_box', 'season', 'collection_box'];
 
 export class JellyfinSync {
   readonly catalog: CoverCatalog;
-  private readonly entries = new Map<string, CatalogEntryV1>();
-  private readonly identities: Record<string, MediaIdentity> = Object.create(null);
+  private entries = new Map<string, CatalogEntryV1>();
+  private identities: Record<string, MediaIdentity> = Object.create(null);
   private connection?: JellyfinConnection;
   private settings: Settings;
   private timer?: NodeJS.Timeout;
@@ -23,13 +24,14 @@ export class JellyfinSync {
   private closed = false;
   private lastError?: string;
   private readonly store: ArtworkStore;
-  private readonly client: JellyfinClient;
+  private client?: JellyfinClient;
   onPublished?: (changed: boolean) => void;
 
-  constructor(store: ArtworkStore, client: JellyfinClient) {
+  constructor(store: ArtworkStore, client?: JellyfinClient) {
     this.store = store;
     this.client = client;
-    this.catalog = { identities: this.identities, entries: this.entries, revision: 0, scoped: true };
+    const self = this;
+    this.catalog = { get identities() { return self.identities; }, get entries() { return self.entries; }, revision: 0, scoped: true };
     store.db.exec(`
       CREATE TABLE IF NOT EXISTS jf_settings (id INTEGER PRIMARY KEY CHECK(id=1), settings TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS jf_binding (id INTEGER PRIMARY KEY CHECK(id=1), server TEXT NOT NULL, principal TEXT NOT NULL);
@@ -42,6 +44,7 @@ export class JellyfinSync {
         full INTEGER NOT NULL, counts TEXT, error TEXT
       );
       CREATE TEMP TABLE IF NOT EXISTS jf_stage (id TEXT PRIMARY KEY, revision TEXT NOT NULL, record TEXT, library_id TEXT);
+      CREATE INDEX IF NOT EXISTS temp.jf_stage_details ON jf_stage(id) WHERE record IS NOT NULL;
       UPDATE jf_runs SET state='interrupted', finished=unixepoch()*1000 WHERE state='running';
     `);
     if (!store.db.prepare('PRAGMA table_info(jf_items)').all().some(row => row.name === 'library_id')) {
@@ -51,20 +54,40 @@ export class JellyfinSync {
     this.settings = row ? JSON.parse(String(row.settings)) as Settings : { ...defaults };
   }
 
+  get configured() { return Boolean(this.client); }
+
+  async install(candidate: JellyfinClient, save: (client: JellyfinClient) => Promise<JellyfinClient>) {
+    await this.begin('test', async signal => {
+      const tested = await candidate.connect(signal);
+      this.bind(tested, false);
+      signal.throwIfAborted();
+      const saved = await save(candidate);
+      this.bind(tested);
+      this.client = saved;
+      this.connection = tested;
+      this.clear();
+    });
+    return this.status();
+  }
+
   private clear() {
     this.ready = false;
-    for (const id of this.entries.keys()) delete this.identities[id];
-    this.entries.clear();
+    this.identities = Object.create(null);
+    this.entries = new Map();
     this.catalog.revision!++;
   }
 
-  private publish() {
+  private async publish(signal: AbortSignal) {
     const rows = this.store.db.prepare('SELECT record,library_id FROM jf_items').iterate();
     const overrides = new Map(this.store.db.prepare('SELECT id,case_type FROM jf_cases').all().map(row => [String(row.id), row.case_type as CaseType]));
     const episodes = new Map<string, CatalogEpisode[]>();
     const episodeCounts = new Map<string, number>();
     this.clear();
+    const entries = new Map<string, CatalogEntryV1>();
+    const identities: Record<string, MediaIdentity> = Object.create(null);
+    let processed = 0;
     for (const row of rows) {
+      if (++processed % 512 === 0) await yieldToQueue(undefined, { signal });
       const item = JSON.parse(String(row.record)) as JellyfinRow;
       if ('episode' in item) {
         const { episode } = item;
@@ -78,39 +101,45 @@ export class JellyfinSync {
         const identity = entry.metadata.identity;
         if (typeof row.library_id === 'string') entry.libraryIds = [row.library_id];
         identity.caseOverride = overrides.get(identity.itemId);
-        this.entries.set(identity.itemId, entry);
-        this.identities[identity.itemId] = identity;
+        entries.set(identity.itemId, entry);
+        identities[identity.itemId] = identity;
       }
     }
     for (const row of this.store.db.prepare('SELECT id,library_id FROM jf_membership').iterate()) {
-      const entry = this.entries.get(String(row.id));
+      const entry = entries.get(String(row.id));
       if (entry) (entry.libraryIds ??= []).push(String(row.library_id));
     }
-    for (const entry of this.entries.values()) {
+    for (const entry of entries.values()) {
       if (!entry.seriesId) continue;
-      const series = this.identities[entry.seriesId];
+      const series = identities[entry.seriesId];
       if (series?.kind === 'series') entry.metadata.identity.seriesYear = series.year;
     }
     for (const [seasonId, guide] of episodes) {
-      const season = this.entries.get(seasonId)?.metadata;
+      if (++processed % 512 === 0) await yieldToQueue(undefined, { signal });
+      const season = entries.get(seasonId)?.metadata;
       if (!season || season.identity.kind !== 'season') continue;
       season.episodeCount = Math.min(10000, episodeCounts.get(seasonId) ?? guide.length);
       season.episodes = guide.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity) || a.itemId.localeCompare(b.itemId))
         .flatMap(({ number, title, synopsis, itemId: episodeId }) => number === undefined ? [] : [{ number, title, synopsis, itemId: episodeId }]);
     }
+    signal.throwIfAborted();
+    this.entries = entries;
+    this.identities = identities;
+    this.catalog.revision!++;
     this.ready = true;
   }
 
-  private bind(connection: JellyfinConnection) {
+  private bind(connection: JellyfinConnection, create = true) {
     const row = this.store.db.prepare('SELECT server,principal FROM jf_binding WHERE id=1').get();
     if (row && (row.server !== connection.serverId || row.principal !== connection.userId)) {
       throw new JellyfinError('This data directory is already bound to a different Jellyfin server or account.', 403);
     }
-    if (!row) this.store.db.prepare('INSERT INTO jf_binding VALUES(1,?,?)').run(connection.serverId, connection.userId);
+    if (!row && create) this.store.db.prepare('INSERT INTO jf_binding VALUES(1,?,?)').run(connection.serverId, connection.userId);
   }
 
   private async verify(signal: AbortSignal) {
     this.connection = undefined;
+    if (!this.client) throw new JellyfinError('Save and test the Jellyfin connection first.');
     const tested = await this.client.connect(signal);
     this.bind(tested);
     this.connection = tested;
@@ -120,6 +149,15 @@ export class JellyfinSync {
       throw new JellyfinError('A selected Jellyfin library is no longer accessible. Update the library selection.', 403);
     }
     return tested;
+  }
+
+  async poster(id: string, edge: 256 | 640, signal?: AbortSignal) {
+    const client = this.client;
+    const tag = this.entries.get(id)?.jellyfin?.imageTags?.Primary;
+    if (!client || !this.ready || !tag) return undefined;
+    const image = await client.primaryArtwork(id, tag, edge, signal);
+    if (this.client !== client || !this.ready || this.entries.get(id)?.jellyfin?.imageTags?.Primary !== tag) return undefined;
+    return image;
   }
 
   manifestStatus() {
@@ -133,9 +171,9 @@ export class JellyfinSync {
     const history = db.prepare('SELECT started,finished,state,full,counts,error FROM jf_runs ORDER BY id DESC LIMIT 20').all()
       .map(row => ({ started: Number(row.started), finished: row.finished === null ? null : Number(row.finished),
         state: String(row.state), error: typeof row.error === 'string' ? row.error : null,
-        full: Boolean(row.full), counts: row.counts ? JSON.parse(String(row.counts)) as RunCounts : null }));
-    return { configured: true, ready: this.ready, operation: this.active?.kind ?? null, error: this.lastError ?? null,
-      serverName: this.connection?.serverName ?? null, serverUrl: this.client.location, serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
+        full: Boolean(row.full), counts: row.counts ? { failed: 0, ...JSON.parse(String(row.counts)) } as RunCounts : null }));
+    return { configured: this.configured, ready: this.ready, operation: this.active?.kind ?? null, error: this.lastError ?? null,
+      serverName: this.connection?.serverName ?? null, serverUrl: this.client?.location ?? null, serverVersion: this.connection?.serverVersion ?? null, capabilities: this.connection?.capabilities ?? null,
       libraries: this.connection?.libraries ?? [], settings: this.settings, lastSync: last, nextSync: this.scheduledAt, history, catalogSize: this.entries.size };
   }
 
@@ -187,11 +225,12 @@ export class JellyfinSync {
   }
 
   sync(force = false) {
-    if (!this.settings.selected.length) throw new JellyfinError('Select at least one accessible Jellyfin library.');
+    if (!this.client || !this.settings.selected.length) throw new JellyfinError('Select at least one accessible Jellyfin library.');
     return this.begin('sync', signal => this.reconcile(force, signal));
   }
 
   private async reconcile(force: boolean, signal: AbortSignal): Promise<RunCounts> {
+    const client = this.client!;
     const db = this.store.db;
     const latestFull = Number(db.prepare("SELECT MAX(finished) AS ts FROM jf_runs WHERE state='completed' AND full=1").get()?.ts ?? 0);
     const full = force || Date.now() - latestFull >= 24 * 60 * 60 * 1000;
@@ -205,10 +244,11 @@ export class JellyfinSync {
       const present = db.prepare('SELECT library_id FROM jf_stage WHERE id=?');
       let detailed = 0;
       let observed = 0;
+      let failed = 0;
       const ids = [...this.settings.selected];
       // One inventory request at a time. Detail batches are bounded and consumed before the next page.
       for (const libraryId of ids) {
-        for await (const page of this.client.inventory(connection.userId, libraryId, full, signal)) {
+        for await (const page of client.inventory(connection.userId, libraryId, full, signal)) {
           signal.throwIfAborted();
           observed += page.length;
           if (observed > maxItems) throw new JellyfinError('Selected libraries exceed the configured catalog safety limit.');
@@ -231,7 +271,12 @@ export class JellyfinSync {
           const requested = [...missing.keys()];
           for (let offset = 0; offset < requested.length; offset += 64) {
             const batch = requested.slice(offset, offset + 64);
-            const rows = await this.client.details(connection.userId, libraryId, batch, signal);
+            const rows = await client.details(connection.userId, libraryId, batch, signal);
+            for (const id of batch) {
+              if (rows.has(id)) continue;
+              // A missing scoped detail needs positive permission to re-enter the published catalog.
+              failed++;
+            }
             for (const [id, item] of rows) {
               const currentRevision = revisionOf(item);
               // Store only the revision of the fields actually fetched.
@@ -241,7 +286,7 @@ export class JellyfinSync {
           }
         }
       }
-      const confirmed = await this.client.views(connection.userId, signal);
+      const confirmed = await client.views(connection.userId, signal);
       if (ids.some(id => !confirmed.some(library => library.id === id))) {
         this.connection = { ...connection, libraries: confirmed };
         throw new JellyfinError('Jellyfin library access changed during synchronization.', 403);
@@ -251,7 +296,7 @@ export class JellyfinSync {
       const added = scalar('SELECT COUNT(*) n FROM jf_stage s WHERE NOT EXISTS (SELECT 1 FROM jf_items i WHERE i.id=s.id)');
       const changed = scalar('SELECT COUNT(*) n FROM jf_stage s JOIN jf_items i ON s.id=i.id WHERE s.record<>i.record');
       const removed = scalar('SELECT COUNT(*) n FROM jf_items i WHERE NOT EXISTS (SELECT 1 FROM jf_stage s WHERE s.id=i.id)');
-      const counts = { added, changed, removed, unchanged: scalar('SELECT COUNT(*) n FROM jf_stage') - added - changed, detailed };
+      const counts = { added, changed, removed, failed, unchanged: scalar('SELECT COUNT(*) n FROM jf_stage') - added - changed, detailed };
       const movedPrimary = !!scalar(`SELECT EXISTS(SELECT 1 FROM jf_stage s JOIN jf_items i ON s.id=i.id
         WHERE s.library_id IS NOT i.library_id) AS n`);
       const movedExtra = !!scalar(`SELECT
@@ -260,8 +305,8 @@ export class JellyfinSync {
       db.exec('BEGIN');
       try {
         if (movedExtra) db.exec('DELETE FROM jf_membership; INSERT INTO jf_membership SELECT * FROM jf_stage_membership WHERE id IN (SELECT id FROM jf_stage);');
-        db.exec(`DELETE FROM jf_items WHERE id NOT IN (SELECT id FROM jf_stage);
-          INSERT INTO jf_items SELECT * FROM jf_stage WHERE record IS NOT NULL ON CONFLICT(id) DO UPDATE
+        if (removed) db.exec('DELETE FROM jf_items WHERE id NOT IN (SELECT id FROM jf_stage)');
+        if (detailed) db.exec(`INSERT INTO jf_items SELECT * FROM jf_stage WHERE record IS NOT NULL ON CONFLICT(id) DO UPDATE
             SET revision=excluded.revision, record=excluded.record, library_id=excluded.library_id
             WHERE jf_items.revision<>excluded.revision OR jf_items.record<>excluded.record OR jf_items.library_id IS NOT excluded.library_id;`);
         if (movedPrimary) db.exec(`UPDATE jf_items AS i SET library_id=s.library_id FROM jf_stage s
@@ -270,7 +315,7 @@ export class JellyfinSync {
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
       const publish = !this.ready || !!(added || changed || removed || movedPrimary || movedExtra);
-      if (publish) this.publish();
+      if (publish) await this.publish(signal);
       this.onPublished?.(publish);
       return counts;
     } catch (error) {
@@ -284,13 +329,13 @@ export class JellyfinSync {
   }
 
   start() {
-    if (this.settings.automatic && this.settings.selected.length) void this.sync().catch(() => {});
+    if (this.client && this.settings.automatic && this.settings.selected.length) void this.sync().catch(() => {});
   }
 
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
     this.scheduledAt = null;
-    if (!this.closed && this.settings.automatic && this.settings.selected.length) {
+    if (!this.closed && this.client && this.settings.automatic && this.settings.selected.length) {
       this.scheduledAt = Date.now() + this.settings.intervalMinutes * 60_000;
       this.timer = setTimeout(() => {
         this.scheduledAt = null;

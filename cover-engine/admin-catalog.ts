@@ -32,7 +32,10 @@ export function catalogBrowser(catalog: CoverCatalog) {
     }
     const { rows, ordered } = projection;
     if (!params.size) return rows;
-    if (params.get('view') === 'ids') return { ids: rows.map(row => row.id) };
+    if (params.get('view') === 'ids') {
+      const maximum = params.has('limit') ? Math.min(2000, Math.max(1, Number(params.get('limit')) || 1)) : rows.length;
+      return { ids: rows.slice(0, maximum).map(row => row.id), total: rows.length };
+    }
     const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
     const type = params.get('mediaType');
     const id = params.get('id');
@@ -46,23 +49,32 @@ export function catalogBrowser(catalog: CoverCatalog) {
 export function artworkLibrary(store: ArtworkStore, catalog: CoverCatalog, params: URLSearchParams) {
   const mediaId = params.get('mediaId');
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase();
-  const prefix = `SELECT a.id, a.media_id, a.record, s.artwork_id IS NOT NULL AS selected, r.artwork_id IS NOT NULL AS rejected,
-    EXISTS(SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) AS previous
-    FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`;
-  const results = mediaId
-    ? store.db.prepare(prefix + ' WHERE a.media_id=? ORDER BY a.rowid').iterate(mediaId)
-    : store.db.prepare(prefix + ' ORDER BY a.rowid').iterate();
-  const rows = [];
-  for (const row of results) {
-    if (params.get('status') === 'candidate' && (row.selected || row.rejected || row.previous)) continue;
-    const item = catalog.identities[String(row.media_id)];
-    if (!item || (q && !item.title.toLocaleLowerCase().includes(q))) continue;
+  const chosen = '(s.artwork_id IS NOT NULL OR EXISTS(SELECT 1 FROM edition_selections e WHERE e.artwork_id=a.id))';
+  const previous = 'EXISTS(SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id)';
+  const tables = 'FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id';
+  const bindings: string[] = [];
+  const predicates = ['ce_visible(a.media_id)'];
+  if (mediaId) { predicates.push('a.media_id=?'); bindings.push(mediaId); }
+  if (q) { predicates.push("instr(lower(ce_title(a.media_id)),?)>0"); bindings.push(q); }
+  if (params.get('status') === 'candidate') predicates.push(`NOT ${chosen}`, 'r.artwork_id IS NULL', `NOT ${previous}`);
+  const filter = `${tables} WHERE ${predicates.join(' AND ')}`;
+  const select = `SELECT a.media_id, a.record, ${chosen} AS selected, r.artwork_id IS NOT NULL AS rejected ${filter}`;
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(Number(params.get('pageSize')) || 24)));
+  const paged = params.has('page');
+  const total = paged ? Number(store.db.prepare(`SELECT COUNT(*) AS n ${filter}`).get(...bindings)?.n ?? 0) : 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(pages, Math.max(1, Math.trunc(Number(params.get('page')) || 1)));
+  const records = paged
+    ? store.db.prepare(`${select} ORDER BY a.rowid DESC LIMIT ? OFFSET ?`).all(...bindings, pageSize, (page - 1) * pageSize)
+    : store.db.prepare(`${select} ORDER BY a.rowid`).all(...bindings);
+  const items = records.map(row => {
+    const item = catalog.identities[String(row.media_id)]!;
     const record = JSON.parse(String(row.record)) as ArtworkRecord;
     const preview = ['front', 'back', 'spine', 'disc', 'interior'].map(kind => `${kind}_400`)
       .find(variant => Object.hasOwn(record.derivatives, variant));
-    rows.push({ id: record.id, mediaId: item.itemId, title: item.title, kind: record.kind,
+    return { id: record.id, mediaId: item.itemId, title: item.title, kind: record.kind,
       provider: record.provider, authenticity: record.authenticity, width: record.width, height: record.height,
-      pinned: record.pinned, rejected: Boolean(row.rejected), selected: Boolean(row.selected), preview: preview ? `/v1/artwork/${record.id}/file/${preview}` : undefined });
-  }
-  return params.has('page') ? slicePage(rows.reverse(), params, 24) : rows;
+      pinned: record.pinned, rejected: Boolean(row.rejected), selected: Boolean(row.selected), preview: preview ? `/v1/artwork/${record.id}/file/${preview}` : undefined };
+  });
+  return paged ? { items, total, pages, page } : items;
 }

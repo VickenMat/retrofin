@@ -3,15 +3,7 @@ import { hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import type { ArtworkStore } from './store.ts';
 import type { ArtworkRecord } from './types.ts';
 
-const surfaces = ['front', 'spine', 'back', 'disc', 'interior'] as const;
-type Surface = typeof surfaces[number];
-
-export function artworkRank(record?: Pick<ArtworkRecord, 'pinned' | 'authenticity'>) {
-  if (!record) return 5;
-  if (record.pinned) return 0;
-  if (record.authenticity === 'verified_retail') return 1;
-  return record.authenticity === 'generated' ? 4 : 2;
-}
+import { resolveSurface, surfaces, wrapSupplies, type Surface } from './artwork-policy.ts';
 
 export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
   let cached: { revision: string; data: ReturnType<typeof compute> } | undefined;
@@ -19,18 +11,19 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
     const counts = { movie: 0, series: 0, season: 0, collection: 0 };
     const coverage = Object.fromEntries(surfaces.map(kind => [kind, { usable: 0, authentic: 0, generated: 0, missing: 0 }])) as
       Record<Surface, { usable: number; authentic: number; generated: number; missing: number }>;
-    const selected = new Map<string, Map<string, ArtworkRecord>>();
+    const selected = new Map<string, ArtworkRecord[]>();
     for (const row of store.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id').iterate()) {
       const record = JSON.parse(String(row.record)) as ArtworkRecord;
       if (!catalog.entries.has(record.mediaItemId)) continue;
-      if (!selected.has(record.mediaItemId)) selected.set(record.mediaItemId, new Map());
-      selected.get(record.mediaItemId)!.set(record.kind, record);
+      if (!selected.has(record.mediaItemId)) selected.set(record.mediaItemId, []);
+      selected.get(record.mediaItemId)!.push(record);
     }
     const uniqueFiles = new Map<string, { bytes: number; original: boolean }>();
     const imported = new Set<string>();
     const reviews = new Set<string>();
     let importedArtwork = 0;
     for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AND r.artwork_id IS NULL AND NOT EXISTS
+        (SELECT 1 FROM edition_selections e WHERE e.artwork_id=a.id) AND NOT EXISTS
         (SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) AS candidate
       FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`).iterate()) {
       const record = JSON.parse(String(row.record)) as ArtworkRecord;
@@ -51,11 +44,10 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
       let usable = 0;
       let coreUsable = 0;
       for (const kind of surfaces) {
-        const direct = records?.get(kind);
-        const wrap = (kind === 'front' || kind === 'spine' || kind === 'back') ? records?.get('full_wrap') : undefined;
-        if (direct?.authenticity === 'verified_retail' || wrap?.authenticity === 'verified_retail') coverage[kind].authentic++;
-        const chosen = artworkRank(direct) <= artworkRank(wrap) ? direct : wrap;
-        if (chosen?.authenticity === 'generated' && !(kind === 'front' && basic && !chosen.pinned)) coverage[kind].generated++;
+        if (records?.some(record => record.authenticity === 'verified_retail' &&
+          (record.kind === kind || (wrapSupplies(kind) && record.kind === 'full_wrap')))) coverage[kind].authentic++;
+        const chosen = records ? resolveSurface(records, kind) : undefined;
+        if (chosen?.authenticity === 'generated') coverage[kind].generated++;
         if (chosen || (kind === 'front' && basic)) {
           coverage[kind].usable++;
           usable++;
@@ -97,20 +89,29 @@ const jobs = `SELECT j.id, j.media_id, NULL AS source, 'generation' AS type, j.s
 
 export function activityReader(store: ArtworkStore, catalog: CoverCatalog) {
   store.db.function('ce_visible', value => Number(value === null || catalog.entries.has(String(value))));
-  store.db.function('ce_title', value => catalog.identities[String(value)]?.title ?? '');
+  store.db.function('ce_title', value => catalog.identities[String(value)]?.title.toLocaleLowerCase() ?? '');
   const stats = store.db.prepare(`SELECT status, COUNT(*) AS n FROM (${jobs}) WHERE ce_visible(media_id) GROUP BY status`);
+  const durations = store.db.prepare(`SELECT a.finished-a.started AS elapsed FROM job_activity a
+    JOIN jobs j ON j.id=a.id JOIN generation_requests r ON r.job_id=j.id
+    WHERE j.status='complete' AND ce_visible(j.media_id) AND a.started IS NOT NULL AND a.finished>a.started
+    ORDER BY a.updated DESC LIMIT 21`);
   const newest = store.db.prepare(`SELECT * FROM (${jobs}) WHERE ce_visible(media_id)
     AND (?='' OR status=?) AND (?='' OR instr(lower(ce_title(media_id) || ' ' || COALESCE(media_id,'') || ' ' || COALESCE(source,'') || ' ' || COALESCE(error,'')),?)>0)
     ORDER BY updated DESC, id DESC LIMIT ? OFFSET ?`);
-  let cached: { revision: number; expires: number; data: Record<string, number> } | undefined;
+  const activityRevision = store.db.prepare('SELECT revision FROM activity_revision WHERE id=1');
+  let cached: { revision: string; data: Record<string, number> } | undefined;
   return {
     counts() {
-      const now = Date.now();
-      if (!cached || cached.revision !== (catalog.revision ?? 0) || cached.expires <= now) {
-        cached = { revision: catalog.revision ?? 0, expires: now + 2500,
+      const revision = `${catalog.revision}:${activityRevision.get()?.revision}`;
+      if (cached?.revision !== revision) {
+        cached = { revision,
           data: Object.fromEntries(stats.all().map(row => [String(row.status), Number(row.n)])) };
       }
       return cached.data;
+    },
+    estimate() {
+      const samples = durations.all().map(row => Number(row.elapsed)).sort((a, b) => a - b);
+      return samples.length < 3 ? null : { medianMs: samples[Math.floor(samples.length / 2)], samples: samples.length };
     },
     list(params = new URLSearchParams()) {
       const limit = Math.min(100, Math.max(1, Math.trunc(Number(params.get('limit')) || 25)));

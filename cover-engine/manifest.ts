@@ -1,4 +1,5 @@
 import { suggestedCase, type ArtworkRecord, type MediaIdentity } from './types.ts';
+import { resolveSurface, selectedRank, surfaces } from './artwork-policy.ts';
 import type { JellyfinDetails } from './jellyfin-metadata.ts';
 import type { EpisodeMetadata } from './generation-metadata.ts';
 import type { CaseType } from './types.ts';
@@ -13,6 +14,8 @@ export interface ArtworkManifest {
   version: 1;
   mediaId: string;
   suggestedCase: string;
+  displayCase?: CaseType;
+  editionId?: string;
   availability: 'missing' | 'pending_review' | 'ready';
   acquisitionStatus: 'not_started' | 'local_imported';
   textures: { front: TextureRef | null; back: TextureRef | null; spine: TextureRef | null; disc: TextureRef | null; interior?: TextureRef | null; original: TextureRef | null };
@@ -32,19 +35,17 @@ export interface ArtworkManifest {
   };
   generation?: { status: string; template: string } | null;
 }
-export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false, edge = 1280): ArtworkManifest {
+export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false, editionId?: string, edge = 1280): ArtworkManifest {
   const all = store.list(media.itemId);
-  const wrap = store.selected(media.itemId, 'full_wrap');
-  const selections = (['full_wrap','front','back','spine','disc','interior'] as const).map(kind => store.selected(media.itemId, kind)).filter((record): record is ArtworkRecord => Boolean(record));
-  const visible = selections.filter(record => record.kind !== 'front' || store.surface(media.itemId, 'front', basicPoster)?.id === record.id);
-  const selected = visible.find(record => record.pinned) ?? wrap ?? visible[0];
+  const selections = store.selectedRecords(media.itemId, editionId);
+  const wrap = resolveSurface(selections, 'full_wrap');
+  const selected = [...selections].sort((a, b) => selectedRank(a) - selectedRank(b))[0];
   const resolved = {
-    front: store.surface(media.itemId, 'front', basicPoster),
-    back: store.surface(media.itemId, 'back'),
-    spine: store.surface(media.itemId, 'spine'),
-    disc: store.surface(media.itemId, 'disc'),
-    interior: store.surface(media.itemId, 'interior')
+    front: resolveSurface(selections, 'front'), back: resolveSurface(selections, 'back'),
+    spine: resolveSurface(selections, 'spine'), disc: resolveSurface(selections, 'disc'),
+    interior: resolveSurface(selections, 'interior')
   };
+  const displayCase = suggestedCase(media);
   const ref = (part: keyof typeof resolved): TextureRef | null => {
     const artwork = resolved[part];
     const output = artwork?.derivatives[`${part}_${edge}`] ?? artwork?.derivatives[part];
@@ -54,7 +55,7 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   };
   const original = wrap?.derivatives.original;
   const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
-  for (const part of ['front','back','spine','disc','interior'] as const) {
+  for (const part of surfaces) {
     const record = resolved[part];
     if (record && ref(part)) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
   }
@@ -64,8 +65,8 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     if (row) generation = { status: String(row.status), template: (JSON.parse(String(row.request)) as { template: string }).template };
   }
   return {
-    version: 1, mediaId: media.itemId, suggestedCase: suggestedCase(media),
-    availability: store.db.prepare('SELECT 1 FROM selections WHERE media_id=? LIMIT 1').get(media.itemId) ? 'ready' : all.length ? 'pending_review' : 'missing',
+    version: 1, mediaId: media.itemId, suggestedCase: displayCase === 'uhd' ? 'bluray' : displayCase, displayCase, editionId,
+    availability: selections.length ? 'ready' : all.length ? 'pending_review' : 'missing',
     acquisitionStatus: all.length ? 'local_imported' : 'not_started',
     textures: { front: ref('front'), back: ref('back'), spine: ref('spine'), disc: ref('disc'), ...(resolved.interior ? { interior: ref('interior') } : {}), original: original ? { url: `/v1/artwork/${encodeURIComponent(wrap!.id)}/file/original`, width: original.width, height: original.height, bytes: original.bytes, format: wrap!.format, artworkId: wrap!.id, authenticity: wrap!.authenticity, provider: wrap!.provider } : null },
     selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,

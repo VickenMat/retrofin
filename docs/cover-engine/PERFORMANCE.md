@@ -90,3 +90,30 @@ SQLite query plans used `artwork_by_title_kind` for item artwork, the compound s
 A separate run on the build with storage quota accounting used 60 titles, up to five surfaces each, three waves of 20. Eco completed in 65.8 s with 355 MB sampled peak RSS and 133 MB idle RSS. Wave-end RSS reached 308, 330 and 354 MB, settling at 355 MB after three seconds without image work. Balanced completed in 30.1 s with 419 MB peak RSS and 124 MB idle RSS. Its waves ended at 338, 385 and 396 MB, settling at 321 MB. Both repeated the first 20 requests in 25 ms using cached outputs. Measured idle CPU was 0.9% in Eco and 1.0% in Balanced.
 
 The final Eco sample exceeded the 350 MB processing target by 5 MB and had higher retained memory than the earlier 80-title run. Balanced exceeded the processing target by 69 MB. The samples bracket variability from native memory and other local workloads. They do not demonstrate stable memory on the NAS. Run a representative Linux test with a separate fixture, actual authorized scan sizes, and concurrent Jellyfin playback before deploying continuously.
+
+## CE-10
+
+Measurements used Darwin arm64 and Node 24.8.0. The benchmark ran Cover Engine and its fictional Jellyfin server in the same process, with a separate process per catalog size. The real-sized sample contains 774 movies, 193 series, 965 synthetic seasons, 106 collections and 9,942 episodes. The 30,000- and 100,000-title samples use a synthetic movie/series/season/collection mix. Only explicitly modified movie-side fixtures fetched new details. No upstream images were requested during synchronization or browsing.
+
+| Titles / inventory records | Full / incremental / unchanged sync | Overview cold / warm median | Library cold / warm median | Idle RSS / CPU | Combined peak RSS | SQLite and journals |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2,038 / 11,980 | 202 / 138 / 108 ms | 2.4 / 0.4 ms | 16.5 / 0.4 ms | 147 MB / 2.1% | 229 MB | 10.0 MB |
+| 30,000 / 36,000 | 1,331 / 1,679 / 1,713 ms | 9.5 / 0.4 ms | 77.0 / 0.4 ms | 172 MB / 2.2% | 460 MB | 50.7 MB |
+| 100,000 / 120,000 | 6,954 / 7,195 / 6,086 ms | 27.7 / 0.4 ms | 178.2 / 0.4 ms | 254 MB / 2.0% | 854 MB | 166.9 MB |
+
+The final run repeated each unchanged sync once, at 125, 1,388 and 5,686 ms. Incremental sync fetched 7, 180 and 600 details. The maximum sampled queue endpoint latency during synchronization was 5.1, 55.5 and 165.0 ms by catalog size. The 100,000-title run sampled up to 376 ms of event-loop delay during the full sync despite yielding during publication. Warm administrative reads hit the cached projection. The event-loop sample includes the in-process fixture; it does not isolate Cover Engine's share.
+
+The earlier parallel verification run peaked at 683 MB for the same 100,000-title fixture, with a 20.1-second initial sync and queue latency up to 508 ms. In the CE-9 sample, the 100,000-title catalog used 197.3 MB including SQLite journals, peaked at 738 MB RSS, and took 2.2 seconds for the initial sync. CE-10 stores fewer empty metadata fields, skips unused reconciliation writes, and held the final 100,000-title database and journals to 166.9 MB in both CE-10 runs. The measurements do not establish a large-catalog RSS or synchronization improvement. Full catalog reconciliation and cold Library projection remain the largest work in those runs.
+
+### Eco artwork processing
+
+A 60-title test ran in three waves of 20, with up to five generated surfaces per title and the default one-worker profile. CE-10 processes wrap segments sequentially, avoids a separate full-image stats pass before import, collects dimensions from the output encoder and uses bounded derivatives as local generation inputs. Decoder limits and strict malformed-image handling remain in place, and originals are stored after derivative processing succeeds. [Sharp input metadata and statistics](https://sharp.pixelplumbing.com/api-input/), [Sharp resize options](https://sharp.pixelplumbing.com/api-resize/).
+
+| Run | 60-title elapsed time | Peak RSS | Idle RSS / CPU | RSS after settling | Cached repeat of 20 |
+| --- | --- | --- | --- | --- | --- |
+| CE-9 final Eco sample | 65.8 s | 355 MB | 133 MB / 0.9% | 355 MB | 25 ms |
+| CE-10 Eco sample | 86.3 s | 343 MB | 127 MB / 0.9% | 238 MB | 58 ms |
+
+CE-10 wave times were 13.0, 34.6 and 38.8 seconds, with differing local workload during the sample. CE-10 was below the 350 MB target in this run and took longer than the earlier CE-9 sample. Renderer changes and local workload variation prevent attributing the difference to a single change. These figures are not NAS measurements. Capture Linux container memory, including libvips behavior with authorized scans and active Jellyfin playback, before raising concurrency or enabling frequent synchronization.
+
+Run `COVER_ENGINE_BENCH_REPEATS=1 node --experimental-strip-types cover-engine/jellyfin-bench.ts realistic` for the real-sized fixture. Substitute `30000` or `100000` in separate processes for the larger cases. Run `node --experimental-strip-types cover-engine/processing-bench.ts eco 60` for the image workload.

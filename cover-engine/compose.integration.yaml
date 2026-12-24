@@ -1,0 +1,11 @@
+services:
+  cover-engine:
+    environment:
+      COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE: /run/secrets/artwork-grant
+    volumes:
+      - type: bind
+        source: ${COVER_ENGINE_ARTWORK_GRANT_SECRET:?Set the protected Project A artwork grant secret file}
+        target: /run/secrets/artwork-grant
+        read_only: true
+        bind:
+          create_host_path: false

@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { createHash, randomUUID } from 'node:crypto';
 import { ArtworkStore } from './store.ts';
 import { importArtwork } from './processor.ts';
-import { scoreCandidate } from './matching.ts';
+import { indexMedia, scoreCandidate } from './matching.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkKind, Authenticity, MediaIdentity, Crop } from './types.ts';
 
@@ -90,6 +90,7 @@ export class WatchedArtwork {
   private retryTimer?: NodeJS.Timeout;
   private readonly budget?: ProcessingBudget;
   private readonly allowedRoot?: string;
+  private matchIndex?: ReturnType<typeof indexMedia>;
   constructor(store: ArtworkStore, catalog: Record<string, MediaIdentity>, options: WatchedOptions = {}, budget?: ProcessingBudget, allowedRoot?: string) {
     this.budget = budget;
     this.allowedRoot = allowedRoot;
@@ -258,7 +259,7 @@ export class WatchedArtwork {
     this.setJob(job.id, 'matching');
     const explicitId = sidecar?.jellyfinItemId ?? guessed.stableId;
     const explicit = explicitId ? this.catalog[explicitId] : undefined;
-    const pool = explicitId ? (explicit ? [explicit] : []) : Object.values(this.catalog);
+    const pool = explicitId ? (explicit ? [explicit] : []) : (this.matchIndex ??= indexMedia(this.catalog))(identity);
     const matches = pool.map(media => ({ media, result: scoreCandidate(media, { id: job.id, provider: 'watched_local', media: identity, kinds: [kind], authenticity: sidecar?.authenticity ?? 'user_supplied', format: sidecar?.physicalFormat }) })).filter(x => x.result.eligible).sort((a,b) => b.result.score-a.result.score);
     const matched = explicitId ? explicit : matches[0]?.media;
     if (explicitId && !matched) throw new Error('Explicit media ID not found in catalog');
@@ -281,6 +282,7 @@ export class WatchedArtwork {
     this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score, error: editionConflict || (matched.versionCount ?? 0) > 1 ? 'Edition needs confirmation' : undefined });
   }
   catalogUpdated() {
+    this.matchIndex = undefined;
     this.store.db.prepare(`UPDATE import_jobs SET status='pending', attempts=0, next_at=?, error=NULL
       WHERE status IN ('failed','pending') AND error IN ('No catalog match','Explicit media ID not found in catalog')`).run(Date.now());
     this.start();

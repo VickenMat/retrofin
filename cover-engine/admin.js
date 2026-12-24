@@ -17,6 +17,10 @@ let libraryVersion = 0;
 let caseVersion = 0;
 let compareVersion = 0;
 let currentCase;
+let visibleLibraryRows = [];
+const librarySelection = new Set();
+let librarySummary = '';
+let visibleWantedRows = [];
 let jellyfinTimer;
 let jellyfinFormRevision;
 let candidatePage = 1;
@@ -167,7 +171,11 @@ function table(id, headers, rows, empty, actions) {
   const body = grid.createTBody();
   for (const { row, values } of rows) {
     const line = body.insertRow();
-    for (const value of values) line.insertCell().textContent = String(value ?? '');
+    for (const value of values) {
+      const cell = line.insertCell();
+      if (value instanceof Node) cell.append(value);
+      else cell.textContent = String(value ?? '');
+    }
     if (actions) {
       const cell = line.insertCell();
       cell.className = 'row-actions';
@@ -198,6 +206,34 @@ function card(title, detail, url, controls) {
   if (controls) controls(body);
   container.append(body);
   return container;
+}
+
+function titleCell(row) {
+  const cell = element('span', undefined, 'title-cell');
+  if (row.preview) {
+    const image = element('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.src = row.preview;
+    cell.append(image);
+  }
+  cell.append(document.createTextNode(itemLabel(row)));
+  return cell;
+}
+
+function surfaceBadges(row) {
+  const group = element('div', undefined, 'surface-badges');
+  for (const [kind, state] of Object.entries(row.surfaces ?? {})) {
+    const badge = element('span', `${kind === 'interior' ? 'Insert' : label(kind)} · ${state === 'verified_retail' ? 'authentic' : label(state)}`, 'surface-badge');
+    badge.dataset.state = state;
+    group.append(badge);
+  }
+  return group;
+}
+
+function editionOptions(select, versions, editionId) {
+  select.replaceChildren(new Option('Default artwork', ''), ...versions.filter(version => version.id)
+    .map((version, index) => new Option(version.name || `Edition ${index + 1}`, version.id, false, version.id === editionId)));
 }
 
 const pages = {
@@ -239,6 +275,10 @@ function cuts() {
 }
 
 function show(record) {
+  if (current?.id !== record.id) {
+    $('approval-edition-control').hidden = true;
+    $('approval-edition').replaceChildren(new Option('Default artwork', ''));
+  }
   current = record;
   navigate('review');
   $('preview-empty').hidden = true;
@@ -268,31 +308,40 @@ function show(record) {
   status(`${label(record.kind)} · ${record.width} × ${record.height} · ${label(record.authenticity)}`);
 }
 
-async function inspect(id) {
+async function inspect(id, editionId) {
   const record = await get(`/v1/artwork/${encodeURIComponent(id)}`);
   show(record);
   const manifest = await get(`/v1/media/${encodeURIComponent(record.mediaItemId)}/manifest`);
-  if (current?.id === id) $('known-editions').replaceChildren(...(manifest.catalog?.versions ?? [])
-    .filter(version => version.name).map(version => new Option(version.name, version.name)));
+  if (current?.id === id) {
+    const versions = manifest.catalog?.versions ?? [];
+    $('known-editions').replaceChildren(...versions.filter(version => version.name).map(version => new Option(version.name, version.name)));
+    $('approval-edition-control').hidden = !versions.some(version => version.id);
+    editionOptions($('approval-edition'), versions, editionId);
+  }
   await refresh();
 }
 
-async function showCase(mediaId, title) {
+async function showCase(mediaId, title, editionId) {
   const version = ++caseVersion;
   navigate('library');
   $('case-title').textContent = title;
   $('jellyfin-case-form').hidden = true;
   $('case-physical').hidden = true;
+  $('case-edition-control').hidden = true;
   $('case-history').replaceChildren();
   $('history-title').hidden = true;
   $('case-preview').replaceChildren(element('p', 'Loading surfaces…', 'empty'));
   const id = encodeURIComponent(mediaId);
-  const [manifest, history] = await Promise.all([get(`/v1/media/${id}/manifest`), get(`/v1/media/${id}/artwork-history`)]);
+  const suffix = editionId ? `?editionId=${encodeURIComponent(editionId)}` : '';
+  const [manifest, history] = await Promise.all([get(`/v1/media/${id}/manifest${suffix}`), get(`/v1/media/${id}/artwork-history${suffix}`)]);
   if (version !== caseVersion) return;
-  currentCase = { mediaId, title };
+  currentCase = { mediaId, title, editionId };
+  const versions = manifest.catalog?.versions ?? [];
+  $('case-edition-control').hidden = !versions.some(row => row.id);
+  editionOptions($('case-edition'), versions, editionId);
   $('jellyfin-case-form').hidden = manifest.catalog?.source !== 'jellyfin';
-  $('jellyfin-case-type').value = manifest.catalog?.caseOverride ?? '';
-  $('case-title').textContent = `${title} · ${label(manifest.suggestedCase)}`;
+  $('jellyfin-case-type').value = manifest.displayCase === 'uhd' ? 'uhd' : manifest.catalog?.caseOverride ?? '';
+  $('case-title').textContent = `${title} · ${label(manifest.displayCase ?? manifest.suggestedCase)}`;
   const spine = element('span', undefined, 'case-spine');
   const cover = element('span', title, 'case-cover');
   for (const [part, host] of [['front', cover], ['spine', spine]]) {
@@ -313,7 +362,7 @@ async function showCase(mediaId, title) {
       : part === 'front' && manifest.presentation === 'basic' ? 'Catalog poster · basic case' : 'Missing';
     const thumbnail = part === 'original' ? undefined : texture?.url.replace(/_1280$/, '_400');
     return card(({ original: 'Full wrap', interior: 'Insert' })[part] ?? part[0].toUpperCase() + part.slice(1), detail, thumbnail, host => {
-      if (texture) button(host, 'Inspect', action(() => inspect(texture.artworkId)));
+      if (texture) button(host, 'Inspect', action(() => inspect(texture.artworkId, editionId)));
       button(host, texture ? 'Import replacement' : 'Import', action(async () => {
         navigate('import-media');
         await renderDirectories();
@@ -327,11 +376,11 @@ async function showCase(mediaId, title) {
   if (history.length) table('case-history', ['Surface', 'Replaced', 'Actions'], history.map(row => ({
     row, values: [label(row.kind), date(row.replacedAt)]
   })), '', (row, host) => {
-    button(host, 'Inspect', action(() => inspect(row.artworkId)));
+    button(host, 'Inspect', action(() => inspect(row.artworkId, editionId)));
     button(host, 'Restore', action(async () => {
       if (!await confirmAction(`Restore the previous ${label(row.kind)} selection?`)) return;
-      await post(`/v1/artwork/${row.artworkId}/confirm`, { pin: false });
-      await showCase(mediaId, title);
+      await post(`/v1/artwork/${row.artworkId}/confirm`, { pin: false, editionId });
+      await showCase(mediaId, title, editionId);
       status('Previous selection restored.');
     }));
   });
@@ -340,7 +389,7 @@ async function showCase(mediaId, title) {
 }
 
 const libraryFilters = { q: 'artwork-search', libraryId: 'library-source', mediaType: 'library-type', primaryGenre: 'library-genre',
-  edition: 'library-edition', region: 'library-region', caseFormat: 'library-case', complete: 'library-coverage',
+  edition: 'library-edition', region: 'library-region', country: 'library-country', language: 'library-language', caseFormat: 'library-case', complete: 'library-coverage',
   provenance: 'library-provenance', pinned: 'library-pin', reviewStatus: 'library-review', sort: 'library-sort' };
 function libraryParams() {
   const params = new URLSearchParams({ page: libraryPage });
@@ -358,7 +407,10 @@ async function renderLibrary() {
   $('library-source').replaceChildren(new Option('All libraries', ''), ...(connection.libraries ?? []).map(row =>
     new Option(row.title, row.id, false, row.id === source)));
   libraryPage = result.page;
-  $('library-count').textContent = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
+  visibleLibraryRows = result.items;
+  $('library-posters').hidden = !result.items.some(row => row.basicArtwork && !row.preview);
+  librarySummary = `${result.total.toLocaleString()} titles · Page ${result.page} of ${result.pages}`;
+  updateLibrarySelection();
   $('library-prev').disabled = result.page <= 1;
   $('library-next').disabled = result.page >= result.pages;
   $('library-bulk').disabled = !result.total;
@@ -366,10 +418,22 @@ async function renderLibrary() {
   const tableMode = $('library-layout').value === 'table';
   host.className = tableMode ? 'scroll' : 'artwork-grid';
   const empty = 'No titles match these filters.';
-  const openCase = (item, node) => button(node, 'Case surfaces', action(() => showCase(item.mediaId, itemLabel(item))));
+  const openCase = (item, node) => {
+    const control = element('input');
+    control.type = 'checkbox';
+    control.checked = librarySelection.has(item.mediaId);
+    control.setAttribute('aria-label', `Select ${itemLabel(item)}`);
+    control.addEventListener('change', () => {
+      if (control.checked) librarySelection.add(item.mediaId);
+      else librarySelection.delete(item.mediaId);
+      updateLibrarySelection();
+    });
+    node.append(control);
+    button(node, 'Case surfaces', action(() => showCase(item.mediaId, itemLabel(item))));
+  };
   if (tableMode) {
     table('library-list', ['Title', 'Year', 'Genre', 'Coverage', 'Provenance', 'Edition / region', 'Case', 'Updated', 'Pinned', 'Review', 'Actions'],
-      result.items.map(row => ({ row, values: [itemLabel(row), row.year, row.primaryGenre, row.complete ? 'Complete' : 'Missing surfaces',
+      result.items.map(row => ({ row, values: [titleCell(row), row.year, row.primaryGenre, surfaceBadges(row),
         row.provenance.map(label).join(', '), [row.edition, row.region].filter(Boolean).join(' · '), label(row.caseFormat), date(row.updated),
         row.pinned ? 'Yes' : '', row.reviewStatus === 'needs_review' ? 'Pending' : ''] })), empty, openCase);
   } else {
@@ -379,11 +443,17 @@ async function renderLibrary() {
         item.pinned ? 'Pinned' : '', item.reviewStatus === 'needs_review' ? 'Needs review' : ''].filter(Boolean).join(' · '),
         item.preview, node => openCase(item, node));
       poster.classList.add('catalog-card');
+      poster.querySelector('.card-body').append(surfaceBadges(item));
       if (!item.preview) poster.prepend(element('div', item.basicArtwork ? 'Basic case' : 'No cover', 'poster-placeholder'));
       return poster;
     }));
     if (!result.items.length) host.append(element('p', empty, 'empty'));
   }
+}
+
+function updateLibrarySelection() {
+  $('library-count').textContent = `${librarySummary} · ${librarySelection.size.toLocaleString()} selected`;
+  $('library-generate-selected').disabled = !librarySelection.size;
 }
 
 function wantedParams() {
@@ -418,6 +488,8 @@ async function renderWanted() {
   const result = await get(`/v1/admin/wanted?${params}`);
   if (version !== wantedVersion) return;
   wantedPage = result.page;
+  visibleWantedRows = result.items;
+  $('wanted-posters').hidden = !result.items.some(row => row.basicArtwork && !row.preview);
   const scope = params.get('scope');
   const ignored = params.has('ignored');
   const field = ignored ? (scope === 'authentic' ? 'ignoredAuthentic' : 'ignoredUsable') : scope;
@@ -430,11 +502,11 @@ async function renderWanted() {
   $('wanted-ignore').textContent = ignored ? 'Restore selected warnings' : 'Ignore selected warnings';
   $('wanted-ignore').disabled = !$('wanted-kind').value && !params.has('issue');
   $('wanted-bulk').disabled = !result.total;
-  table('wanted-list', ['Title', 'Type', 'Case', 'Warnings', 'Actions'],
+  table('wanted-list', ['Title', 'Type', 'Case', 'Artwork', 'Warnings', 'Actions'],
     result.items.map(row => {
       const issue = params.get('issue');
       const warnings = issue ? (ignored ? row.ignoredIssues : row.issues)[issue] : row[field];
-      return { row, values: [itemLabel(row), label(row.mediaType), label(row.caseFormat),
+      return { row, values: [titleCell(row), label(row.mediaType), label(row.caseFormat), surfaceBadges(row),
         warnings.map(warning => label(warning === 'item' ? issue : warning)).join(', ')] };
     }),
     'No artwork warnings match these filters.', (row, td) => {
@@ -470,7 +542,7 @@ async function requestGeneration(mediaIds, kinds, explicit = false, batch = fals
   const bulk = Array.isArray(mediaIds);
   if (!bulk && !mediaIds) throw new Error('Choose a title first.');
   await post(`/v1/admin/generation${bulk ? '/bulk' : ''}`, {
-    ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, review: true, template: $('template').value || undefined
+    ...(bulk ? { mediaIds } : { mediaId: mediaIds }), kinds, explicit, review: true, useCatalogPoster: $('generate-poster').checked, template: $('template').value || undefined
   });
   if (!batch) { status('Generation requested. Track progress in Queue, then approve candidates in Review.'); await refresh(); }
 }
@@ -478,7 +550,9 @@ async function requestGeneration(mediaIds, kinds, explicit = false, batch = fals
 async function bulkGeneration(ids) {
   if (!ids.length) throw new Error('Select at least one title.');
   if (ids.length > 2000) throw new Error('Narrow the selection to at most 2,000 titles per request.');
-  if (!await confirmAction(`Request artwork generation for ${ids.length.toLocaleString()} titles?`)) return;
+  const estimate = await get('/v1/admin/generation/estimate');
+  const cost = estimate ? ` Recent jobs took about ${seconds(estimate.medianMs)} per title (median of ${estimate.samples}).` : '';
+  if (!await confirmAction(`Request artwork generation for ${ids.length.toLocaleString()} titles?${cost}`)) return;
   for (let i = 0; i < ids.length; i += 100) await requestGeneration(ids.slice(i, i + 100), undefined, false, true);
   status(`Generation requested for ${ids.length} titles. Track progress in Queue, then approve candidates in Review.`);
   await refresh();
@@ -491,14 +565,16 @@ const seconds = ms => typeof ms === 'number' ? `${(ms / 1000).toLocaleString(und
 async function renderOverview() {
   clearTimeout(overviewTimer);
   const data = await get('/v1/admin/overview');
-  const metrics = [['Movies', data.counts.movie], ['Series', data.counts.series], ['Seasons', data.counts.season],
-    ['Collections', data.counts.collection], ['Awaiting review', data.needsReview], ['Queued', (data.jobs.queued ?? 0) + (data.jobs.retry ?? 0)],
+  const totals = [['Movies', data.counts.movie], ['Series', data.counts.series], ['Seasons', data.counts.season], ['Collections', data.counts.collection]];
+  const processing = [['Awaiting review', data.needsReview], ['Queued', (data.jobs.queued ?? 0) + (data.jobs.retry ?? 0)],
     ['Running', data.jobs.running], ['Completed', data.jobs.complete], ['Failed', data.jobs.failed]];
-  $('overview-metrics').replaceChildren(...metrics.map(([name, value]) => {
-    const entry = element('div', undefined, 'metric');
-    entry.append(element('dt', name), element('dd', numeric(value)));
-    return entry;
-  }));
+  for (const [section, metrics] of [['overview-metrics', totals], ['overview-jobs', processing]]) {
+    $(section).replaceChildren(...metrics.map(([name, value]) => {
+      const entry = element('div', undefined, 'metric');
+      entry.append(element('dt', name), element('dd', numeric(value)));
+      return entry;
+    }));
+  }
   table('overview-coverage', ['Surface', 'Usable', 'Authentic', 'Generated', 'Missing'],
     Object.entries(data.coverage).map(([kind, counts]) => ({
       values: [kind === 'interior' ? 'Insert' : label(kind), ...['usable', 'authentic', 'generated', 'missing'].map(key => numeric(counts[key]))]
@@ -603,21 +679,29 @@ async function renderQueue() {
 async function renderJellyfin() {
   clearTimeout(jellyfinTimer);
   const [data, overview] = await Promise.all([get('/v1/admin/jellyfin'), get('/v1/admin/overview')]);
-  $('jellyfin-controls').hidden = !data.configured;
+  $('jellyfin-controls').hidden = !data.configured && !data.operation;
+  $('jellyfin-connection-form').hidden = !data.setup;
+  $('jellyfin-credentials').disabled = Boolean(data.operation) || !data.setup?.allowedOrigins.length;
+  $('jellyfin-origin-help').textContent = data.setup?.allowedOrigins.length
+    ? `Approved origins: ${data.setup.allowedOrigins.join(', ')}. Use an enabled account without administrator access.`
+    : 'Set COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS on the server to enable browser setup.';
+  if (!$('jellyfin-url').value && data.serverUrl) $('jellyfin-url').value = data.serverUrl;
   $('jellyfin-fieldset').disabled = !data.configured || !!data.operation;
-  $('jellyfin-state').textContent = !data.configured ? 'Jellyfin is not configured for this process.'
-    : data.error || (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
-      : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.');
+  $('jellyfin-state').textContent = data.operation === 'test' ? 'Testing Jellyfin…' :
+    data.error || (!data.configured ? 'Connect Jellyfin to discover its libraries.' : (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
+      : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.'));
   $('jellyfin-details').textContent = data.serverVersion
     ? `${data.serverName || 'Jellyfin Server'} · Version ${data.serverVersion}`
-    : 'Configure the trusted server and a scoped credential file at launch.';
+    : '';
   $('jellyfin-diagnostics').replaceChildren(...[
     ['Server URL', data.serverUrl ?? 'Unconfigured'], ['Last successful sync', date(data.lastSync)],
     ['Next scheduled sync', date(data.nextSync)], ['Scoped item query', data.capabilities?.scopedInventory ? 'Verified' : 'Unavailable']
   ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
   $('jellyfin-sync').disabled = !data.configured || !!data.operation || !data.settings?.selected.length;
   $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
-  $('jellyfin-test').disabled = !!data.operation;
+  $('jellyfin-test').disabled = !data.configured || !!data.operation;
+  $('jellyfin-retry').hidden = !['failed', 'cancelled', 'interrupted'].includes(data.history?.[0]?.state);
+  $('jellyfin-retry').disabled = $('jellyfin-sync').disabled;
   $('jellyfin-cancel').disabled = !data.operation;
   const formRevision = JSON.stringify([data.libraries, data.settings]);
   if (jellyfinFormRevision !== formRevision) {
@@ -651,9 +735,9 @@ async function renderJellyfin() {
     .map(([part, count]) => `Missing ${part} ${count}`).join(' · ') : '';
   table('jellyfin-history', ['Started', 'Finished', 'Result', 'Scan', 'Items', 'Details'], (data.history ?? []).map(row => ({
     row, values: [date(row.started), date(row.finished), label(row.state), row.full ? 'Full' : 'Incremental',
-      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed` : '', row.error]
+      row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed · ${row.counts.failed} failed` : '', row.error]
   })), 'No catalog synchronizations recorded.');
-  if (!document.hidden && activeView === 'jellyfin' && data.configured && (data.operation || data.settings.automatic)) {
+  if (!document.hidden && activeView === 'jellyfin' && (data.operation || data.settings?.automatic)) {
     jellyfinTimer = setTimeout(action(renderJellyfin), data.operation ? 1500 : 30000);
   }
 }
@@ -663,6 +747,20 @@ async function jellyfinAction(route, input = {}) {
   finally { await renderJellyfin(); }
 }
 
+$('jellyfin-connection-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = { url: $('jellyfin-url').value, username: $('jellyfin-user').value, password: $('jellyfin-password').value };
+  $('jellyfin-password').value = '';
+  void action(async () => {
+    const pending = jellyfinAction('connection', input);
+    $('jellyfin-credentials').disabled = true;
+    $('jellyfin-controls').hidden = false;
+    $('jellyfin-cancel').disabled = false;
+    await pending;
+    status('Connection saved. Choose libraries and synchronize.');
+  })();
+});
+$('jellyfin-retry').addEventListener('click', action(() => jellyfinAction('sync')));
 $('jellyfin-test').addEventListener('click', action(() => jellyfinAction('test')));
 $('jellyfin-sync').addEventListener('click', action(() => jellyfinAction('sync')));
 $('jellyfin-full').addEventListener('click', action(() => jellyfinAction('sync', { full: true })));
@@ -677,12 +775,12 @@ $('jellyfin-settings').addEventListener('submit', event => {
 $('jellyfin-case-form').addEventListener('submit', event => {
   event.preventDefault();
   if (!currentCase) return;
-  const { mediaId, title } = currentCase;
+  const { mediaId, title, editionId } = currentCase;
   void action(async () => {
     await call(`/v1/admin/jellyfin/case/${encodeURIComponent(mediaId)}`, {
       method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ caseType: $('jellyfin-case-type').value || null })
     });
-    await showCase(mediaId, title);
+    await showCase(mediaId, title, editionId);
     status('Case classification saved.');
   })();
 });
@@ -737,6 +835,19 @@ for (const [control, remove] of [['cache-preview', false], ['cache-prune', true]
     status(`${numeric(result.files)} unused derivatives ${remove ? 'removed' : 'found'} · ${size(result.bytes)}`);
   }));
 }
+$('case-edition').addEventListener('change', action(async () => {
+  if (currentCase) await showCase(currentCase.mediaId, currentCase.title, $('case-edition').value);
+}));
+
+async function loadPosters(rows, render) {
+  const ids = rows.filter(row => row.basicArtwork && !row.preview).map(row => row.mediaId).slice(0, 24);
+  if (!ids.length) return;
+  const result = await (await post('/v1/admin/posters', { mediaIds: ids })).json();
+  await render();
+  status(`${result.ready} of ${result.total} posters loaded.`);
+}
+$('library-posters').addEventListener('click', action(() => loadPosters(visibleLibraryRows, renderLibrary)));
+$('wanted-posters').addEventListener('click', action(() => loadPosters(visibleWantedRows, renderWanted)));
 $('refresh').addEventListener('click', refresh);
 $('candidates-prev').addEventListener('click', action(async () => { candidatePage--; await renderReview(); }));
 $('candidates-next').addEventListener('click', action(async () => { candidatePage++; await renderReview(); }));
@@ -752,7 +863,7 @@ debounced($('job-search'), resetQueue);
 
 $('library-prev').addEventListener('click', action(async () => { libraryPage--; await renderLibrary(); }));
 $('library-next').addEventListener('click', action(async () => { libraryPage++; await renderLibrary(); }));
-const resetLibrary = action(async () => { libraryPage = 1; await renderLibrary(); });
+const resetLibrary = action(async () => { libraryPage = 1; librarySelection.clear(); await renderLibrary(); });
 for (const id of Object.values(libraryFilters)) {
   if ($(id).tagName === 'SELECT') $(id).addEventListener('change', resetLibrary);
   else debounced($(id), resetLibrary);
@@ -762,6 +873,7 @@ $('library-layout').addEventListener('change', action(async () => {
   preference('library-layout', $('library-layout').value);
   await renderLibrary();
 }));
+$('library-generate-selected').addEventListener('click', action(() => bulkGeneration([...librarySelection])));
 $('library-bulk').addEventListener('click', action(async () => {
   const params = libraryParams();
   params.set('view', 'ids');
@@ -776,7 +888,10 @@ $('wanted-generate').addEventListener('click', action(() => bulkGeneration([...w
 $('wanted-bulk').addEventListener('click', action(async () => {
   const params = wantedParams();
   params.set('view', 'ids');
-  await bulkGeneration((await get(`/v1/admin/wanted?${params}`)).ids);
+  params.set('limit', '2000');
+  const matches = await get(`/v1/admin/wanted?${params}`);
+  if (matches.total > matches.ids.length) throw new Error('Narrow the filters to at most 2,000 matching titles per request.');
+  await bulkGeneration(matches.ids);
 }, wantedMessage));
 $('wanted-ignore').addEventListener('click', action(async () => {
   const params = wantedParams();
@@ -796,7 +911,11 @@ for (const id of ['wanted-type', 'wanted-kind', 'wanted-issue', 'wanted-case', '
 debounced($('wanted-search'), resetWanted);
 
 $('generate-missing').addEventListener('click', action(() => requestGeneration($('generation-media').value)));
-$('generate-bulk').addEventListener('click', action(async () => bulkGeneration((await get('/v1/admin/catalog?view=ids')).ids)));
+$('generate-bulk').addEventListener('click', action(async () => {
+  const matches = await get('/v1/admin/catalog?view=ids&limit=2000');
+  if (matches.total > matches.ids.length) throw new Error('Choose at most 2,000 titles from Library or Wanted.');
+  await bulkGeneration(matches.ids);
+}));
 for (const control of document.querySelectorAll('.regen')) control.addEventListener('click',
   action(() => requestGeneration($('generation-media').value, [control.dataset.kind], true)));
 $('compare').addEventListener('click', action(async () => {
@@ -832,8 +951,8 @@ $('import').addEventListener('click', action(async () => {
     method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file
   });
   $('file').value = '';
-  show(await uploaded.json());
-  await renderReview();
+  const record = await uploaded.json();
+  await inspect(record.id, currentCase?.mediaId === media ? currentCase.editionId : undefined);
 }));
 $('load').addEventListener('click', action(async () => {
   const id = $('media').value;
@@ -851,7 +970,7 @@ $('reprocess').addEventListener('click', action(async () => {
 $('confirm').addEventListener('click', action(async () => {
   if (!current) return;
   const pinned = $('pin').checked;
-  await post(`/v1/artwork/${current.id}/confirm`, { pin: pinned });
+  await post(`/v1/artwork/${current.id}/confirm`, { pin: pinned, editionId: $('approval-edition').value });
   show(await get(`/v1/artwork/${current.id}`));
   status(pinned ? 'Artwork approved and pinned.' : 'Artwork approved.');
   await renderReview();

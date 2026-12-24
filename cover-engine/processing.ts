@@ -46,6 +46,14 @@ export function installActivity(store: ArtworkStore) {
       id TEXT PRIMARY KEY, priority INTEGER NOT NULL DEFAULT 0, started INTEGER, finished INTEGER, updated INTEGER NOT NULL,
       progress INTEGER NOT NULL DEFAULT 0, total INTEGER, cancel_requested INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS activity_revision (id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL);
+    INSERT OR IGNORE INTO activity_revision VALUES(1,0);
+    CREATE TRIGGER IF NOT EXISTS bump_activity_insert AFTER INSERT ON job_activity
+      BEGIN UPDATE activity_revision SET revision=revision+1 WHERE id=1; END;
+    CREATE TRIGGER IF NOT EXISTS bump_activity_update AFTER UPDATE OF updated ON job_activity
+      BEGIN UPDATE activity_revision SET revision=revision+1 WHERE id=1; END;
+    CREATE TRIGGER IF NOT EXISTS bump_activity_delete AFTER DELETE ON job_activity
+      BEGIN UPDATE activity_revision SET revision=revision+1 WHERE id=1; END;
     CREATE INDEX IF NOT EXISTS job_activity_recent ON job_activity(updated DESC);
     CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,next_at);
     CREATE INDEX IF NOT EXISTS import_jobs_recent ON import_jobs(updated_at DESC);

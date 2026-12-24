@@ -10,8 +10,8 @@ import type { ArtworkRecord } from './types.ts';
 export type GeneratedKind = 'front' | 'back' | 'spine' | 'disc' | 'interior';
 const legacyKinds: GeneratedKind[] = ['front', 'back', 'spine', 'disc'];
 const generatedKinds: GeneratedKind[] = [...legacyKinds, 'interior'];
-interface GenerationOptions { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean; review?: boolean }
-interface GenerationRequest { metadata: NormalizedMediaMetadata; template: TemplateId; kinds: GeneratedKind[]; explicit: boolean; review?: boolean; createdAt: string }
+interface GenerationOptions { template?: TemplateId; kinds?: GeneratedKind[]; explicit?: boolean; review?: boolean; useCatalogPoster?: boolean }
+interface GenerationRequest { metadata: NormalizedMediaMetadata; template: TemplateId; kinds: GeneratedKind[]; explicit: boolean; review?: boolean; useCatalogPoster?: boolean; createdAt: string }
 export class GenerationService {
   readonly store: ArtworkStore;
   readonly queue: JobQueue;
@@ -23,6 +23,7 @@ export class GenerationService {
   private readonly workers: number;
   private readonly catalog: CoverCatalog;
   private readonly budget?: ProcessingBudget;
+  catalogPoster?: (id: string, signal: AbortSignal) => Promise<Buffer | undefined>;
   constructor(store: ArtworkStore, adapter?: MetadataCatalogAdapter, workers = 1, catalog: CoverCatalog = fixtureCatalog, budget?: ProcessingBudget) {
     if (!Number.isInteger(workers) || workers < 1 || workers > (budget?.workers ?? 2)) throw new Error('Invalid generation worker count');
     this.budget = budget;
@@ -57,7 +58,7 @@ export class GenerationService {
     if (existing) return existing;
     const pending = this.store.db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running','retry')").get()?.n;
     if (Number(pending) >= 2000) throw new Error('Generation queue is full. Wait for active jobs to finish.');
-    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, review: options.review, createdAt: new Date().toISOString() };
+    const request: GenerationRequest = { metadata: meta, template, kinds: [...new Set(kinds)], explicit: options.explicit ?? false, review: options.review, useCatalogPoster: options.useCatalogPoster, createdAt: new Date().toISOString() };
     const requestJson = JSON.stringify(request);
     this.store.db.exec('BEGIN');
     let job: Job;
@@ -113,17 +114,19 @@ export class GenerationService {
     return this.work;
   }
   close() { this.closed = true; this.shutdown.abort(); if (this.retryTimer) clearTimeout(this.retryTimer); }
-  private async artwork(meta: NormalizedMediaMetadata): Promise<GenerationArtwork> {
+  private async artwork(meta: NormalizedMediaMetadata, useCatalogPoster = false): Promise<GenerationArtwork> {
     const mediaId = meta.identity.itemId;
     const output: GenerationArtwork = {};
     if (this.adapter) {
       for (const role of ['poster','logo','backdrop','season','disc'] as const) output[role] = await this.adapter.getArtwork(mediaId, role);
       if (this.adapter.getBackdrops) output.backdrops = await this.adapter.getBackdrops(mediaId);
     }
-    const selected = this.store.selected(mediaId, 'front');
-    if (!output.poster && selected && selected.authenticity !== 'generated') output.poster = await this.store.readFile(selected.derivatives.original.path);
+    const selected = this.store.surface(mediaId, 'front');
+    const localPoster = selected?.derivatives.front_640 ?? selected?.derivatives.front;
+    if (!output.poster && selected?.authenticity !== 'generated' && localPoster) output.poster = await this.store.readFile(localPoster.path);
+    if (!output.poster && useCatalogPoster) output.poster = await this.catalogPoster?.(mediaId, this.shutdown.signal);
     const disc = this.store.selected(mediaId, 'disc');
-    if (!output.disc && disc && disc.authenticity !== 'generated') output.disc = await this.store.readFile(disc.derivatives.original.path);
+    if (!output.disc && disc && disc.authenticity !== 'generated' && disc.derivatives.disc_640) output.disc = await this.store.readFile(disc.derivatives.disc_640.path);
     return output;
   }
   private cached(key: string) {
@@ -140,7 +143,7 @@ export class GenerationService {
     if (this.catalog.scoped && !this.catalog.entries.has(meta.identity.itemId)) throw new Error('Media item is outside the current authorized catalog');
     const cancelled = () => this.budget && cancellationRequested(this.store, job.id);
     if (cancelled()) return;
-    const art = await this.artwork(meta);
+    const art = await this.artwork(meta, request.useCatalogPoster);
     for (let index = 0; index < request.kinds.length; index++) {
       if (cancelled()) return;
       const kind = request.kinds[index]!;
