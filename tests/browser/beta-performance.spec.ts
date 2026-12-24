@@ -126,7 +126,7 @@ for(const [theme,count] of [['store',100],['store',1000],['store',10000],['store
     })()
   ]);
   expect(result.focusP95).toBeLessThan(50);
-  const output=join(process.cwd(),'test-artifacts','integration-gamma','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+  const output=join(process.cwd(),'test-artifacts','live-alpha','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
   mkdirSync(output,{recursive:true});
   writeFileSync(join(output,count===10000?'active-metrics.json':`active-${count}.json`),JSON.stringify({...result,hover},null,2));
 });

@@ -63,7 +63,7 @@ for(const theme of benchmarkThemes)for(const grouped of benchmarkLayouts)for(con
   observer.disconnect();return {count,renderMs,nodes,cards,focusMs,frames,droppedFrames:frames.filter(value=>value>20).length,longTasks,heap};
  },{count,grouped});
  const sorted=[...result.frames].sort((a,b)=>a-b);const p95=sorted[Math.floor(sorted.length*.95)];
- const output=join(process.cwd(),'test-artifacts','integration-gamma','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
+ const output=join(process.cwd(),'test-artifacts','live-alpha','metrics',process.env.RETROFIN_BROWSER || 'chrome',theme);
  mkdirSync(output,{recursive:true});
  writeFileSync(join(output,`synthetic-${count}-${grouped?'grouped':'wall'}.json`),JSON.stringify({...result,p95},null,2));
  expect(result.cards).toBeLessThan(250);expect(result.nodes).toBeLessThan(10000);

@@ -246,3 +246,39 @@ Opening Filters at 30,000 synthetic titles initially took 76.4 ms. Skipping the 
 The connected fixture measured browser action-to-visible timings for login and library navigation. Filter timing ended on the local API response. Each cold library issued one upstream item-page request and each warm return reused it. Every page mounted 48 cases. Each scenario transferred 1,104 bytes across three small authorized placeholder artwork requests and 70–83 KB of catalog responses. Those synthetic images measure request behavior and do not represent full-sized catalog artwork or LAN latency.
 
 The production build is 45.86 KB gzip JavaScript and 31.22 KB gzip CSS, up from 38.68 and 30.29 KB. The browser bundle includes the connected display and local transport without adding runtime dependencies. Local benchmarks and before-and-after review artifacts are under the ignored `test-artifacts/integration-gamma/` directory. Actual Fire TV, iPhone and Windows hardware and the owner's Jellyfin setup remain to be verified.
+
+
+## Live Alpha measurements
+
+The final traces use local headless Chrome on Apple M2 at 1920 × 1080 with one Playwright worker. Wall and grouped cells record synchronous render time in milliseconds with synthetic data. Gamma measured 19.4–19.9 ms for 10,000-title walls.
+
+| Theme | Wall 100 | Wall 1,000 | Wall 10,000 | Wall 30,000 | Grouped 100 | Grouped 1,000 | Grouped 10,000 | Grouped 30,000 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 19.4 | 18.9 | 20.3 | 25.0 | 13.8 | 19.0 | 23.9 | 33.1 |
+| Modern Collector | 18.1 | 18.3 | 20.4 | 25.0 | 13.2 | 19.0 | 23.3 | 33.9 |
+| Private Theater | 18.0 | 18.5 | 20.1 | 25.1 | 13.8 | 18.8 | 23.4 | 33.9 |
+
+At 10,000 titles, theme-by-theme wall deltas from Gamma were Video Store +0.4 ms, Modern Collector +1.0 ms, Private Theater +0.3 ms. Initial wall windows mounted 48 cases. The four-genre fixture mounted at most 160 cases. Scroll loading keeps at most 144 cases in a long ungrouped browse window. The final layout keeps horizontal track widths in the measurement pass and avoids requesting layout between shelf writes. The before/after layout-pass comparison for browse-to-detail round trips was Video Store 39.3 → 38.4 ms, Modern Collector 40.4 → 35.7 ms, Private Theater 22.2 → 39.4 ms. These individual traces show run-to-run variation.
+
+| Active trace at 10,000 titles | Scroll / hover p95 (ms) | Lid opening p95 (ms) | Directional handler p95 (ms) | Browse and detail round trip p95 (ms) | JS heap across ten round trips (MB) | Long tasks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Video Store | 16.8 / 16.8 | 16.7 | 0.3 | 38.4 | 9.32 → 7.08 | 1 |
+| Modern Collector | 16.8 / 16.8 | 16.7 | 0.6 | 35.7 | 9.30 → 7.08 | 1 |
+| Private Theater | 16.7 / 16.8 | 16.7 | 1.1 | 39.4 | 9.32 → 7.08 | 1 |
+
+Frame timing is quantized around the browser's 60 Hz cadence. The JavaScript heap snapshots depend on garbage collection. GPU and decoded image memory remain unmeasured. The tested hardware is an Apple M2 Mac. Fire TV Stick 4K, iPhone 16 Pro, Windows desktop and their native input or playback behavior still require physical-device verification.
+
+| Connected loopback fixture | Connect to first Home shelf (ms) | Cold library (ms) | Warm library (ms) | Genre filter response (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 100 | 53.5 | 63.9 | 35.8 | 16.8 |
+| 1,000 | 59.0 | 60.4 | 35.4 | 12.9 |
+| 10,000 | 100.6 | 46.5 | 35.5 | 16.8 |
+| 30,000 | 108.1 | 74.5 | 36.6 | 23.7 |
+
+The table shows medians from three runs. Cold and warm opens ranged from 42.3–82.2 ms and 34.8–58.1 ms respectively. The timing ends when the first connected shelf or library cards appear. Filter timing ends at the catalog response. Each cold open fetched one upstream item page, and warm returns reused the page. Each first page mounted 48 cases and the flow made 5 small placeholder-image requests. This measures bounded loading with local fixtures.
+
+The Cover Engine synthetic import processed eight wraps with a median of 523 ms per import. The repeated import took 1 ms and two concurrent imports took 591 ms. Preview inspection reads approved derivatives. Imports and these benchmark writes used temporary stores.
+
+The final production build is 47.81 KB gzip JavaScript and 31.59 KB gzip CSS, up by 1.95 KB and 0.37 KB from Gamma. The 84 model, backend and Cover Engine tests, TypeScript checks and production build passed. The full browser pass completed 74 tests per browser with seven opt-in benchmarks skipped in each of Chrome, Firefox and WebKit. The subsequent targeted recheck passed 30 tests per browser. The full Chrome performance run passed 43 tests and the npm advisory audit reported zero vulnerabilities.
+
+At desktop scale, the measured Cover gap is 12 px and Spine gap is 3 px. Typical combined inter-shelf blank space decreased about 35% in the Gamma style comparison. Chrome measured a 15.1 px rise at peak lift versus 14.2 px on the original shelf and 27.2 px in Gamma. The current hover uses the original 200 ms ease and the same transform matrix at peak. Review screenshots, recordings and raw metrics are in ignored `test-artifacts/live-alpha/`.
