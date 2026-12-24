@@ -10,3 +10,6 @@
 cover-engine/*.test.ts
 cover-engine/jellyfin-fixture.ts
 cover-engine/*bench.ts
+
+cover-engine/realistic-fixture.ts
+cover-engine/benchmark-config.ts

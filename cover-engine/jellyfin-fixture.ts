@@ -6,6 +6,7 @@ export const fixtureId = (n: number) => n.toString(16).padStart(32, '0');
 export const movieLibrary = fixtureId(11);
 export const seriesLibrary = fixtureId(12);
 export const collectionLibrary = fixtureId(14);
+export const fixtureLiveLibrary = fixtureId(15);
 export const hiddenLibrary = fixtureId(13);
 export const movieId = fixtureId(101);
 export const seriesId = fixtureId(102);
@@ -38,12 +39,23 @@ export function fixtureItems() {
   ]);
 }
 
-export async function startJellyfinFixture(items = fixtureItems()) {
+export async function startJellyfinFixture(items = fixtureItems(), options: { indexed?: boolean } = {}) {
   const state = {
     libraries: [movieLibrary, seriesLibrary], auth: true, admin: false, disabled: false, version: '12.1.0', principal: fixtureId(2),
     failStatus: 0, failCount: 0, delayMs: 0, viewsCount: 0, listRequests: 0, detailRequests: 0,
     poster: undefined as Buffer | undefined, imageRequests: 0, unauthorizedQueries: 0, loginRequests: 0
   };
+  const index = new Map<string, { source: JellyfinItem[]; length: number; rows: JellyfinItem[]; ids: Map<string, JellyfinItem> }>();
+  function inventory(parent: string, types?: string[]) {
+    const source = items.get(parent) ?? [];
+    const key = `${parent}:${types?.join(',') ?? ''}`;
+    const prior = options.indexed ? index.get(key) : undefined;
+    if (prior?.source === source && prior.length === source.length) return prior;
+    const rows = types ? source.filter(row => types.includes(String(row.Type))) : source;
+    const result = { source, length: source.length, rows, ids: new Map(options.indexed ? rows.map(row => [String(row.Id), row]) : []) };
+    if (options.indexed) index.set(key, result);
+    return result;
+  }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const path = url.pathname.replace(/^\/jellyfin\//, '/');
@@ -73,8 +85,8 @@ export async function startJellyfinFixture(items = fixtureItems()) {
     if (url.searchParams.get('userId') !== state.principal) { state.unauthorizedQueries++; return send(403, {}); }
     if (path === '/UserViews') {
       state.viewsCount++;
-      return send(200, { Items: state.libraries.map(id => ({ Id: id, Name: id === movieLibrary ? 'Movies' : id === collectionLibrary ? 'Collections' : 'Television',
-        CollectionType: id === movieLibrary ? 'movies' : id === collectionLibrary ? 'unknown' : 'tvshows' })) });
+      return send(200, { Items: state.libraries.map(id => ({ Id: id, Name: id === movieLibrary ? 'Movies' : id === collectionLibrary ? 'Collections' : id === fixtureLiveLibrary ? 'Live TV' : 'Television',
+        CollectionType: id === movieLibrary ? 'movies' : id === collectionLibrary ? 'unknown' : id === fixtureLiveLibrary ? 'livetv' : 'tvshows' })) });
     }
     if (path !== '/Items') { state.imageRequests++; return send(404, {}); }
     const parent = url.searchParams.get('parentId') ?? '';
@@ -84,9 +96,12 @@ export async function startJellyfinFixture(items = fixtureItems()) {
     else state.listRequests++;
     if (state.delayMs) await new Promise(resolve => setTimeout(resolve, state.delayMs));
     if (state.failCount > 0) { state.failCount--; return send(state.failStatus, {}); }
-    const rows = items.get(parent) ?? [];
+    const { rows, ids } = inventory(parent, url.searchParams.get('includeItemTypes')?.split(','));
     const detail = url.searchParams.get('fields')?.includes('MediaSources');
-    const subset = requested ? rows.filter(row => requested.includes(String(row.Id))) : rows;
+    const subset = requested ? (options.indexed ? requested.flatMap(id => {
+      const match = ids.get(id);
+      return match ? [match] : [];
+    }) : rows.filter(row => requested.includes(String(row.Id)))) : rows;
     const start = Number(url.searchParams.get('startIndex') ?? 0);
     const limit = Number(url.searchParams.get('limit') ?? 200);
     const result = subset.slice(start, start + limit).map(item => detail ? item : ({

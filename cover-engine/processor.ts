@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
-import { defaultLimits, derivative, derivativeInfo, detectCrop, inspectImage, wrapPart, validateCrop, type ImageLimits } from './image.ts';
+import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, wrapPart, validateCrop, type ImageLimits } from './image.ts';
 import type { ArtworkKind, ArtworkRecord, Authenticity, Crop } from './types.ts';
 
 export interface ImportRequest {
@@ -20,7 +20,29 @@ export interface ImportRequest {
   crop?: Crop;
   caseFormat?: 'dvd' | 'bluray';
 }
-const sizes = [192, 400, 640, 1280]; // longest edge, pixels
+const sizes = [192, 400, 640, 1280];
+const derivativeVersion = 'raster-pyramid-v1'; // longest edge, pixels
+async function writePreviews(store: ArtworkStore, hash: string, part: string, data: Buffer,
+  outputs: ArtworkRecord['derivatives'], maxPixels: number, pixels: number) {
+  const write = async (edge: number, optimized: Buffer, width: number, height: number) => {
+    const name = `${part}_${edge}`;
+    const path = await store.putFile(hash, `${name}.webp`, optimized);
+    outputs[name] = { path, bytes: optimized.length, width, height };
+  };
+  // Large scans reuse a bounded raster. For small/generated sources the direct
+  // Sharp path avoids retaining an additional raw frame across four encodes.
+  if (pixels > 4_000_000) {
+    for await (const { edge, data: optimized, info } of derivativePyramid(data, sizes, maxPixels)) {
+      await write(edge, optimized, info.width, info.height);
+    }
+  } else {
+    for (const edge of sizes) {
+      const { data: optimized, info } = await derivativeInfo(data, edge);
+      await write(edge, optimized, info.width, info.height);
+    }
+  }
+}
+
 export async function importArtwork(store: ArtworkStore, request: ImportRequest, limits: ImageLimits = defaultLimits): Promise<ArtworkRecord> {
   const start = performance.now();
   if (!request.mediaItemId || request.mediaItemId.length > 200) throw new Error('Invalid media item ID');
@@ -29,17 +51,13 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   if (existing) return existing;
   const detection = request.kind === 'full_wrap' ? (request.crop ? { crop: validateCrop(request.crop, meta.width), confidence: 1, method: 'manual' as const } : await detectCrop(request.data, request.caseFormat, meta)) : undefined;
   const chosenCrop = detection?.crop;
-  const outputHash = createHash('sha256').update(`${meta.hash}:${request.kind}:${JSON.stringify(chosenCrop)}`).digest('hex');
+  const outputHash = createHash('sha256').update(`${derivativeVersion}:${meta.hash}:${request.kind}:${JSON.stringify(chosenCrop)}`).digest('hex');
   const outputs: Record<string, { path: string; bytes: number; width: number; height: number }> = {};
   const add = async (label: string, data: Buffer) => {
     const info = await sharp(data).metadata();
     const path = await store.putFile(outputHash, `${label}.png`, data);
     outputs[label] = { path, bytes: data.length, width: info.width!, height: info.height! };
-    for (const edge of sizes) {
-      const { data: optimized, info: detail } = await derivativeInfo(data, edge);
-      const optimizedPath = await store.putFile(outputHash, `${label}_${edge}.webp`, optimized);
-      outputs[`${label}_${edge}`] = { path: optimizedPath, bytes: optimized.length, width: detail.width!, height: detail.height! };
-    }
+    await writePreviews(store, outputHash, label, data, outputs, limits.maxPixels, info.width! * info.height!);
   };
   let crop: Crop | undefined;
   let cropConfidence: number | undefined;
@@ -50,11 +68,7 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
       await add(part, await wrapPart(request.data, part, crop!, meta, limits.maxPixels));
     }
   } else {
-    for (const edge of sizes) {
-      const { data: optimized, info: detail } = await derivativeInfo(request.data, edge);
-      const path = await store.putFile(outputHash, `${request.kind}_${edge}.webp`, optimized);
-      outputs[`${request.kind}_${edge}`] = { path, bytes: optimized.length, width: detail.width!, height: detail.height! };
-    }
+    await writePreviews(store, outputHash, request.kind, request.data, outputs, limits.maxPixels, meta.width * meta.height);
   }
   const originalPath = await store.putFile(meta.hash, `original.${meta.format === 'jpeg' ? 'jpg' : meta.format}`, request.data);
   const record: ArtworkRecord = {
@@ -85,26 +99,23 @@ async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, ori
   const detection = record.kind !== 'full_wrap' ? undefined : crop
     ? { crop: validateCrop(crop, image.width), confidence: 1, method: 'manual' as const }
     : await detectCrop(image.data, record.release?.physicalFormat === 'dvd' ? 'dvd' : undefined, image);
-  const outputHash = createHash('sha256').update(JSON.stringify([record.hash, record.kind, orientation, detection?.crop])).digest('hex');
+  const outputHash = createHash('sha256').update(JSON.stringify([derivativeVersion, record.hash, record.kind, orientation, detection?.crop])).digest('hex');
   // Preserve original metadata and references for rollback and independent rights review.
   const outputs: ArtworkRecord['derivatives'] = { original: record.derivatives.original };
   const names = detection ? (['back', 'spine', 'front'] as const) : [record.kind];
   for (const label of names) {
     const data = detection ? await wrapPart(image.data, label as 'back' | 'spine' | 'front', detection.crop, image) : image.data;
+    let pixels = image.width * image.height;
     if (record.kind === 'full_wrap') {
       const info = await sharp(data).metadata();
+      pixels = info.width! * info.height!;
       const path = await store.putFile(outputHash, `${label}.png`, data);
       outputs[label] = { path, bytes: data.length, width: info.width!, height: info.height! };
     }
-    for (const edge of sizes) {
-      const { data: optimized, info: detail } = await derivativeInfo(data, edge);
-      const path = await store.putFile(outputHash, `${label}_${edge}.webp`, optimized);
-      outputs[`${label}_${edge}`] = { path, bytes: optimized.length, width: detail.width!, height: detail.height! };
-    }
+    await writePreviews(store, outputHash, label, data, outputs, defaultLimits.maxPixels, pixels);
   }
   if (orientation?.rotation || orientation?.mirror) {
-    const preview = await derivative(image.data, 1280);
-    const detail = await sharp(preview).metadata();
+    const { data: preview, info: detail } = await derivativeInfo(image.data, 1280);
     const path = await store.putFile(outputHash, 'corrected_1280.webp', preview);
     outputs.corrected_1280 = { path, bytes: preview.length, width: detail.width!, height: detail.height! };
   }

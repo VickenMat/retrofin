@@ -5,6 +5,8 @@ import type { NormalizedMediaMetadata } from './generation-metadata.ts';
 import { validateMetadata } from './generation-metadata.ts';
 import type { ArtworkKind } from './types.ts';
 
+const losslessPng = { compressionLevel: 3 };
+
 export const templateVersion = 3;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
@@ -47,7 +49,7 @@ function lines(value: string, maxChars: number, maxLines: number) {
 }
 const textLines = (value: string, x: number, y: number, maxChars: number, maxLines: number, size: number, lineHeight: number, color: string) => lines(value, maxChars, maxLines).map((line, i) => text(x, y + i * lineHeight, line, size, color)).join('');
 async function safeArt(data?: Buffer) { if (!data) return undefined; await inspectImage(data, undefined, false); return data; }
-async function imageLayer(data: Buffer, width: number, height: number, fit: 'contain' | 'cover' = 'contain', background = '#17222a') { return sharp(data).rotate().resize(width, height, { fit, position: 'centre', background }).png().toBuffer(); }
+async function imageLayer(data: Buffer, width: number, height: number, fit: 'contain' | 'cover' = 'contain', background = '#17222a') { return sharp(data).rotate().resize(width, height, { fit, position: 'centre', background }).png(losslessPng).toBuffer(); }
 async function renderFront(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId]): Promise<Buffer> {
   const { width: w, height: h } = t;
   const poster = meta.identity.kind === 'season' ? artwork.season ?? artwork.poster : artwork.poster;
@@ -69,8 +71,8 @@ async function renderFront(meta: NormalizedMediaMetadata, artwork: GenerationArt
     if (detail) body += text(74, h - 55, detail, 30, t.accent, 'letter-spacing="5"');
   }
   layers.push({ input: svg(w, h, body), left: 0, top: 0 });
-  if (artwork.logo && displayTitle) layers.push({ input: await sharp(artwork.logo).resize({ width: w - 160, height: 170, fit: 'inside' }).png().toBuffer(), left: 80, top: h - 255 });
-  return base.composite(layers).png().toBuffer();
+  if (artwork.logo && displayTitle) layers.push({ input: await sharp(artwork.logo).resize({ width: w - 160, height: 170, fit: 'inside' }).png(losslessPng).toBuffer(), left: 80, top: h - 255 });
+  return base.composite(layers).png(losslessPng).toBuffer();
 }
 async function renderSpine(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId]) {
   const { spine: w, height: h } = t;
@@ -88,7 +90,7 @@ async function renderSpine(meta: NormalizedMediaMetadata, artwork: GenerationArt
   const track = h - 490;
   const size = Math.max(25, Math.min(64, Math.floor(track / Math.max(6, Array.from(title).length) / .62)));
   const lettering = svg(track, panel, text(track / 2, panel * .69, title, size, '#f6f6f6', 'font-weight="700" text-anchor="middle"'));
-  const rotated = await sharp(lettering).rotate(90).png().toBuffer();
+  const rotated = await sharp(lettering).rotate(90).png(losslessPng).toBuffer();
   let body = `<rect width="${w}" height="${h}" fill="${base}"/><rect x="9" width="3" height="${h}" fill="${accent}" opacity=".7"/>`;
   body += `<path d="M20 218H${w - 20} M20 ${h - 166}H${w - 20}" stroke="${accent}" stroke-width="4"/>`;
   if (!poster) {
@@ -100,7 +102,7 @@ async function renderSpine(meta: NormalizedMediaMetadata, artwork: GenerationArt
   body += text(w / 2, h - 42, format, 23, accent, 'font-weight="700" text-anchor="middle" letter-spacing="2"');
   const layers = [{ input: svg(w, h, body), left: 0, top: 0 }, { input: rotated, left: 12, top: 247 }];
   if (poster) layers.push({ input: await imageLayer(poster, w - 36, 170, 'cover'), left: 18, top: 26 });
-  return sharp({ create: { width: w, height: h, channels: 4, background: t.bg } }).composite(layers).png().toBuffer();
+  return sharp({ create: { width: w, height: h, channels: 4, background: t.bg } }).composite(layers).png(losslessPng).toBuffer();
 }
 async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId]) {
   const { width: w, height: h } = t;
@@ -136,19 +138,19 @@ async function renderBack(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   body += textLines(specs, 70, h - 128, 70, 2, 23, 32, t.ink);
   if (meta.subtitleLanguages?.length) body += textLines(`SUBTITLES  ${meta.subtitleLanguages.join(' · ')}`, 70, h - 50, 68, 1, 21, 28, t.ink);
   layers.push({ input: svg(w, h, body), left: 0, top: 0 });
-  return background.composite(layers).png().toBuffer();
+  return background.composite(layers).png(losslessPng).toBuffer();
 }
 async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId], discNumber: number) {
   const size = 1000;
   const source = artwork.disc ?? artwork.poster ?? artwork.season;
-  const base = source ? await imageLayer(source, size, size, 'cover') : await sharp({ create: { width: size, height: size, channels: 4, background: t.bg } }).png().toBuffer();
+  const base = source ? await imageLayer(source, size, size, 'cover') : await sharp({ create: { width: size, height: size, channels: 4, background: t.bg } }).png(losslessPng).toBuffer();
   const title = lines(meta.identity.title, 23, 2);
   let body = `<circle cx="500" cy="500" r="480" fill="none" stroke="${t.accent}" stroke-width="14"/><circle cx="500" cy="500" r="110" fill="${t.bg}"/><rect x="190" y="650" width="620" height="175" rx="14" fill="${t.bg}" opacity=".94"/>`;
   body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');
   if (meta.discCount) body += text(500, 794, `DISC ${String(discNumber).padStart(2, '0')}`, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
-  const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }]).png().toBuffer();
+  const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }]).png(losslessPng).toBuffer();
   const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 390 a110 110 0 1 1 0 220 a110 110 0 1 1 0 -220" fill="white" fill-rule="evenodd"/>');
-  return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+  return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png(losslessPng).toBuffer();
 }
 async function renderInsert(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId]) {
   const { width, height } = t;
@@ -185,7 +187,7 @@ async function renderInsert(meta: NormalizedMediaMetadata, artwork: GenerationAr
   }
   const base = sharp(svg(width, height, body));
   if (hero) base.composite([{ input: await imageLayer(hero, 230, 302, 'cover'), left: width - 300, top: 66 }]);
-  return base.png().toBuffer();
+  return base.png(losslessPng).toBuffer();
 }
 
 export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId, kind: Exclude<ArtworkKind, 'full_wrap'>, discNumber = 1): Promise<GeneratedSurface> {
@@ -203,5 +205,5 @@ export async function renderSurface(meta: NormalizedMediaMetadata, artwork: Gene
 export async function assembleWrap(back: Buffer, spine: Buffer, front: Buffer) {
   const backMeta = await sharp(back).metadata(); const spineMeta = await sharp(spine).metadata(); const frontMeta = await sharp(front).metadata();
   if (!backMeta.width || !backMeta.height || spineMeta.height !== backMeta.height || frontMeta.height !== backMeta.height) throw new Error('Mismatched wrap surfaces');
-  return sharp({ create: { width: backMeta.width + spineMeta.width! + frontMeta.width!, height: backMeta.height, channels: 4, background: '#000000' } }).composite([{ input: back, left: 0, top: 0 }, { input: spine, left: backMeta.width, top: 0 }, { input: front, left: backMeta.width + spineMeta.width!, top: 0 }]).png().toBuffer();
+  return sharp({ create: { width: backMeta.width + spineMeta.width! + frontMeta.width!, height: backMeta.height, channels: 4, background: '#000000' } }).composite([{ input: back, left: 0, top: 0 }, { input: spine, left: backMeta.width, top: 0 }, { input: front, left: backMeta.width + spineMeta.width!, top: 0 }]).png(losslessPng).toBuffer();
 }

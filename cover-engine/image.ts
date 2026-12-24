@@ -84,6 +84,21 @@ export async function wrapPart(data: Buffer, kind: 'back' | 'spine' | 'front', c
     .extract({ left, top: 0, width: right - left, height: dimensions.height }).png().toBuffer();
 }
 
+export async function* derivativePyramid(data: Buffer, edges: readonly number[], maxPixels = defaultLimits.maxPixels) {
+  // Materialize at most 1280 × 1280 pixels once. Smaller previews reuse the full-size
+  // thumbnail raster without re-decoding the original or transcoding an intermediate WebP.
+  const master = await sharp(data, { failOn: 'error', limitInputPixels: maxPixels })
+    .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+    .toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+  const raw = { width: master.info.width, height: master.info.height, channels: master.info.channels };
+  for (const edge of edges) {
+    const result = await sharp(master.data, { raw })
+      .resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 82, effort: 3 }).toBuffer({ resolveWithObject: true });
+    yield { edge, ...result };
+  }
+}
+
 export async function derivativeInfo(data: Buffer, longestEdge: number) {
   if (!Number.isInteger(longestEdge) || longestEdge < 1 || longestEdge > 1600) throw new Error('Invalid derivative size');
   return sharp(data, { failOn: 'error', limitInputPixels: defaultLimits.maxPixels })
