@@ -6,7 +6,7 @@ export type ArtworkManifest = Omit<EngineManifest,'textures'|'surfaceProvenance'
 };
 export type ArtworkSize = 192 | 400 | 640 | 1280;
 const texturePath = /^\/v1\/artwork\/[a-f0-9-]{36}\/file\/[a-z0-9_]+$/;
-const scopedTextures = /^\/catalog-api\/cover\/([a-f0-9-]{36})\/texture\/(front|spine|back|disc|interior)\?size=(192|400|640|1280)$/;
+const scopedTextures = /^\/catalog-api\/cover\/([a-f0-9-]{36})\/texture\/(front|spine|back|disc|interior)\?size=(192|400|640|1280)(?:&edition=[a-f0-9-]{36})?$/;
 const textureKeys = ['front','back','spine','disc','interior','original','insert'] as const;
 
 export function parseManifest(value: unknown, mediaId: string, scoped = false): ArtworkManifest {

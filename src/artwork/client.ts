@@ -23,11 +23,11 @@ export class ArtworkClient {
     if (!signal) { this.inFlight.set(key,pending); void pending.finally(() => this.inFlight.delete(key)).catch(() => {}); }
     return pending;
   }
-  getConnectedManifest(mediaId:string,size:ArtworkSize,signal:AbortSignal):Promise<ArtworkManifest>{
+  getConnectedManifest(mediaId:string,size:ArtworkSize,signal:AbortSignal,edition?:string):Promise<ArtworkManifest>{
     if(!/^[a-f0-9-]{36}$/.test(mediaId))return Promise.reject(new Error('Invalid catalog item'));
-    return this.fetchManifest(mediaId,size,signal,true);
+    return this.fetchManifest(mediaId,size,signal,true,edition);
   }
-  private async fetchManifest(mediaId: string, size: ArtworkSize, signal?: AbortSignal, scoped=false): Promise<ArtworkManifest> {
+  private async fetchManifest(mediaId: string, size: ArtworkSize, signal?: AbortSignal, scoped=false, edition?:string): Promise<ArtworkManifest> {
     const controller = new AbortController();
     const abort = () => controller.abort(signal?.reason);
     if(signal?.aborted)abort();
@@ -35,7 +35,7 @@ export class ArtworkClient {
     const timeout = setTimeout(() => controller.abort(new Error('Artwork request timed out')),this.timeoutMs);
     try {
       const endpoint=scoped?`/catalog-api/cover/${mediaId}/manifest`:`/cover-api/v1/media/${mediaId}/manifest`;
-      const response = await this.fetcher(`${endpoint}?size=${size}`,{signal:controller.signal,credentials:'same-origin'});
+      const response = await this.fetcher(`${endpoint}?size=${size}${edition?'&edition='+encodeURIComponent(edition):''}`,{signal:controller.signal,credentials:'same-origin'});
       if (!response.ok) throw new Error(response.status === 401 ? 'Artwork authentication failed' : `Artwork request failed: ${response.status}`);
       return parseManifest(await response.json(),mediaId,scoped);
     } finally { clearTimeout(timeout); signal?.removeEventListener('abort',abort); }

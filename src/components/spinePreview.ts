@@ -1,5 +1,7 @@
 import { requestLifetime } from '../navigation/requestLifetime.ts';
 import { caseArt } from '../artwork/caseArt.ts';
+import {publicTextureUrl,type ArtworkManifest} from '../artwork/client.ts';
+import type {Title} from '../data/media.ts';
 import { titles } from '../data/media.ts';
 import { cover, escapeHtml } from './render.ts';
 
@@ -12,7 +14,8 @@ export class SpinePreview {
   private request?: AbortController;
   private imageUrl?: string;
 
-  constructor(private app:HTMLElement, private watched:ReadonlySet<string>, private resolveTitle=(id:string)=>titles.find(item=>item.id===id)) {
+  constructor(private app:HTMLElement, private watched:ReadonlySet<string>, private resolveTitle=(id:string)=>titles.find(item=>item.id===id),
+    private getArt?:(item:Title,signal:AbortSignal)=>Promise<ArtworkManifest>|undefined) {
     app.addEventListener('pointerover',event=>{
       if (event.pointerType!=='mouse') return;
       const card=(event.target as Element).closest<HTMLElement>(spineSelector);
@@ -89,15 +92,33 @@ export class SpinePreview {
     box.id='spine-preview';
     box.role='tooltip';
     const {front,spine}=caseArt(item);
-    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,null)}${spine?`<img class="preview-spine" src="${escapeHtml(spine)}" loading="lazy" draggable="false" alt="">`:''}</div>
-      <div class="preview-facts"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span><span>${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</span>${status?`<span>${status}</span>`:''}${card.hasAttribute('data-resume')?'<span>▶ Resume demo</span>':''}</div>`;
+    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,item.connected?front:null)}${spine?`<img class="preview-spine" src="${escapeHtml(spine)}" loading="lazy" draggable="false" alt="">`:''}</div>
+      <div class="preview-facts"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span><span>${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</span>${status?`<span>${status}</span>`:''}${card.hasAttribute('data-resume')?'<span>▶ Resume'+(item.connected?'':' demo')+'</span>':''}</div>`;
     this.box=box;
     box.addEventListener('pointerenter',()=>window.clearTimeout(this.closeTimer));
     box.addEventListener('pointerleave',()=>this.deferClose());
     this.app.append(box);
     card.setAttribute('aria-describedby',box.id);
     this.place();
-    if(front && this.box===box) void this.loadFront(box,front);
+    if(item.connected&&this.getArt){
+      const request=new AbortController();
+      this.request=request;
+      void this.getArt(item,request.signal)?.then(manifest=>{
+        if(request.signal.aborted||this.box!==box)return;
+        const selected=publicTextureUrl(manifest.textures.front);
+        if(selected)box.querySelector('.preview-case .cover-art')?.replaceWith(
+          document.createRange().createContextualFragment(cover(item,selected)));
+        const spine=publicTextureUrl(manifest.textures.spine);
+        if(spine){
+          const image=document.createElement('img');
+          image.className='preview-spine';
+          image.draggable=false;
+          image.alt='';
+          image.src=spine;
+          box.querySelector('.preview-case')?.append(image);
+        }
+      }).catch(()=>{/* Keep the authorized Jellyfin poster on a CE miss. */});
+    }else if(front&&this.box===box)void this.loadFront(box,front);
   }
 
   private async loadFront(box:HTMLElement, texture:string):Promise<void> {

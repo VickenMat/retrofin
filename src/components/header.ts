@@ -34,7 +34,7 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
         ${connected?'':menuButton('Dashboard','dashboard','data-account="Dashboard"',true)}
         ${connected?'':menuButton('Metadata Manager','metadata','data-account="Metadata Manager"',true)}
         <div role="separator"></div>
-        ${menuButton('Quick Connect','connect','data-account="Quick Connect"',true)}
+        ${connected?'':menuButton('Quick Connect','connect','data-account="Quick Connect"',true)}
         ${connected?menuButton('Sign Out','signout','data-catalog-disconnect'):menuButton('Sign Out','signout','data-account="Sign Out"',true)}
       </div>
     </div>

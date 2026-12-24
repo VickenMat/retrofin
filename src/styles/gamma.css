@@ -144,3 +144,18 @@
 #app .live-guide select { max-inline-size:100%; }
 #app .guide-programs { padding-inline-start:1.25rem; }
 #app .guide-programs li { padding-block:.3rem; }
+
+#app[data-theme="store"] .immersive-home { --room-cap-size:clamp(64px,6.9vw,142px); }
+#app .connected-detail .detail-background img { height:100%; min-height:100%; opacity:.9; }
+#app .connected-detail .detail-background::after { background:
+  linear-gradient(90deg,#11131813 0%,#11131840 34%,#111318c4 73%,#111318bd),
+  linear-gradient(180deg,transparent 10%,#11131838 64%,#111318b5 100%); }
+#app .connected-detail .detail-info .detail-tagline { margin-block:12px 8px; color:var(--muted); font-style:italic; }
+#app .catalog-edition { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-block:10px; font-size:.85rem; }
+#app :is(.catalog-edition select,.diagnostic-card button) { padding:6px 9px; color:var(--text); background:var(--control); border:1px solid var(--line); border-radius:4px; }
+#app .diagnostic-card pre { overflow:auto; max-height:26rem; font-size:.84rem; }
+#app .beta-tabletop .viewer-hinge { background:linear-gradient(90deg,#101215,#51565b 33%,#1b2024 52%,#07090b 75%,#34383d); }
+#app .beta-tabletop .disc-hub { border-style:solid; background:radial-gradient(circle closest-side,#131719 32%,#777e82 45%,#43494d 67%,#1d2022 88%); }
+@media(max-width:780px){
+  #app .connected-detail .detail-background::after { background:linear-gradient(180deg,#11131820 0%,#111318b0 32%,#111318d9 100%); }
+}

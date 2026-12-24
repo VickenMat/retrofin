@@ -17,15 +17,20 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
   const serverId='00000000000000000000000000000001',mediaId='0000000000000000000000000000000a';
   const key='synthetic-alpha-test-delegation-key-only';
   try{
-    const engine=await startCoverServer({dataDirectory:directory,artworkGrantSecret:key,catalog:createCoverCatalog({
-      version:1,items:[{metadata:{identity:{itemId:mediaId,kind:'movie',title:'Orchard Signal'}}}]
-    })});
+    const editionId='00000000000000000000000000000047';
+    const catalog=createCoverCatalog({version:1,items:[{metadata:{identity:{itemId:mediaId,kind:'movie',title:'Orchard Signal'}}}]});
+    // The synchronized engine adds version metadata after validating the catalog snapshot.
+    const entries=new Map(catalog.entries);
+    entries.set(mediaId,{...entries.get(mediaId)!,jellyfin:{imageTags:{},backdropTags:[],versions:[{id:editionId,name:'Festival cut'}],chapters:[]}});
+    const engine=await startCoverServer({dataDirectory:directory,artworkGrantSecret:key,catalog:{...catalog,entries}});
     try{
       const art=await sharp({create:{width:30,height:44,channels:3,background:'#546879'}}).png().toBuffer();
       for(const kind of ['front','interior'] as const){
         const record=await importArtwork(engine.store,{mediaItemId:mediaId,kind,data:art});
         engine.store.select(mediaId,record.id);
       }
+      const editionArt=await importArtwork(engine.store,{mediaItemId:mediaId,kind:'front',data:await sharp({create:{width:34,height:49,channels:3,background:'#794759'}}).png().toBuffer()});
+      engine.store.select(mediaId,editionArt.id,false,editionId);
       const gateway=createCatalogGateway({artwork:new CatalogArtwork(new URL(engine.url+'/'),serverId,key)});
       const vite=await createViteServer({cacheDir:join(directory,'vite-cache'),server:{host:'127.0.0.1',ws:false},plugins:[{
         name:'isolated-live-alpha-fixture',
@@ -60,7 +65,13 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         expect((await page.request.get(base+front.replace('/front','/original'))).status()).toBe(404);
         expect((await fetch(base+front)).status).toBe(401);
         expect((await page.request.get(base+front.replace(/cover\/[a-f0-9-]+/,'cover/'+crypto.randomUUID()))).status()).toBe(404);
+        await page.getByLabel('Case edition').selectOption({label:'Festival cut · 1080p'});
+        await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/texture\/front\?size=1280&edition=[a-f0-9-]+$/);
+        const scoped=(await page.locator('.viewer-cover .authentic-front').getAttribute('src'))!;
+        expect((await page.request.get(base+scoped)).ok()).toBeTruthy();
+        expect((await page.request.get(base+scoped.replace(/edition=[a-f0-9-]+/,'edition='+crypto.randomUUID()))).status()).toBe(404);
         fixture.blockFilm();
+        expect((await page.request.get(base+scoped)).status()).toBe(404);
         expect((await page.request.get(base+front)).status()).toBe(404);
         await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Live TV',exact:true}).click();
         const live=page.locator('.channel-case');

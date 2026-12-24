@@ -4,6 +4,7 @@ import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
+import type {CatalogCard,CatalogEdition} from '../jellyfin/types.ts';
 import { shelfHeader } from './shelfHeader.ts';
 import { resumeEntry, type ResumeEntry } from '../data/playback.ts';
 import { escapeHtml } from './html.ts';
@@ -16,9 +17,16 @@ export function artPosition(item: Title): string {
 }
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
-export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster)): string {
+export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster), viewer=false): string {
   const fallback=authentic?.startsWith('/catalog-api/cover/')?mediaImage(item.poster):null;
-  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}" alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+}
+
+function responsivePoster(url:string,viewer:boolean):string{
+  if(!/^\/catalog-api\/art\/[a-f0-9-]{36}$/.test(url))return '';
+  const widths=viewer?[192,320,640]:[192,320];
+  const candidates=widths.map(width=>url+'?w='+width+' '+width+'w').join(', ');
+  return ' srcset="'+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'(max-width: 580px) 115px, 190px')+'"';
 }
 
 export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.suggestedCase): Format {
@@ -69,7 +77,8 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
     ? `<span class="resume-meta"><span class="resume-progress" aria-hidden="true"><span style="width:${resume.progress}%"></span></span><span>${resume.episode ? escapeHtml(resume.episode) : name}</span><small>${escapeHtml(remaining)}</small></span>`
     : `<span class="card-meta"><strong>${name}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span></span>`;
   const spine=view==='spine' ? artworkUrl(item.id,'spine') : null;
-  const fragment=mediaImage(item.spinePoster??item.poster);
+  const fragmentURL=mediaImage(item.spinePoster??item.poster);
+  const fragment=fragmentURL?.startsWith('/catalog-api/art/')?fragmentURL+'?w=192':fragmentURL;
   const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` :
     view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
     view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
@@ -168,7 +177,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
             </div>
             <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO'}</div>
-              ${cover(item,front)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+              ${cover(item,front,true)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
             </div></div>
             <div class="viewer-spine">${spine||wrapUrl?'':escapeHtml(item.name)}</div><div class="viewer-top"></div>
             <div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div>
@@ -186,12 +195,13 @@ function externalLink(value?:string):string|null {
   catch{return null;}
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true, catalog?:{editions?:CatalogEdition[];edition?:string;resume?:CatalogCard['resume'];playback?:boolean}): string {
   const format=displayFormat(item,override);
   const fictional=mediaArtIds.includes(item.id);
   const info=fictional||item.id==='local-reference'?demoDetails(item):null;
   const people=item.people??info?.cast??[];
   const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront,preferPoster);
+  const edition=catalog?.editions?.find(option=>option.id===catalog.edition);
   const genres=[...new Set([item.genre,...(item.genres??[])].filter(Boolean))].join(' / ');
   const logo=mediaImage(item.logo);
   const trailer=externalLink(item.trailer);
@@ -202,9 +212,9 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
   ].filter((entry):entry is [string,string]=>Boolean(entry[1]));
   const specs=[
     ['Case',format],
-    ['Video',[item.resolution?`${item.resolution}p`:undefined,item.hdr].filter(Boolean).join(' · ')],
-    ['Audio',item.audioLanguages?.join(', ')],
-    ['Subtitles',item.subtitleLanguages?.join(', ')]
+    ['Video',[(edition?.resolution??item.resolution)?`${edition?.resolution??item.resolution}p`:undefined,item.hdr].filter(Boolean).join(' · ')],
+    ['Audio',(edition?.audio??item.audioLanguages)?.join(', ')],
+    ['Subtitles',(edition?.subtitles??item.subtitleLanguages)?.join(', ')]
   ].filter((entry):entry is [string,string]=>Boolean(entry[1]));
   const providers=item.providerLinks?.flatMap(provider=>{const url=externalLink(provider.url);return url?[`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(provider.name)}</a>`]:[];})??[];
   const resume=resumeEntry(item);
@@ -223,13 +233,17 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
           ${item.criticRating===undefined?'':`<span aria-label="Critic rating ${item.criticRating} percent">${item.criticRating}% critics</span>`}
         </div>
         <div class="detail-actions">
-          ${item.connected?`<button class="play-button" data-native-item="${escapeHtml(item.id)}">Open in Jellyfin</button>`:
+          ${item.connected?`${catalog?.playback?`<button class="play-button" data-catalog-launch>▶ ${catalog.resume?'Resume':'Play'} in Jellyfin</button>`: ''}<button class="secondary-button" data-native-item="${escapeHtml(item.id)}">Open in Jellyfin</button>`:
           `<button class="play-button" data-launch>▶ <span>${resume?'Resume':item.kind==='series'?'Play episode':'Play'} <small>demo</small></span></button>`}
           ${trailer?`<a class="secondary-button" href="${escapeHtml(trailer)}" target="_blank" rel="noopener noreferrer">Trailer</a>`:fictional?'<button class="secondary-button" data-trailer>Trailer <small>demo</small></button>':''}
           ${item.connected?'':`<button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
           <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>`}
         </div>
         ${resume?.episode?`<p class="detail-resume">${escapeHtml(resume.episode)}${resume.remaining?` · ${escapeHtml(resume.remaining)} left`:''}</p>`:''}
+        ${catalog?.resume?`<p class="detail-resume">${catalog.resume.progress}% watched</p>`: ''}
+        ${catalog?.editions&&catalog.editions.length>1?`<label class="catalog-edition">Case edition <select data-catalog-edition>
+          <option value="">Default</option>${catalog.editions.map(option=>`<option value="${escapeHtml(option.id)}" ${edition?.id===option.id?'selected':''}>${escapeHtml(option.title)}${option.resolution?' · '+option.resolution+'p':''}</option>`).join('')}</select></label>`:''}
+        ${item.tagline?`<p class="detail-tagline">${escapeHtml(item.tagline)}</p>`: ''}
         ${item.synopsis?`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
         ${credits.length?`<dl class="screening-credits">${credits.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`:''}
         <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
@@ -248,6 +262,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
           <strong>${escapeHtml(person.name)}</strong>${person.character?`<small>${escapeHtml(person.character)}</small>`:''}
         </div>`;}).join('')}</div>
       </section>`:''}
+      ${item.connected?'<section class="screening-extras"><button data-catalog-supplement>Related titles and extras</button><div data-catalog-supplement-content aria-live="polite"></div></section>':''}
       ${extras.length?`<section class="screening-extras"><h2>Extras</h2><ul class="extras-list">${extras.map(extra=>`<li>${escapeHtml(extra)}</li>`).join('')}</ul></section>`:''}
     </div>
     ${related.length?`<section class="related browse-row" data-row="0" aria-label="${item.kind==='series'?'Related shows':'More like this'}">${shelfHeader(item.kind==='series'?'Related shows':'More like this')}<div class="shelf-niche"><div class="shelf-track view-cover">${related.map((value,index)=>mediaCard(value,'related-card',undefined,index===0?0:-1,`related:${value.id}`)).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`:''}

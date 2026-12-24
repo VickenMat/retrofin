@@ -5,7 +5,11 @@ const view=id(3),seriesView=id(4),collectionsView=id(5),film=id(10),series=id(20
 const tiny=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jU6AAAAAASUVORK5CYII=','base64');
 const personCard={Id:person,Name:'Rowan Example',Type:'Actor',Role:'Morgan',PrimaryImageTag:'fixture'};
 const movie={Id:film,Name:'Orchard Signal',Type:'Movie',Genres:['Mystery','Science fiction'],ProductionYear:2024,OfficialRating:'PG',
-  Overview:'A shortwave signal reaches a small mountain town.',RunTimeTicks:6_000_000_0000,ImageTags:{Primary:'fixture',Logo:'fixture'},
+  Overview:'A shortwave signal reaches a small mountain town.',Taglines:['Listen after midnight.'],
+  MediaSources:[
+    {Id:id(70),Name:'Workshop cut',MediaStreams:[{Type:'Video',Height:2160},{Type:'Audio',Language:'eng'}]},
+    {Id:id(71),Name:'Festival cut',Type:'Grouping',MediaStreams:[{Type:'Video',Height:1080},{Type:'Subtitle',Language:'fra'}]}
+  ],RunTimeTicks:6_000_000_0000,ImageTags:{Primary:'fixture',Logo:'fixture'},
   BackdropImageTags:['fixture'],People:[personCard],Path:'/fixture/private/film.mkv',DateCreated:'2025-04-01T00:00:00Z',PremiereDate:'2024-11-01T00:00:00Z',
   UserData:{IsFavorite:true,Played:false,PlaybackPositionTicks:600_000_0000,PlayedPercentage:10}};
 const show={Id:series,Name:'Harbor Studio',Type:'Series',Genres:['Drama'],ProductionYear:2022,ImageTags:{Primary:'fixture'},ChildCount:1};
@@ -20,7 +24,7 @@ const secondary={Id:id(11),Name:'Paper Astronomy',Type:'Movie',Genres:['Science 
 const access={Id:id(2),Name:'Fixture viewer',Policy:{IsAdministrator:false,IsDisabled:false,EnableMediaPlayback:true,EnableLiveTvAccess:true}};
 const denied={Id:id(99),Name:'Private fixture title',Type:'Movie',Path:'/fixture/private/blocked.mkv'};
 export interface FixtureRequest {method:string;path:string;query:URLSearchParams;}
-export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean}={}){
+export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean;moviesOnly?:boolean}={}){
   let revoked=false,blockedFilm=false,admin=false,logouts=0;
   const calls:FixtureRequest[]=[];
   const generated=Array.from({length:Math.max(0,(options.count??2)-2)},(_,index)=>({Id:id(100+index),Name:`Fixture Film ${String(index+1).padStart(5,'0')}`,
@@ -50,26 +54,38 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
     }
     if(path==='/Sessions/Logout'&&method==='POST'){logouts++;res.writeHead(204).end();return;}
     if(method!=='GET'||!req.headers.authorization?.includes('Token="fixture-token"')||revoked){json({},401);return;}
-    if(path==='/Users/Me'){json({...access,Policy:{...access.Policy,IsAdministrator:admin,EnableLiveTvAccess:!options.hideLive}});return;}
+    if(path==='/Users/Me'){json({...access,Policy:{...access.Policy,IsAdministrator:admin,EnableLiveTvAccess:!options.hideLive&&!options.moviesOnly}});return;}
     if(query.has('userId')&&query.get('userId')!==access.Id){json({},403);return;}
     if(path==='/UserViews'){
-      items([{Id:view,Name:'Fixture Movies',CollectionType:'movies'},{Id:seriesView,Name:'Fixture Series',CollectionType:'tvshows'},
+      const movies={Id:view,Name:'Fixture Movies',CollectionType:'movies',ImageTags:{Primary:'fixture'}};
+      items(options.moviesOnly?[movies]:[movies,{Id:seriesView,Name:'Fixture Series',CollectionType:'tvshows'},
         {Id:collectionsView,Name:'Fixture Collections',CollectionType:'boxsets'}]);return;
     }
     if(path==='/Items/Filters'||path==='/Items/Filters2'){
       json(path.endsWith('2')?{Genres:[{Id:id(40),Name:'Drama'},{Id:id(41),Name:'Mystery'}],AudioLanguages:['English']}
         :{Years:[2024,2022],OfficialRatings:['PG'],Tags:['Fixture']});return;
     }
+    if(path==='/Items/'+film+'/Similar'){items([secondary]);return;}
+    if(path==='/Items/'+film+'/SpecialFeatures'){json([{Name:'Studio interview',Path:'/fixture/private/extra.mkv'}]);return;}
     if(path==='/Items'){
       const type=query.get('includeItemTypes'), parent=query.get('parentId'),search=query.get('searchTerm')?.toLowerCase()??'';
       const ids=query.get('ids');
-      if(ids){items(known.filter(value=>value.Id===ids));return;}
+      if(ids){items([...known,...generated].filter(value=>value.Id===ids&&(!blockedFilm||value.Id!==film)));return;}
       let list=parent===collectionsView||type==='BoxSet'?[box]:type==='Series'||parent===seriesView?[show]:parent===collection?[movie,show]:
         type==='Movie'||parent===view?[movie,secondary,...generated]:[movie,secondary,show,...generated];
       if(query.get('genreIds'))list=list.filter(value=>'Genres' in value&&Array.isArray(value.Genres)&&value.Genres.includes(query.get('genreIds')===id(40)?'Drama':'Mystery'));
+      if(options.moviesOnly){
+        list=list.filter(value=>value.Type==='Movie');
+        const sort=query.get('sortBy')?.split(',')[0];
+        const order=query.get('sortOrder')==='Descending'?-1:1;
+        if(sort==='PremiereDate')list.sort((a,b)=>order*(Number('ProductionYear' in a?a.ProductionYear:0)-Number('ProductionYear' in b?b.ProductionYear:0)));
+        else if(sort==='DateCreated')list.sort((a,b)=>order*String('DateCreated' in a?a.DateCreated:'').localeCompare(String('DateCreated' in b?b.DateCreated:'')));
+        else list.sort((a,b)=>order*a.Name.localeCompare(b.Name));
+      }
+      if(query.get('filters')==='IsResumable')list=list.filter(value=>value.Id===film);
       items(list.filter(value=>(!blockedFilm||value.Id!==film)&&value.Name.toLowerCase().includes(search)));return;
     }
-    if(path==='/UserItems/Resume'){items([movie,installment]);return;}
+    if(path==='/UserItems/Resume'){items(options.moviesOnly?[movie]:[movie,installment]);return;}
     if(path==='/LiveTv/Channels'){items(options.hideLive?[]:[live]);return;}
     if(path==='/LiveTv/Channels/'+channel){json(options.hideLive?{}:live,options.hideLive?403:200);return;}
     if(path==='/LiveTv/Programs/'+live.CurrentProgram.Id){json(options.hideLive?{}:live.CurrentProgram,options.hideLive?403:200);return;}

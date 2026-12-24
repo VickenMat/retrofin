@@ -90,7 +90,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           const sid=randomBytes(32).toString('hex');
           sessions.set(sid,{catalog,expires:now()+sessionMs,requests:0});
           setCookie(res,sid,sessionMs/1000);
-          send(res,200,catalog.session);
+          send(res,200,{...catalog.session,coverArtwork:Boolean(options.artwork)});
         }finally{credentialRequests--;}
         return;
       }
@@ -103,17 +103,22 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
       }
       if(method!=='GET'){send(res,405,{error:'This catalog supports read-only browsing.'});return;}
       active=id?sessions.get(id):undefined;
-      if(path==='/session'){send(res,200,active?.catalog.session??null);return;}
+      if(path==='/session'){send(res,200,active?{...active.catalog.session,coverArtwork:Boolean(options.artwork)}:null);return;}
       if(!active)throw new CatalogError(401,'The Jellyfin session expired. Sign in to reconnect.');
       if(active.requests>=18)throw new CatalogError(429,'Too many catalog requests. Try again shortly.');
       active.requests++;
       try{
         const catalog=active.catalog;
-        if(path==='/home'){send(res,200,await catalog.home(signal));return;}
+        if(path==='/home'){
+          const sections=url.searchParams.get('sections');
+          send(res,200,await catalog.home(signal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
+        }
         if(path==='/items'){send(res,200,await catalog.page(url.searchParams,signal));return;}
         if(path==='/facets'){send(res,200,await catalog.facets(url.searchParams,signal));return;}
         const guide=/^\/guide\/([a-f0-9-]{36})$/.exec(path);
         if(guide){send(res,200,await catalog.guide(guide[1]!,signal));return;}
+        const supplement=/^\/supplement\/([a-f0-9-]{36})$/.exec(path);
+        if(supplement){send(res,200,await catalog.supplement(supplement[1]!,signal));return;}
         const details=/^\/item\/([a-f0-9-]{36})$/.exec(path);
         if(details){send(res,200,await catalog.detail(details[1]!,signal));return;}
         const season=/^\/episodes\/([a-f0-9-]{36})\/([a-f0-9-]{36})$/.exec(path);
@@ -127,14 +132,17 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           if(!options.artwork)throw new CatalogError(404,'Selected artwork is unavailable.');
           const size=Number(url.searchParams.get('size')??400);
           if(![192,400,640,1280].includes(size))throw new CatalogError(400,'Invalid artwork size.');
-          const access=await catalog.artworkAccess(cover[1]!,signal);
+          const edition=url.searchParams.get('edition')??undefined;
+          const access=await catalog.artworkAccess(cover[1]!,signal,edition);
           if(cover[3])sendImage(res,await options.artwork.artwork(access,cover[3],size as ArtworkSize,signal));
-          else send(res,200,await options.artwork.manifest(access,cover[1]!,size as ArtworkSize,signal));
+          else send(res,200,await options.artwork.manifest(access,cover[1]!,size as ArtworkSize,signal,edition));
           return;
         }
         const art=/^\/art\/([a-f0-9-]{36})$/.exec(path);
         if(art){
-          sendImage(res,await catalog.artwork(art[1]!,signal));return;
+          const width=Number(url.searchParams.get('w'));
+          if(url.searchParams.has('w')&&![192,320,640,1280].includes(width))throw new CatalogError(400,'Invalid image size.');
+          sendImage(res,await catalog.artwork(art[1]!,signal,width||undefined));return;
         }
         const handoff=/^\/open\/([a-f0-9-]{36})$/.exec(path);
         if(handoff){

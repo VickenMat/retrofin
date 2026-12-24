@@ -69,12 +69,15 @@ export class CatalogWire {
     }
     return response;
   }
-  async json(path:string,query:Record<string,string>,signal:AbortSignal,body?:object):Promise<Json>{
+  async value(path:string,query:Record<string,string>,signal:AbortSignal,body?:object):Promise<unknown>{
     const response=await this.response(path,query,signal,body);
     const data=await limitedBytes(response);
     if(response.status===204)return {};
-    try{return object(JSON.parse(Buffer.from(data).toString('utf8')));}
+    try{return JSON.parse(Buffer.from(data).toString('utf8'));}
     catch{throw new CatalogError(502,'The selected server did not return Jellyfin catalog data.');}
+  }
+  async json(path:string,query:Record<string,string>,signal:AbortSignal,body?:object):Promise<Json>{
+    return object(await this.value(path,query,signal,body));
   }
   async probe(signal:AbortSignal){
     const info=await this.json('System/Info/Public',{},signal);

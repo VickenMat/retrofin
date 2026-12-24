@@ -1,5 +1,6 @@
+import {SharedReads} from '../navigation/sharedReads.ts';
 import { requestLifetime } from '../navigation/requestLifetime.ts';
-import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage,GuideProgram} from './types.ts';
+import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from './types.ts';
 
 export interface Facets {
   genres?:{id:string;name:string}[];
@@ -14,8 +15,11 @@ export class ConnectionError extends Error {
 }
 export class CatalogClient {
   private cache=new Map<string,{expires:number;value:unknown}>();
-  private pending=new Map<string,{promise:Promise<unknown>;signal:AbortSignal}>();
+  private pending=new SharedReads<unknown>();
   private scope=new AbortController();
+  private hits=0;
+  private misses=0;
+  cacheInfo(){return {entries:this.cache.size,pending:this.pending.size,hits:this.hits,misses:this.misses};}
 
   async request<T>(path:string,signal?:AbortSignal,input?:object):Promise<T>{
     const request=requestLifetime(30000,[this.scope.signal,...(signal?[signal]:[])]);
@@ -35,30 +39,31 @@ export class CatalogClient {
   private read<T>(path:string,signal:AbortSignal):Promise<T>{
     const hit=this.cache.get(path);
     if(hit&&hit.expires>Date.now()){
+      this.hits++;
       this.cache.delete(path);this.cache.set(path,hit);
       return Promise.resolve(hit.value as T);
     }
-    const existing=this.pending.get(path);
-    if(existing&&!existing.signal.aborted)return existing.promise as Promise<T>;
-    const entry={signal,promise:this.request<T>(path,signal).then(value=>{
-      if(!signal.aborted){
+    this.misses++;
+    return this.pending.read(path,signal,async active=>{
+      const value=await this.request<T>(path,active);
+      if(!active.aborted){
         this.cache.set(path,{expires:Date.now()+20_000,value});
         while(this.cache.size>18)this.cache.delete(this.cache.keys().next().value!);
       }
       return value;
-    })};
-    this.pending.set(path,entry);
-    void entry.promise.finally(()=>{if(this.pending.get(path)===entry)this.pending.delete(path);}).catch(()=>{});
-    return entry.promise;
+    }) as Promise<T>;
   }
   session(){return this.request<CatalogSession|null>('/session');}
   probe(url:string){return this.request<{version:string}>('/probe',undefined,{url});}
   connect(url:string,username:string,password:string){return this.request<CatalogSession>('/connect',undefined,{url,username,password});}
   disconnect(){return this.request('/disconnect',undefined,{});}
-  home(signal:AbortSignal){return this.read<CatalogHome>('/home',signal);}
+  home(signal:AbortSignal,sections:readonly string[]){
+    return this.read<CatalogHome>('/home?'+new URLSearchParams({sections:sections.slice().sort().join(',')}),signal);
+  }
   items(params:URLSearchParams,signal:AbortSignal){return this.read<CatalogPage>('/items?'+params,signal);}
   facets(params:URLSearchParams,signal:AbortSignal){return this.read<Facets>('/facets?'+params,signal);}
   detail(id:string,signal:AbortSignal){return this.read<CatalogDetails>('/item/'+encodeURIComponent(id),signal);}
+  supplement(id:string,signal:AbortSignal){return this.read<CatalogSupplement>('/supplement/'+encodeURIComponent(id),signal);}
   guide(id:string,signal:AbortSignal){return this.request<GuideProgram[]>('/guide/'+encodeURIComponent(id),signal);}
   episodes(id:string,season:string,start:number,signal:AbortSignal){
     return this.read<EpisodePage>(`/episodes/${encodeURIComponent(id)}/${encodeURIComponent(season)}?start=${start}`,signal);

@@ -79,3 +79,24 @@ test('rejects incorrect and admin logins, blocks cross-origin writes, and expire
   assert.equal((await call('/disconnect',{})).status,200);
   assert(fixture.logouts()>=2);
 });
+
+test('variant reuse remains scoped after authorization, and server loss returns a retryable error',async t=>{
+  const {fixture,call,connect}=await setup(t);
+  const connected=await connect();
+  const session=await connected.json() as CatalogSession;
+  const page=await (await call('/items?library='+session.libraries[0].id)).json() as CatalogPage;
+  const path=page.items[0].poster!.replace('/catalog-api','')+'?w=192';
+  for(let i=0;i<2;i++){
+    const response=await call(path);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control')!,/no-store/);
+    await response.arrayBuffer();
+  }
+  assert.equal(fixture.calls.filter(request=>request.path.endsWith('/Images/Primary')).length,1);
+  fixture.blockFilm();
+  assert.equal((await call(path)).status,404);
+  // Simulate losing the connection with an unauthenticated probe to a closed fixture port.
+  const stopped=await startJellyfinFixture();
+  await stopped.close();
+  assert.equal((await call('/probe',{url:stopped.url})).status,502);
+});

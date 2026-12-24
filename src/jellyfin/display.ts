@@ -3,8 +3,9 @@ import {catalogRack,defaultControls, type CatalogControls} from './view.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 import type {FeatureShelf} from '../components/featureShelf.ts';
 import type {View} from '../data/media.ts';
+import type {HomeSection} from '../data/home.ts';
 
-export interface BrowseScope {library?:string;collection?:string; search?:string;rail?:string;favorite?:boolean;home:boolean}
+export interface BrowseScope {library?:string;collection?:string; search?:string;rail?:string;favorite?:boolean;home:boolean;homeSections?:HomeSection[]}
 export class ConnectedDisplay {
   readonly client=new CatalogClient();
   session:CatalogSession|null=null;
@@ -21,6 +22,7 @@ export class ConnectedDisplay {
   start=0;
   private nav?:AbortController;
   private paging?:AbortController;
+  private facetRequest?:AbortSignal;
   private observer?:IntersectionObserver;
   private readonly mounted=new Map<Element,AbortController>();
   private readonly visible=new Map<string,CatalogCard>();
@@ -84,7 +86,7 @@ export class ConnectedDisplay {
     this.error='';
     this.update();
     if(scope.home){
-      void this.client.home(request.signal).then(home=>{
+      void this.client.home(request.signal,scope.homeSections??[]).then(home=>{
         if(request.signal.aborted)return;
         this.home=home;
         this.visible.clear();
@@ -103,11 +105,19 @@ export class ConnectedDisplay {
       this.pending=false;
       this.update();
     }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
-    if(reset&&!scope.rail&&!scope.search&&scope.library!=='live')void this.client.facets(params,request.signal).then(facets=>{
-      if(request.signal.aborted)return;
+    if(this.filters||this.controls.group==='genre')this.loadFacets();
+  }
+  loadFacets():void{
+    const signal=this.nav?.signal;
+    if(!signal||signal.aborted||this.facets||this.facetRequest===signal||this.scope.library==='live')return;
+    this.facetRequest=signal;
+    void this.client.facets(this.params({start:'0'}),signal).then(facets=>{
+      if(signal.aborted)return;
       this.facets=facets;
       this.update();
-    }).catch(error=>{if(!request.signal.aborted&&error instanceof ConnectionError&&error.status===401)this.failure(error);});
+    }).catch(error=>{if(!signal.aborted)this.failure(error);}).finally(()=>{
+      if(this.facetRequest===signal)this.facetRequest=undefined;
+    });
   }
   async extend(forward:boolean,restore:()=>void):Promise<void>{
     if(this.pending||this.paging||!this.page)return;
@@ -135,6 +145,11 @@ export class ConnectedDisplay {
   }
   change(control:keyof CatalogControls,value:string):void{
     this.controls[control]=value;
+    if(control==='group'){
+      this.update();
+      if(value==='genre')this.loadFacets();
+      return;
+    }
     this.start=0;
     this.load(this.scope,false);
   }
@@ -154,6 +169,7 @@ export class ConnectedDisplay {
     this.resetGenres();
     const slots=root.querySelectorAll<HTMLElement>('[data-catalog-genre]');
     if(!slots.length)return;
+    let frame=0;
     this.observer=new IntersectionObserver(entries=>{
       for(const {isIntersecting,target} of entries){
         const slot=target as HTMLElement;
@@ -176,7 +192,7 @@ export class ConnectedDisplay {
           if(!slot.isConnected||request.signal.aborted)return;
           this.track(page.items);
           surface.innerHTML=catalogRack(page.items,'genre:'+genreId,view,null,features);
-          layout();
+          if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(slot.isConnected)layout();});
         }).catch(error=>{
           if(request.signal.aborted)return;
           if(error instanceof ConnectionError&&error.status===401)this.failure(error);

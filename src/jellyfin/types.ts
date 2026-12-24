@@ -22,16 +22,20 @@ export interface CatalogSession {
   account:string;
   libraries:LibraryDestination[];
   playback:boolean;
+  coverArtwork?:boolean;
 }
 export interface CatalogPage {
   items:CatalogCard[];
   next:number|null;
   total:number;
 }
+export interface CatalogEdition {id:string;title:string;resolution?:number;audio:string[];subtitles:string[];}
 export interface CatalogDetails {
+  editions?:CatalogEdition[];
   item:CatalogCard;
   seasons?:Season[];
 }
+export interface CatalogSupplement {related:CatalogCard[];extras:string[];}
 export interface EpisodePage {
   items:Episode[];
   next:number|null;

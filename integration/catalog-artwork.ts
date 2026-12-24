@@ -5,7 +5,7 @@ import {CatalogError,itemId,limitedBytes,trustedBase} from './jellyfin-wire.ts';
 
 const surfaces=['front','spine','back','disc','interior'] as const;
 type Surface=typeof surfaces[number];
-type Access={serverId:string;userId:string;mediaId:string};
+type Access={serverId:string;userId:string;mediaId:string;edition?:string};
 const unavailable=()=>new CatalogError(404,'Selected artwork is unavailable.');
 
 export class CatalogArtwork {
@@ -29,18 +29,18 @@ export class CatalogArtwork {
   }
 
   private async selected(access:Access,size:ArtworkSize,signal:AbortSignal){
-    const response=await this.fetch('v1/media/'+access.mediaId+'/manifest?size='+size,access,signal);
+    const response=await this.fetch('v1/media/'+access.mediaId+'/manifest?size='+size+(access.edition?'&editionId='+encodeURIComponent(access.edition):''),access,signal);
     const manifest=parseManifest(JSON.parse(Buffer.from(await limitedBytes(response,128*1024)).toString()),access.mediaId);
     if(manifest.availability!=='ready')throw unavailable();
     return manifest;
   }
 
-  async manifest(access:Access,id:string,size:ArtworkSize,signal:AbortSignal):Promise<ArtworkManifest>{
+  async manifest(access:Access,id:string,size:ArtworkSize,signal:AbortSignal,editionId?:string):Promise<ArtworkManifest>{
     const manifest=await this.selected(access,size,signal);
     const textures:ArtworkManifest['textures']={front:null,back:null,spine:null,disc:null,original:null};
     for(const surface of surfaces){
       const ref=manifest.textures[surface];
-      if(ref&&this.file(ref.url,surface))textures[surface]={...ref,url:`/catalog-api/cover/${id}/texture/${surface}?size=${size}`};
+      if(ref&&this.file(ref.url,surface))textures[surface]={...ref,url:`/catalog-api/cover/${id}/texture/${surface}?size=${size}${editionId?'&edition='+encodeURIComponent(editionId):''}`};
     }
     textures.insert=textures.interior;
     return {version:1,mediaId:id,suggestedCase:manifest.suggestedCase,displayCase:manifest.displayCase,
