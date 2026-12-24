@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { createCoverCatalog } from './catalog.ts';
 import { jellyfinFromEnvironment, protectedSecret } from './jellyfin-config.ts';
 import type { ProcessingProfile } from './processing.ts';
+import { acquireVolumeLease } from './volume-lease.ts';
 import { startCoverServer } from './server.ts';
 
 const localDevelopment = process.argv.includes('--local-admin');
@@ -27,6 +28,8 @@ if (token !== undefined && Buffer.byteLength(token) < 32) throw new Error('The a
 const grantPath = process.env.COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE;
 const artworkGrantSecret = grantPath ? await protectedSecret(grantPath) : undefined;
 if (artworkGrantSecret && artworkGrantSecret === token) throw new Error('Use a separate secret for Project A artwork grants');
+const dataDirectory = process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data');
+const releaseVolume = await acquireVolumeLease(dataDirectory);
 const service = await startCoverServer({
   jellyfin, token, artworkGrantSecret,
   jellyfinSetup: {
@@ -36,13 +39,16 @@ const service = await startCoverServer({
   },
   derivativeLimitMiB: Number(process.env.COVER_ENGINE_DERIVATIVE_LIMIT_MIB ?? 4096),
   publicOrigin: process.env.COVER_ENGINE_PUBLIC_ORIGIN,
-  dataDirectory: process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data'),
+  dataDirectory,
   port: Number(process.env.COVER_ENGINE_PORT ?? 3210),
   catalog,
   localDevelopment,
   generationWorkers: !process.env.COVER_ENGINE_GENERATION_WORKERS ? undefined : Number(process.env.COVER_ENGINE_GENERATION_WORKERS),
   processingProfile: process.env.COVER_ENGINE_PROFILE as ProcessingProfile | undefined,
   container: process.env.COVER_ENGINE_CONTAINER === '1'
+}).catch(error => {
+  releaseVolume();
+  throw error;
 });
 console.log(`Admin URL: ${service.url}/admin`);
 if (localDevelopment) console.log('Local development access enabled for this loopback listener.');
@@ -52,7 +58,8 @@ let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
-  await service.close();
+  try { await service.close(); }
+  finally { releaseVolume(); }
 }
 process.once('SIGTERM', () => void stop().catch(error => { console.error(error); process.exitCode = 1; }));
 process.once('SIGINT', () => void stop().catch(error => { console.error(error); process.exitCode = 1; }));

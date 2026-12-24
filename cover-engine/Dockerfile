@@ -19,5 +19,5 @@ COPY cover-engine/ ./cover-engine/
 USER node
 EXPOSE 3210
 HEALTHCHECK --interval=30s --timeout=4s --start-period=15s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:3210/health',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok) process.exit(1)}).catch(()=>process.exit(1))"
+    CMD node -e "fetch('http://127.0.0.1:'+(process.env.COVER_ENGINE_PORT||'3210')+'/health',{signal:AbortSignal.timeout(3000)}).then(r=>{if(!r.ok) process.exit(1)}).catch(()=>process.exit(1))"
 CMD ["node", "--experimental-strip-types", "cover-engine/serve.ts"]
