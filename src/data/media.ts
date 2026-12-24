@@ -1,5 +1,5 @@
 export type Kind = 'movie' | 'series';
-export type Format = 'DVD' | 'Blu-ray';
+export type Format = 'DVD' | 'Blu-ray' | 'UHD';
 export type View = 'cover' | 'spine' | 'showcase';
 
 export interface Episode { id?: string; number?:number; still?:string; positionMs?: number; title: string; duration: string; description: string; watched?: boolean; progress?: number }
@@ -10,7 +10,7 @@ export interface Title {
   id: string; name: string; kicker: string; year: number; kind: Kind;
   format: Format; genre: string; runtime: string; rating: string; synopsis: string;
   palette: string; mark: string; art: string; shelf: string;
-  chapters?: Array<string|{title:string;number?:number;time?:string}>; premiereDate?: string; seasons?: Season[]; progress?: number; positionMs?: number; resolution?: number; logo?: string; backdrop?:string; alternateBackdrop?:string; poster?:string; spinePoster?:string;
+  chapters?: Array<string|{title:string;number?:number;time?:string}>; premiereDate?: string; seasons?: Season[]; progress?: number; positionMs?: number; resolution?: number; logo?: string; backdrop?:string; alternateBackdrop?:string; poster?:string; viewerPoster?:string; spinePoster?:string;
   people?: {name:string;character?:string;portrait?:string}[]; writers?:string[]; studios?:string[]; providerLinks?:{name:string;url:string}[]; trailer?:string;
   genres?: string[]; studio?: string; director?: string; franchise?: string; tags?: string[]; status?: string; features?: string[]; videoType?: string; hdr?: string; audioLanguages?: string[]; subtitleLanguages?: string[]; communityRating?: number; criticRating?: number; dateAdded?: string; dateShowAdded?: string; dateEpisodeAdded?: string; datePlayed?: string;
 }
@@ -18,7 +18,7 @@ export interface Title {
 export const titles: Title[] = [
   { id:'night-drive', name:'Night Drive', chapters:['The Late Shift','An Unexpected Turn','The Road Remembers','First Light'], kicker:'THE ROAD REMEMBERS', year:1987, kind:'movie', format:'Blu-ray', genre:'Thriller', runtime:'1h 48m', rating:'PG-13', synopsis:'A radio host takes the late shift through a city that seems to know every turn before she makes it. One wrong exit becomes a journey through secrets left behind.', palette:'violet', mark:'ND', art:'road', shelf:'Featured tonight', progress:43, positionMs:2786400 },
   { id:'moon-garden', name:'The Moon Garden', kicker:'SOMEWHERE, WE BLOOM', year:1994, kind:'movie', format:'DVD', genre:'Fantasy', runtime:'1h 56m', rating:'PG', synopsis:'Two siblings discover a garden that appears only after sunset, and a map of constellations hidden beneath its paths.', palette:'green', mark:'MG', art:'moon', shelf:'Featured tonight' },
-  { id:'glass-ocean', name:'Glass Ocean', kicker:'BENEATH THE STILLNESS', year:2002, kind:'movie', format:'Blu-ray', genre:'Drama', runtime:'2h 03m', rating:'PG-13', synopsis:'A marine photographer returns to her coastal hometown and finds a lost message sealed in a glass buoy.', palette:'teal', mark:'GO', art:'waves', shelf:'Featured tonight', progress:68, positionMs:5018400 },
+  { id:'glass-ocean', name:'Glass Ocean', kicker:'BENEATH THE STILLNESS', year:2002, kind:'movie', format:'DVD', genre:'Drama', runtime:'2h 03m', rating:'PG-13', synopsis:'A marine photographer returns to her coastal hometown and finds a lost message sealed in a glass buoy.', palette:'teal', mark:'GO', art:'waves', shelf:'Featured tonight', progress:68, positionMs:5018400 },
   { id:'last-broadcast', name:'The Last Broadcast', kicker:'STAY TUNED', year:1979, kind:'movie', format:'DVD', genre:'Mystery', runtime:'1h 37m', rating:'PG', synopsis:'During the final night of a small-town radio station, callers begin describing events that have not happened yet.', palette:'rust', mark:'LB', art:'sun', shelf:'Featured tonight' },
   { id:'silverline', name:'Silverline', kicker:'NO FINAL STOP', year:2023, kind:'movie', format:'Blu-ray', genre:'Science fiction', runtime:'2h 11m', rating:'PG-13', synopsis:'A night train crosses a continent where the stations have vanished. Its passengers must decide where home really is.', palette:'blue', mark:'SL', art:'lines', shelf:'Featured tonight' },
   { id:'paper-stars', name:'Paper Stars', kicker:'A STORY WORTH KEEPING', year:1991, kind:'movie', format:'DVD', genre:'Adventure', runtime:'1h 42m', rating:'PG', synopsis:'A young cartographer follows a trail of folded paper stars to find a place missing from every map.', palette:'gold', mark:'PS', art:'stars', shelf:'Featured tonight' },
@@ -59,9 +59,7 @@ for (const [index,item] of titles.entries()) {
 
 
 export function visualFormat(item: Title, manualOverride?: Format): Format {
-  if (manualOverride) return manualOverride;
-  if (item.kind === 'series') return item.format;
-  return (item.resolution ?? 0) >= 2160 ? 'Blu-ray' : 'DVD';
+  return manualOverride??item.format;
 }
 
 export function selectTitles(query: string, library: 'all' | Kind, collection = titles): Title[] {

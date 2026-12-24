@@ -24,12 +24,14 @@ test('series details include physical seasons and episode information', () => {
 test('metadata is escaped before rendering', () => {
   assert.equal(escapeHtml('<script>"&'), '&lt;script&gt;&quot;&amp;');
 });
-test('movie case convention follows resolution and accepts an override', () => {
+test('movie case uses packaging regardless of resolution and accepts an override', () => {
   const hd = titles.find(item => item.id === 'glass-ocean')!;
   const uhd = titles.find(item => item.id === 'night-drive')!;
   assert.equal(visualFormat(hd), 'DVD');
   assert.equal(visualFormat(uhd), 'Blu-ray');
+  assert.equal(visualFormat({...hd,resolution:2160}), 'DVD');
   assert.equal(visualFormat(hd, 'Blu-ray'), 'Blu-ray');
+  assert.equal(visualFormat(hd, 'UHD'), 'UHD');
 });
 test('library opens on shelves without introductory hero', () => {
   const html = homeView(titles, 'cover', '');

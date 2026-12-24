@@ -6,7 +6,7 @@ export const caseDisplayRatio = 190 / 135;
 export const caseDisplayHeight = Math.round(caseWidthPx * caseDisplayRatio);
 
 export function caseGeometry(format: Format) {
-  const dimensions = format === 'Blu-ray'
+  const dimensions = format !== 'DVD'
     ? { widthMm:135, heightMm:170, depthMm:12.5 }
     : { widthMm:135, heightMm:190, depthMm:14 };
   return {

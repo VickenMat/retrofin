@@ -1,5 +1,3 @@
-import { escapeHtml } from './html.ts';
-
 const icons = {
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   profile:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
@@ -17,7 +15,7 @@ function icon(type:keyof typeof icons):string {
   return `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">${icons[type]}</svg>`;
 }
 
-export function headerControls(query:string, searchOpen:boolean, menuOpen:boolean, connected=false):string {
+export function headerControls(_query:string, searchOpen:boolean, menuOpen:boolean, connected=false):string {
   const menuButton = (label:string,symbol:keyof typeof icons,attributes:string,placeholder=false) =>
     `<button role="menuitem" ${attributes}>${icon(symbol)}<span>${label}</span>${placeholder?'<small>Connect</small>':''}</button>`;
   return `<div class="header-end">
@@ -41,6 +39,7 @@ export function headerControls(query:string, searchOpen:boolean, menuOpen:boolea
   </div>
   <form id="header-search" class="header-search" role="search" aria-label="Library search" ${searchOpen?'':'hidden'}>
     <label class="sr-only" for="library-search">Search your collection</label>
-    <input id="library-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search your collection" value="${escapeHtml(query)}">
+    <input id="library-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search your collection" autocomplete="off">
+    <div id="search-suggestions"></div>
   </form>`;
 }

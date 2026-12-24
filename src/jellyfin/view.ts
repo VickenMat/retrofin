@@ -67,8 +67,8 @@ function options(label:string,name:keyof CatalogControls,value:string,items:read
   return `<label>${e(label)} <select data-catalog-control="${name}">${items.map(([id,label])=>`<option value="${e(id)}" ${value===id?'selected':''}>${e(label)}</option>`).join('')}</select></label>`;
 }
 export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
-    features:FeatureShelf; capacity:number; start:number; pending:boolean; filters:boolean; rail:string}):string{
-  const {name,library,page,facets,controls,view,focus,features,capacity,start,pending,filters,rail}=args;
+    features:FeatureShelf; capacity:number; start:number; pending:boolean; filters:boolean; rail:string;search?:boolean}):string{
+  const {name,library,page,facets,controls,view,focus,features,capacity,start,pending,filters,rail,search}=args;
   const isLive=library?.kind==='live';
   const rowKey=rail==='continue'?'continue':'catalog-wall';
   const sorts: [string,string][]=[['name','Name'],['added','Date added'],['premiere','Release date'],['rating','Community rating'],['critic','Critic rating'],['played','Date played'],['runtime','Runtime'],['parental','Parental rating']];
@@ -80,16 +80,16 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
     ${options('Genre','genreId',controls.genreId,[['','All'],...(facets?.genres??[]).map(genre=>[genre.id,genre.name] as [string,string])])}
     ${filter('year','Year',facets?.years)}${filter('rating','Parental rating',facets?.ratings)}${filter('tag','Tags',facets?.tags)}
     ${filter('audio','Audio language',facets?.audio)}${filter('subtitle','Subtitle language',facets?.subtitle)}</div>`:'';
-  const grouped=controls.group==='genre'&&!controls.genreId&&!controls.state&&!controls.year&&!controls.rating&&!controls.tag&&!controls.audio&&!controls.subtitle&&facets?.genres?.length;
+  const grouped=!search&&controls.group==='genre'&&!controls.genreId&&!controls.state&&!controls.year&&!controls.rating&&!controls.tag&&!controls.audio&&!controls.subtitle&&facets?.genres?.length;
   const content=grouped?facets!.genres!.map((genre,index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-genre="${e(genre.id)}">
     ${shelfHeader(genre.name,`<button data-catalog-genre-view="${e(genre.id)}">View all</button>`)}<div data-genre-items class="catalog-genre-placeholder"></div></section>`).join(''):
     page?.items.length?(view==='showcase'?feature(page.items,rowKey,focus,features):
       renderWall(page.items,0,page.items.length,capacity,view,item=>catalogCard(item,rowKey,view,focus===(rowKey+':'+item.id)||!focus&&item===page.items[0]?0:-1))):'';
-  return frame(`<div class="collection-head"><h1>${e(name)}${page?` <span class="count">${page.total.toLocaleString()} ${page.total===1?"title":"titles"}</span>`:""}</h1><div class="catalog-actions">
+  return frame(`<div class="collection-head ${search?'catalog-search-results':''}"><h1 tabindex="-1">${e(name)}${page?` <span class="count">${page.total.toLocaleString()} ${page.total===1?"title":"titles"}</span>`:""}</h1><div class="catalog-actions">
     ${viewSwitch(view)}${!isLive?`${options('Sort','sort',controls.sort,sorts)}
       <button data-catalog-order aria-label="${controls.direction==='asc'?'Ascending':'Descending'} order">${controls.direction==='asc'?'A–Z':'Z–A'}</button>
       <button data-catalog-filters aria-expanded="${filters}">Filters</button>
-      ${!rail?options('Shelves','group',controls.group,[['','All titles'],['genre','Genres']]):''}`:''}</div></div>
+      ${!rail&&!search?options('Shelves','group',controls.group,[['','All titles'],['genre','Genres']]):''}`:''}</div></div>
     ${isLive&&page?.items.length?'<details class="live-guide" data-connected-guide><summary>Program guide</summary>'+
       '<label>Channel <select data-guide-channel>'+page.items.map(item=>'<option value="'+e(item.id)+'">'+
       (item.channelNumber?e(item.channelNumber)+' · ':'')+e(item.title)+'</option>').join('')+

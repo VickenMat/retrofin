@@ -121,7 +121,7 @@ export function browseView(options: BrowseOptions): string {
     item.genre.toLowerCase().includes(search)||item.kicker.toLowerCase().includes(search);
   const collection=collections.find(item=>item.id===collectionId);
   const home=section==='home'&&!search;
-  const isLibrary=Boolean(!search&&(section==='movies'||section==='series'||collection));
+  const isLibrary=Boolean(search||section==='movies'||section==='series'||collection);
   const prefs=options.prefs;
   const context:QueryContext={favorites,watched,artwork:options.artwork,overrides,allGenres:options.allGenres,genreOverrides:options.genreOverrides};
   const scope=new Map<Title['kind'],readonly LibraryDestination[]>([
@@ -141,7 +141,7 @@ export function browseView(options: BrowseOptions): string {
   const destinationItems=destination==='collections'?collections.filter(entry=>!library?.itemIds||library.itemIds.has(entry.id)):
     destination==='live'?channels.filter(entry=>!library?.itemIds||library.itemIds.has(entry.id)):[];
   const entries=destinationItems.slice().sort((a,b)=>(prefs.descending?-1:1)*nameOrder.compare(a.name,b.name)||nameOrder.compare(a.id,b.id));
-  const wall=Boolean(destination||isLibrary&&(prefs.groupBy==='none'||hasActiveFilters(prefs)));
+  const wall=Boolean(search||destination||isLibrary&&(prefs.groupBy==='none'||hasActiveFilters(prefs)));
   const groups=isLibrary&&!wall?bucketCatalog(filtered,prefs.groupBy,context):[];
   const sortedWall=isLibrary&&wall?sortCatalog(filtered,prefs.sortBy,prefs.descending,context):[];
   options.genreShelves?.clear();
@@ -226,6 +226,6 @@ export function browseView(options: BrowseOptions): string {
   const count=destination?entries.length:isLibrary?filtered.length:source.length;
   const libraryUi=isLibrary?libraryControls(source,prefs,context,panel,section==='series'?'series':'movies'):null;
   const controls=isLibrary||destination||!home
-    ?`<div class="collection-head"><div><h1>${escapeHtml(title)} <span class="count">${count} ${count===1?'title':'titles'}</span></h1></div>${libraryUi?.toolbar??(!destination?viewSwitch(options.view):'')}</div>`:'';
+    ?`<div class="collection-head"><div><h1 tabindex="-1">${escapeHtml(title)} <span class="count">${count} ${count===1?'title':'titles'}</span></h1></div>${libraryUi?.toolbar??(!destination?viewSwitch(options.view):'')}</div>`:'';
   return `<main id="main" class="home immersive-home ${wall&&prefs.view!=='showcase'?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;
 }

@@ -1,4 +1,4 @@
-import { caseArt, mediaBackdrops } from '../artwork/caseArt.ts';
+import { caseArt,mediaThumbnail, mediaBackdrops } from '../artwork/caseArt.ts';
 import type { Title } from '../data/media.ts';
 import { escapeHtml } from './html.ts';
 
@@ -16,12 +16,13 @@ function guideRows(item:Title,seasonNumber:number) {
 export function caseInsert(item:Title,seasonNumber:number,expanded=false):string {
   const season=item.seasons?.find(entry=>entry.number===seasonNumber);
   const artwork=caseArt(item,season);
-  const art=artwork.front??mediaBackdrops(item)[0];
+  const art=mediaThumbnail(artwork.front??mediaBackdrops(item)[0],192);
   const rows=guideRows(item,seasonNumber);
   const guide=rows.length?item.kind==='series'?'Episode guide':'Chapter guide':'';
   const meta=[item.kind==='series'?`Season ${seasonNumber}`:item.year||'',item.runtime].filter(Boolean).join(' · ');
   const page=`<div class="booklet-print ${guide?'has-guide':'art-leaf'}">
     <div class="booklet-art">${art?`<img src="${escapeHtml(art)}" alt="" draggable="false" loading="lazy" decoding="async">`:''}<strong>${escapeHtml(item.name)}</strong></div>
+    ${!guide&&(item.director||item.studio||item.synopsis)?`<div class="booklet-notes">${item.director||item.studio?`<strong>${escapeHtml([item.director,item.studio].filter(Boolean).join(' · '))}</strong>`:''}${item.synopsis?`<p>${escapeHtml(item.synopsis)}</p>`:''}</div>`:''}
     ${guide?`<div class="booklet-caption"><span>${guide}</span><span>${escapeHtml(meta)}</span></div>
     <ol>${(expanded?rows:rows.slice(0,6)).map(row=>`<li><span>${String(row.number).padStart(2,'0')}</span><span>${escapeHtml(row.title)}</span>${row.caption?`<small>${escapeHtml(row.caption)}</small>`:''}</li>`).join('')}</ol>`:''}
     <div class="booklet-colophon"><span>${escapeHtml(guide?item.name:[item.director,item.studio].filter(Boolean).join(' · ')||item.name)}</span><span>${escapeHtml(guide?item.format:meta)}</span></div>

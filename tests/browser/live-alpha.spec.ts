@@ -54,7 +54,18 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         await expect(page.getByRole('heading',{name:'Harbor and Mountain'})).toBeVisible();
         await page.getByRole('button',{name:'Filters',exact:true}).click();
         await expect(page.getByRole('combobox',{name:'Genre',exact:true})).toBeVisible();
-        await page.getByRole('button',{name:/View Orchard Signal/}).click();
+        let releaseArtwork!:()=>void;
+        const delayed=new Promise<void>(resolve=>{releaseArtwork=resolve;});
+        await page.route('**/catalog-api/cover/*/manifest?*',async route=>{
+          if(!route.request().url().includes('size=320'))await delayed;
+          await route.continue().catch(()=>{});
+        });
+        try{
+          await page.getByRole('button',{name:/View Orchard Signal/}).click();
+          await expect(page.getByRole('heading',{name:'Orchard Signal',exact:true})).toBeVisible();
+          await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/catalog-api\/art\//);
+          await expect(page.locator('.back-copy')).toContainText('Orchard Signal');
+        }finally{releaseArtwork();}
         const texture=page.locator('.viewer-cover .authentic-front');
         await expect(texture).toHaveAttribute('src',/\/catalog-api\/cover\/[a-f0-9-]+\/texture\/front\?size=1280/);
         await expect.poll(()=>texture.evaluate((image:HTMLImageElement)=>image.naturalWidth)).toBeGreaterThan(0);

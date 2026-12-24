@@ -2,7 +2,7 @@ import { relatedTitles, shelves, visualFormat, type Format, type Title, type Vie
 import { caseInsert } from './booklet.ts';
 import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
-import { caseArt, mediaBackdrops, mediaImage } from '../artwork/caseArt.ts';
+import { caseArt, mediaBackdrops, mediaImage, mediaThumbnail } from '../artwork/caseArt.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
 import type {CatalogCard,CatalogEdition} from '../jellyfin/types.ts';
 import { shelfHeader } from './shelfHeader.ts';
@@ -19,7 +19,7 @@ const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast',
 
 export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster), viewer=false): string {
   const fallback=authentic?.startsWith('/catalog-api/cover/')?mediaImage(item.poster):null;
-  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''}" style="${artPosition(item)}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>RETROFIN · ${item.year}</i></span>${viewer&&fallback?`<img class="front-fallback" draggable="false" src="${escapeHtml(fallback)}"${responsivePoster(fallback,false)} alt="" decoding="async"/>`:''}${authentic ? `<img class="authentic-front" draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="lazy" decoding="async"/>` : ''}</span>`;
 }
 
 function responsivePoster(url:string,viewer:boolean):string{
@@ -29,19 +29,22 @@ function responsivePoster(url:string,viewer:boolean):string{
   return ' srcset="'+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'(max-width: 580px) 115px, 190px')+'"';
 }
 
-export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.suggestedCase): Format {
+export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.displayCase??(item.connected?undefined:getArtwork(item.id)?.suggestedCase)): Format {
   if (override) return override;
   if (suggested==='dvd') return 'DVD';
   if (suggested==='bluray') return 'Blu-ray';
+  if (suggested==='uhd') return 'UHD';
   return visualFormat(item);
 }
+export const caseLabel=(format:Format)=>format==='UHD'?'4K ULTRA HD':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO';
+const shellType=(format:Format)=>format==='UHD'?'uhd':format==='Blu-ray'?'bluray':'dvd';
 type CaseAction='data-open'|'data-resume'|'data-collection'|'data-catalog-collection'|'data-channel'|'data-native-item';
-function shelfCase({id,key,label,tabIndex,action,size='',bluray=false,header,art,spine='',overlay='',meta}:{
-  id:string;key:string;label:string;tabIndex:number;action:CaseAction;size?:string;bluray?:boolean;
+function shelfCase({id,key,label,tabIndex,action,size='',format='DVD',header,art,spine='',overlay='',meta}:{
+  id:string;key:string;label:string;tabIndex:number;action:CaseAction;size?:string;format?:Format;
   header:string;art:string;spine?:string;overlay?:string;meta:string;
 }):string{
   return '<button class="media-card browse-target '+size+'" '+action+'="'+escapeHtml(id)+'" data-focus-key="'+escapeHtml(key)+
-    '" tabindex="'+tabIndex+'" aria-label="'+label+'"><span class="case-shell '+(bluray?'bluray':'dvd')+'"><span class="case-top">'+header+
+    '" tabindex="'+tabIndex+'" aria-label="'+label+'"><span class="case-shell '+shellType(format)+'"><span class="case-top">'+header+
     '</span>'+art+'<span class="case-spine">'+spine+'</span>'+overlay+'</span>'+meta+'</button>';
 }
 
@@ -69,7 +72,7 @@ export function categoryCase(args:{
 }
 
 export function mediaCard(item: Title, size = '', override?: Format, tabIndex = -1, focusKey = item.id, resume?: ResumeEntry, view:View='cover'): string {
-  const bluray = displayFormat(item,override)==='Blu-ray';
+  const format=displayFormat(item,override);
   const name = escapeHtml(item.name);
   const label = resume ? `Resume ${name}${resume.episode ? `, ${escapeHtml(resume.episode)}` : ''}, ${resume.progress}% watched${item.connected?'':' (demo)'}` : `View ${name}${item.year?`, ${item.year}`:''}`;
   const remaining = resume?.remaining ? `${resume.remaining} left` : `${resume?.progress}% watched`;
@@ -83,8 +86,8 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
     view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
     view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
   return shelfCase({id:item.id,key:focusKey,label,tabIndex,action:resume?'data-resume':'data-open',size:size+(resume?' continue-card':''),
-    bluray,header:bluray?'BLU-RAY':'DVD VIDEO',art:view==='spine'?'':cover(item),spine:spineImage+'<b>'+name+'</b><em>'+
-    (bluray?'B':'D')+'</em>',meta,overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
+    format,header:caseLabel(format),art:view==='spine'?'':cover(item),spine:spineImage+'<b>'+name+'</b><em>'+
+    (format==='UHD'?'U':format==='Blu-ray'?'B':'D')+'</em>',meta,overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
 }
 
 export function homeView(items: Title[], view: View, query: string, section = 'Home', overrides: Record<string, Format> = {}): string {
@@ -154,7 +157,12 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   const geometry = caseGeometry(format);
   const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
   const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
-  const {front,back,spine,disc,interior}=caseArt(item,item.seasons?.find(season=>season.number===seasonNumber));
+  const season=item.seasons?.find(season=>season.number===seasonNumber);
+  const {front:regularFront,back,spine,disc,interior}=caseArt(item,season);
+  const approvedFront=artworkUrl(season?.id??item.id,'front')??artworkUrl(item.id,'front');
+  const front=approvedFront || (season?.artwork?null:mediaImage(item.viewerPoster)) || regularFront;
+  const fallbackBack=item.connected?mediaThumbnail(item.poster,320):undefined;
+  const facts=[item.year||'',item.runtime,item.rating].filter(Boolean).join(' · ');
   const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
   const styles = [
     `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
@@ -166,20 +174,21 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
       <div class="viewer-floor" aria-hidden="true"></div>
       <div class="case-interaction" tabindex="0" role="button" aria-label="${escapeHtml(item.name)} case" aria-pressed="${isOpen}">
         <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
-          <div class="viewer-case ${format==='DVD'?'dvd':'bluray'} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${front?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
+          <div class="viewer-case ${shellType(format)} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${approvedFront?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
               ${wrapUrl ? `<img draggable="false" class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
+              ${fallbackBack?`<img draggable="false" class="back-fallback" src="${escapeHtml(fallbackBack)}" alt="" loading="lazy" decoding="async">`:''}
               ${back ? `<img draggable="false" class="authentic-back" src="${escapeHtml(back)}" alt="" decoding="async"/>` : ''}
-              <div class="back-copy">${mediaArtIds.includes(item.id)?'<small>RETROFIN ORIGINAL</small>':''}<h3>${escapeHtml(item.name)}</h3><p>${escapeHtml(item.synopsis)}</p><small>${item.year} · ${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</small></div>
+              <div class="back-copy">${mediaArtIds.includes(item.id)?'<small>RETROFIN ORIGINAL</small>':''}<h3>${escapeHtml(item.name)}</h3>${item.synopsis?`<p>${escapeHtml(item.synopsis)}</p>`:''}<small>${escapeHtml(facts)}</small></div>
             </div></div>
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
-              <div class="disc" style="${artPosition(item)}">${disc ? `<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt=""/>` : '<small>Unprinted disc</small>'}</div>
+              <div class="disc" style="${artPosition(item)}"><strong class="basic-disc-label">${escapeHtml(item.name)}</strong>${disc?`<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt="" loading="lazy" decoding="async">`:''}</div>
             </div>
             <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
-              <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':format==='Blu-ray'?'BLU-RAY':'DVD VIDEO'}</div>
+              <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':caseLabel(format)}</div>
               ${cover(item,front,true)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
             </div></div>
-            <div class="viewer-spine">${spine||wrapUrl?'':escapeHtml(item.name)}</div><div class="viewer-top"></div>
+            <div class="viewer-spine"><span>${wrapUrl?'':escapeHtml(item.name)}</span>${spine?`<img class="viewer-spine-art" src="${escapeHtml(spine)}" alt="" draggable="false" decoding="async"/>`:''}</div><div class="viewer-top"></div>
             <div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div>
           </div>
         </div></div>
@@ -227,7 +236,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
       ${caseViewer(item,format,seasonNumber,angle,isOpen,staticView,wrapUrl,cropBounds)}
       <article class="detail-info">
         ${genres?`<p class="detail-overline">${escapeHtml(genres)}</p>`:''}
-        <h1>${logo?`<img class="detail-logo" src="${escapeHtml(logo)}" alt="${escapeHtml(item.name)}"/>`:escapeHtml(item.name)}</h1>
+        <h1><span class="detail-title-text">${escapeHtml(item.name)}</span>${logo?`<img class="detail-logo" src="${escapeHtml(logo)}" alt="" aria-hidden="true" decoding="async">`:''}</h1>
         <div class="detail-metadata">${[item.year||'',item.rating,item.runtime].filter(Boolean).map(value=>`<span>${escapeHtml(String(value))}</span>`).join('')}
           ${item.communityRating===undefined?'':`<span aria-label="Community rating ${item.communityRating.toFixed(1)} out of 10">★ ${item.communityRating.toFixed(1)}</span>`}
           ${item.criticRating===undefined?'':`<span aria-label="Critic rating ${item.criticRating} percent">${item.criticRating}% critics</span>`}
@@ -244,7 +253,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${catalog?.editions&&catalog.editions.length>1?`<label class="catalog-edition">Case edition <select data-catalog-edition>
           <option value="">Default</option>${catalog.editions.map(option=>`<option value="${escapeHtml(option.id)}" ${edition?.id===option.id?'selected':''}>${escapeHtml(option.title)}${option.resolution?' · '+option.resolution+'p':''}</option>`).join('')}</select></label>`:''}
         ${item.tagline?`<p class="detail-tagline">${escapeHtml(item.tagline)}</p>`: ''}
-        ${item.synopsis?`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
+        ${item.synopsis?item.synopsis.length>420?`<details class="detail-synopsis"><summary>Synopsis</summary><p class="synopsis">${escapeHtml(item.synopsis)}</p></details>`:`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
         ${credits.length?`<dl class="screening-credits">${credits.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`:''}
         <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
           ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
@@ -283,7 +292,7 @@ export function settingsView(material: string, light: number, accent: string, ca
   }
   if (!category || category === 'Artwork') {
     const titleChoices = titlesForSettings.slice(0,200).map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
-    cards.overrides = `<section class="settings-card"><h3>Case overrides</h3><p>Resolution suggests a visual case. Your choice takes priority.</p><label>Title<select data-override-title><option value="">Choose a title</option>${titleChoices}</select></label><label>Case type<select data-override-format><option value="auto">Automatic</option><option value="DVD">Black DVD</option><option value="Blu-ray">Blue Blu-ray</option></select></label><p class="setting-status">${Object.keys(overrides).length} manual override${Object.keys(overrides).length === 1 ? '' : 's'}</p></section>`;
+    cards.overrides = `<section class="settings-card"><h3>Case overrides</h3><p>Choose a presentation for titles with known packaging preferences.</p><label>Title<select data-override-title><option value="">Choose a title</option>${titleChoices}</select></label><label>Case type<select data-override-format><option value="auto">Automatic</option><option value="DVD">Black DVD</option><option value="Blu-ray">Blue Blu-ray</option><option value="UHD">Black UHD</option></select></label><p class="setting-status">${Object.keys(overrides).length} manual override${Object.keys(overrides).length === 1 ? '' : 's'}</p></section>`;
     cards.wrap = `<section class="settings-card wrap-settings"><h3>Local full-wrap test</h3><p>Choose a title and a local image to preview in this browser session.</p><label>Title<select data-wrap-title><option value="">Choose a title</option>${titlesForSettings.slice(0,200).map(item => `<option value="${escapeHtml(item.id)}" ${wrapTitle === item.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label><label>Full-wrap image<input type="file" accept="image/png,image/jpeg,image/webp" data-wrap-file/></label><span class="setting-status">Back · spine · front layout</span><label>Back edge (%)<input type="number" min="30" max="60" step="0.01" value="${crop.backEnd}" data-crop="backEnd"/></label><label>Spine edge (%)<input type="number" min="32" max="70" step="0.01" value="${crop.spineEnd}" data-crop="spineEnd"/></label></section>`;
   }
   if (!category || category === 'TV Mode') cards.television = `<section class="settings-card"><h3>Presentation mode</h3><p>Select desktop or television viewing independently of screen resolution.</p><label>Interface scale<select data-presentation-mode><option value="desktop" ${mode==='desktop'?'selected':''}>Desktop</option><option value="tenfoot" ${mode==='tenfoot'?'selected':''}>10-Foot Mode</option></select></label><p>Directional controls work in both modes. A connected gamepad can suggest 10-Foot Mode until you choose a mode manually.</p></section>`;

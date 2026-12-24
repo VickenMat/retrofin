@@ -60,6 +60,12 @@ export class CatalogClient {
   home(signal:AbortSignal,sections:readonly string[]){
     return this.read<CatalogHome>('/home?'+new URLSearchParams({sections:sections.slice().sort().join(',')}),signal);
   }
+  private suggestionPath(query:string){return '/suggest?'+new URLSearchParams({q:query.toLocaleLowerCase()});}
+  suggestions(query:string,signal:AbortSignal){return this.read<CatalogPage>(this.suggestionPath(query),signal);}
+  cachedSuggestions(query:string):CatalogPage|undefined{
+    const entry=this.cache.get(this.suggestionPath(query));
+    return entry&&entry.expires>Date.now()?entry.value as CatalogPage:undefined;
+  }
   items(params:URLSearchParams,signal:AbortSignal){return this.read<CatalogPage>('/items?'+params,signal);}
   facets(params:URLSearchParams,signal:AbortSignal){return this.read<Facets>('/facets?'+params,signal);}
   detail(id:string,signal:AbortSignal){return this.read<CatalogDetails>('/item/'+encodeURIComponent(id),signal);}

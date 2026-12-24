@@ -14,7 +14,7 @@ import { titles, type Format, type Season, type Title, type View } from './data/
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
 import { caseInsert } from './components/booklet.ts';
-import { cover, detailView, episodeRows, escapeHtml, settingsView } from './components/render.ts';
+import { artPosition, caseLabel, cover, detailView, displayFormat, episodeRows, escapeHtml, settingsView } from './components/render.ts';
 import { discLaunch, launchDuration, launchPreference, paintLaunchArtwork } from './components/discLaunch.ts';
 import { CaseMotion, type CasePose } from './components/caseMotion.ts';
 import { reflowWall, shelfCapacity, shelfInsets, sizeHorizontalShelves } from './components/shelfLayout.ts';
@@ -24,14 +24,17 @@ import { headerControls } from './components/header.ts';
 import { GenreShelves } from './components/genreShelves.ts';
 import { FeatureShelf } from './components/featureShelf.ts';
 import { bindShelfGestures } from './components/shelfGestures.ts';
+import {SearchOverlay,type SearchHit} from './components/searchOverlay.ts';
+import {mediaThumbnail} from './artwork/caseArt.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
-import { caseArt, mediaImage } from './artwork/caseArt.ts';
+import { caseArt, mediaBackdrops, mediaImage } from './artwork/caseArt.ts';
+import {ConnectionError} from './jellyfin/client.ts';
 import { ConnectedDisplay } from './jellyfin/display.ts';
 import { catalogHome, catalogLibrary, catalogRack, connectionView, type CatalogControls } from './jellyfin/view.ts';
-import type { CatalogDetails, CatalogSession } from './jellyfin/types.ts';
+import type { CatalogCard, CatalogDetails, CatalogSession } from './jellyfin/types.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, sortNames, type SortBy, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
 import { settingsNavigation, refinementSettings, type Preset, type SettingsCategory } from './components/refinementSettings.ts';
@@ -58,18 +61,22 @@ app.addEventListener('load',event=>{
   const image=event.target as HTMLElement;
   if(image.classList?.contains('authentic-front'))image.closest('.cover-art')?.classList.add('art-loaded');
   if(image.classList?.contains('authentic-spine'))image.closest('.case-spine')?.classList.add('spine-loaded');
+  if(image.classList?.contains('detail-logo'))image.closest('h1')?.classList.add('logo-ready');
+  if(image.classList?.contains('viewer-spine-art'))image.closest('.viewer-spine')?.classList.add('approved-spine');
+  if(image.classList?.contains('authentic-back'))image.closest('.back-art')?.classList.add('approved-back');
+  if(image.classList?.contains('authentic-disc'))image.closest('.disc')?.classList.add('approved-disc');
 },true);
 app.addEventListener('error',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement))return;
-  if(image.matches('.detail-logo')){image.replaceWith(document.createTextNode(image.alt));return;}
+  if(image.matches('.detail-logo')){image.remove();return;}
   if(image.hasAttribute('data-insert-art')){image.parentElement?.remove();return;}
   if(image.dataset.backdrops){
     const fallbacks:string[]=JSON.parse(image.dataset.backdrops);
     const next=fallbacks.shift();
     if(next){image.dataset.backdrops=JSON.stringify(fallbacks);image.src=next;return;}
     image.remove();
-  }else if(image.matches('.authentic-front,.authentic-back,.authentic-disc,.authentic-spine,.preview-spine')){
+  }else if(image.matches('.authentic-front,.authentic-back,.authentic-disc,.authentic-spine,.viewer-spine-art,.preview-spine')){
     const fallback=mediaImage(image.dataset.artworkFallback);
     if(fallback){delete image.dataset.artworkFallback;image.removeAttribute('srcset');image.src=fallback;}
     else image.remove();
@@ -133,6 +140,26 @@ async function loadDetailArtwork(id: string): Promise<void> {
     const {front,back,spine,disc,interior,insert}=decoded.textures;
     if(controller.signal.aborted||scoped!==connected.engaged||state.selected!==id||!(front||back||spine||disc||interior||insert))return;
     setArtwork(id,decoded);
+    if(scoped&&connectedDetails?.item.media){
+      const item=connectedDetails.item.media;
+      if(!connectedEdition&&decoded.displayCase){
+        const format=displayFormat(item);
+        connected.rememberFormat(id,format);
+        item.format=format;
+        const shown=displayFormat(item,settings.overrides[id]);
+        const shell=shown==='UHD'?'uhd':shown==='Blu-ray'?'bluray':'dvd';
+        for(const card of savedBrowse?.querySelectorAll(`[data-open="${CSS.escape(id)}"],[data-resume="${CSS.escape(id)}"]`)??[]){
+          card.querySelector('.case-shell')?.classList.remove('dvd','bluray','uhd');
+          card.querySelector('.case-shell')?.classList.add(shell);
+          const label=card.querySelector('.case-top');
+          if(label)label.textContent=caseLabel(shown);
+          const spine=card.querySelector('.case-spine em');
+          if(spine)spine.textContent=shown==='UHD'?'U':shown==='Blu-ray'?'B':'D';
+        }
+      }
+      patchConnectedCase(item);
+      return;
+    }
     const active = document.activeElement as HTMLElement;
     const control = active.hasAttribute('data-open-case')?'[data-open-case]':active.hasAttribute('data-back')?'[data-back]':active.hasAttribute('data-catalog-edition')?'[data-catalog-edition]':'';
     const inspecting = active.classList.contains('case-interaction');
@@ -236,7 +263,34 @@ let episodeNext:number|null=null;
 let collectionName='';
 let connectedRail='';
 let connectionWorking=false;
-let connectedSearchTimer=0;
+function suggestCards(items:CatalogCard[]):SearchHit[]{
+  connected.track(items);
+  return items.map(item=>({id:item.id,title:item.title,year:item.media?.year,kind:item.kind,poster:mediaThumbnail(item.poster,96)}));
+}
+const searchOverlay=new SearchOverlay(app,async (query,signal)=>{
+  if(connected.engaged){
+    if(!connected.session)return [];
+    try{
+      const results=await connected.client.suggestions(query,signal);
+      return signal.aborted?[]:suggestCards(results.items);
+    }catch(error){
+      if(!signal.aborted&&error instanceof ConnectionError&&error.status===401)connected.failure(error);
+      throw error;
+    }
+  }
+  const needle=query.toLocaleLowerCase();
+  const results:SearchHit[]=[];
+  for(const item of titles){
+    if(!item.name.toLocaleLowerCase().includes(needle)||!canBrowseTitle(item,libraries))continue;
+    results.push({id:item.id,title:item.name,year:item.year,kind:item.kind,poster:mediaImage(item.poster)??publicTextureUrl(getArtwork(item.id)?.textures.front)??undefined,art:artPosition(item)});
+    if(results.length===6)break;
+  }
+  return results;
+},query=>{
+  if(!connected.session)return;
+  const results=connected.client.cachedSuggestions(query);
+  if(results)return suggestCards(results.items);
+},()=>connected.engaged);
 const spinePreview = new SpinePreview(app,state.watched,id=>connected.engaged?connected.get(id)?.media:titles.find(item=>item.id===id),
   (item,signal)=>connected.session?.coverArtwork?artworkClient.getConnectedManifest(item.id,shelfSize(),signal):undefined);
 const demoGenres=new GenreShelves();
@@ -254,7 +308,7 @@ function saveHome():void { localStorage.setItem(homeKey,JSON.stringify({version:
 if(storedHome===null&&(Array.isArray(saved.homeOrder)||Array.isArray(saved.hiddenHome)))saveHome();
 function currentLibrary():LibraryDestination|undefined { return libraries.find(entry=>entry.id===state.libraryId); }
 function currentPrefs():LibraryPrefs {
-  const id=state.collectionId?`collection:${state.collectionId}`:currentLibrary()?.id??state.section;
+  const id=state.query?'search':state.collectionId?`collection:${state.collectionId}`:currentLibrary()?.id??state.section;
   let prefs=libraryPrefs.get(id);
   if(!prefs){
     const stored=storedLibraries[id];
@@ -353,7 +407,8 @@ function updateConnected():void{
   const key=current.dataset.focusKey;
   const button=current.hasAttribute('data-catalog-filters')?'[data-catalog-filters]':current.hasAttribute('data-catalog-order')?'[data-catalog-order]':null;
   renderContent();
-  if(control&&Object.hasOwn(connected.controls,control))app.querySelector<HTMLElement>(`[data-catalog-control="${control}"]`)?.focus({preventScroll:true});
+  if(current.matches('#main h1'))app.querySelector<HTMLElement>('#main h1')?.focus({preventScroll:true});
+  else if(control&&Object.hasOwn(connected.controls,control))app.querySelector<HTMLElement>(`[data-catalog-control="${control}"]`)?.focus({preventScroll:true});
   else if(key)findBrowseTarget(key)?.focus({preventScroll:true});
   else if(button)app.querySelector<HTMLElement>(button)?.focus({preventScroll:true});
 }
@@ -364,12 +419,14 @@ function connectedMarkup():string{
     ({continue:'Continue Watching',favorites:'Favorites',movies:'Movies',series:'TV Shows','added-movies':'Recently Added (Movies)','added-series':'Recently Added (Shows)'} as Record<string,string>)[connectedRail||state.section]||'Library';
   const html=connectedScope().home?catalogHome(connected.session,connected.home,state.homeOrder,state.view,state.focusedKey,features,settings.customCategoryArtwork):
     catalogLibrary({name:title,library,page:connected.page,facets:connected.facets,controls:connected.controls,view:currentPrefs().view,focus:state.focusedKey,
-      features,capacity:wallCapacity,start:connected.start,pending:connected.pending,filters:connected.filters,rail:connectedScope().rail??''});
+      features,capacity:wallCapacity,start:connected.start,pending:connected.pending,filters:connected.filters,rail:connectedScope().rail??'',search:Boolean(state.query)});
   const status=connected.error?`<div class="catalog-notice" role="alert">${escapeHtml(connected.error)} <button data-catalog-retry>Retry</button></div>`
     :'<p class="catalog-source">Jellyfin · read-only</p>';
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
 }
 function expireConnected():void{
+  if(state.searchOpen)toggleSearch(false,false);
+  state.query='';
   leaveCase();
   savedBrowse=undefined;
   libraries=[];
@@ -381,7 +438,9 @@ function activateConnection(session:CatalogSession):void{
   localStorage.setItem(connectedHint,'1');
   connected.activate(session);
   libraries=accessibleLibraries(session.libraries);
-  chooseSection('home');
+  const query=new URLSearchParams(location.search).get('q');
+  if(query){state.query=query.slice(0,150);state.section='home';state.libraryId=null;render();loadConnected();}
+  else chooseSection('home');
 }
 async function connectFromForm(form:HTMLFormElement,probe=false):Promise<void>{
   if(connectionWorking||!form.reportValidity())return;
@@ -510,29 +569,62 @@ function connectedAction(button:HTMLElement):boolean{
   return false;
 }
 async function openConnectedTitle(id:string,push=true):Promise<void>{
-  episodeRequest?.abort();connectedRequest?.abort();supplementRequest?.abort();
-  const request=new AbortController();
-  connectedRequest=request;
-  try{
-    const data=await connected.client.detail(id,request.signal);
-    if(request.signal.aborted||!data.item.media)return;
+  const brief=connected.get(id);
+  const wasViewing=Boolean(state.selected);
+  if(!wasViewing){
     state.scrollY=window.scrollY;
     shelfPositions=[...app.querySelectorAll<HTMLElement>('.shelf-track')].map(track=>track.scrollLeft);
     savedBrowse=app.querySelector<HTMLElement>('#content .immersive-home')??undefined;
+  }
+  if(state.searchOpen)toggleSearch(false,false);
+  leaveCase();
+  connected.resetGenres();
+  const request=new AbortController();
+  connectedRequest=request;
+  const show=(data:CatalogDetails)=>{
     savedBrowse?.remove();
-    connected.resetGenres();
-    data.item.media.seasons=data.seasons;
+    if(data.item.media)data.item.media.seasons=data.seasons;
     connectedDetails=data;
-    connectedEdition=undefined;
-    state.pose=initialPose();state.selected=id;state.season=data.seasons?.[0]?.number??1;
-    state.searchOpen=false;
-    if(push)history.pushState({},'',`#${id}`);
-    render();
+    state.pose=initialPose();
+    state.selected=id;
+    state.season=data.seasons?.[0]?.number??1;
+    if(push)history.pushState({},'',location.pathname+location.search+'#'+id);
+    renderContent();
     window.scrollTo(0,0);
     app.querySelector<HTMLElement>('[data-back]')?.focus({preventScroll:true});
-    void loadConnectedEpisodes(data.seasons?.[0]?.id);
+    if(app.querySelector('.top-nav [aria-current]'))app.querySelector('.top-nav [aria-current]')?.removeAttribute('aria-current');
     void loadDetailArtwork(id);
-  }catch(error){if(!request.signal.aborted)connected.failure(error);}
+  };
+  if(brief?.media)show({item:brief});
+  try{
+    const data=await connected.client.detail(id,request.signal);
+    if(request.signal.aborted||!data.item.media)return;
+    if(!brief?.media)show(data);
+    else {
+      const media=data.item.media;
+      // Keep the already mounted poster while enrichment updates the surrounding content.
+      const detailPoster=media.poster;
+      media.poster=brief.media.poster??detailPoster;
+      media.format=connected.format(id)??media.format;
+      media.seasons=data.seasons;
+      connectedDetails=data;
+      state.season=data.seasons?.[0]?.number??1;
+      patchConnectedMetadata(media);
+      void paintConnectedBackdrop(media,request.signal);
+      await caseMotion?.afterPointer();
+      if(!request.signal.aborted&&state.selected===id){
+        patchConnectedCase(media);
+        void upgradeCasePoster(media,detailPoster,request.signal);
+      }
+    }
+    if(!request.signal.aborted)void loadConnectedEpisodes(data.seasons?.[0]?.id);
+  }catch(error){
+    if(request.signal.aborted)return;
+    if(error instanceof ConnectionError&&error.status===401){connected.failure(error);return;}
+    if(!brief?.media){connected.failure(error);return;}
+    if(error instanceof ConnectionError&&(error.status===403||error.status===404))goHome();
+    showToast(error instanceof Error?error.message:'Additional Jellyfin details are unavailable.');
+  }
 }
 async function loadConnectedEpisodes(seasonId?:string,start=0):Promise<void>{
   const media=connectedDetails?.item.media;
@@ -573,6 +665,106 @@ function render(preserveFocus = false): void {
   applySettings(); app.innerHTML = shell(); renderContent();
   if (active?.view) app.querySelector<HTMLElement>(`[data-view="${active.view}"]`)?.focus();
 }
+function detailMarkup(selected:Title):string{
+  return detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries),settings.posterBackground,
+      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined);
+}
+
+function detailTemplate(item:Title):DocumentFragment{
+  const template=document.createElement('template');
+  template.innerHTML=detailMarkup(item);
+  return template.content;
+}
+
+function patchConnectedMetadata(item:Title):void{
+  const markup=detailTemplate(item);
+  const active=document.activeElement;
+  const selector=active?.matches('[data-catalog-launch]')?'[data-catalog-launch]':
+    active?.matches('[data-native-item]')?'[data-native-item]':null;
+  for(const part of ['.detail-info','.detail-lower']){
+    const current=app.querySelector(part);
+    const next=markup.querySelector(part);
+    if(!next||!current)continue;
+    for(const name of ['.detail-more','.detail-synopsis']){
+      if(current.querySelector(name+'[open]'))next.querySelector(name)?.setAttribute('open','');
+    }
+    current.replaceWith(next);
+  }
+  if(selector)app.querySelector<HTMLElement>(selector)?.focus({preventScroll:true});
+}
+
+function patchConnectedCase(item:Title):void{
+  const next=detailTemplate(item).querySelector<HTMLElement>('.viewer-stage');
+  const stage=app.querySelector<HTMLElement>('.viewer-stage');
+  const shell=next?.querySelector('.viewer-case');
+  if(!stage||!next||!shell)return;
+  for(const prop of ['--case-depth','--wrap-url','--auth-back-url','--auth-spine-url','--auth-interior-url']){
+    const value=next.style.getPropertyValue(prop);
+    if(value)stage.style.setProperty(prop,value);
+    else stage.style.removeProperty(prop);
+  }
+  const current=stage.querySelector('.viewer-case');
+  const remaining=[...current?.querySelectorAll('img')??[]];
+  for(const candidate of shell.querySelectorAll('img')){
+    const index=remaining.findIndex(img=>(img.className===candidate.className||
+      candidate.matches('.front-fallback')&&img.matches('.authentic-front'))&&
+      img.getAttribute('src')===candidate.getAttribute('src')&&img.srcset===candidate.srcset);
+    if(index>=0){
+      const preserved=remaining.splice(index,1)[0]!;
+      preserved.className=candidate.className;
+      candidate.replaceWith(preserved);
+      if(preserved.complete&&preserved.naturalWidth){
+        if(preserved.matches('.authentic-front'))preserved.closest('.cover-art')?.classList.add('art-loaded');
+        if(preserved.matches('.viewer-spine-art'))preserved.closest('.viewer-spine')?.classList.add('approved-spine');
+        if(preserved.matches('.authentic-back'))preserved.closest('.back-art')?.classList.add('approved-back');
+        if(preserved.matches('.authentic-disc'))preserved.closest('.disc')?.classList.add('approved-disc');
+      }
+    }
+  }
+  current?.replaceWith(shell);
+}
+
+async function upgradeCasePoster(item:Title,poster:string|undefined,signal:AbortSignal):Promise<void>{
+  const front=app.querySelector<HTMLImageElement>('.viewer-cover .authentic-front');
+  if(!front||front.getBoundingClientRect().width*devicePixelRatio<=320||front.currentSrc.includes('/cover/'))return;
+  const source=mediaThumbnail(poster,640);
+  if(!source||poster===item.poster||signal.aborted)return;
+  const image=new Image();
+  image.className='authentic-front';image.alt='';image.draggable=false;image.decoding='async';
+  const cancel=()=>image.removeAttribute('src');
+  signal.addEventListener('abort',cancel,{once:true});
+  image.src=source;
+  try{
+    await image.decode();
+    const current=app.querySelector('.viewer-cover .authentic-front');
+    if(!signal.aborted&&state.selected===item.id&&current===front){
+      item.viewerPoster=source;
+      front.replaceWith(image);
+      image.closest('.cover-art')?.classList.add('art-loaded');
+    }
+  }catch{/* The shelf poster stays visible. */}
+  finally{signal.removeEventListener('abort',cancel);}
+}
+
+async function paintConnectedBackdrop(item:Title,signal:AbortSignal):Promise<void>{
+  const background=app.querySelector('.detail-background');
+  for(const source of mediaBackdrops(item).filter(url=>url!==item.poster)){
+    if(!background||!background.isConnected||signal.aborted)return;
+    if(background.querySelector('img')?.getAttribute('src')===source)return;
+    const image=new Image();
+    image.alt='';image.draggable=false;image.decoding='async';
+    const cancel=()=>image.removeAttribute('src');
+    signal.addEventListener('abort',cancel,{once:true});
+    image.src=source;
+    try{
+      await image.decode();
+      if(!signal.aborted&&background.isConnected&&state.selected===item.id)background.replaceChildren(image);
+      return;
+    }catch{/* Keep the existing poster and try the next authorized backdrop. */}
+    finally{signal.removeEventListener('abort',cancel);}
+  }
+}
+
 function renderContent(): void {
   spinePreview.close();
   const content = app.querySelector<HTMLDivElement>('#content')!;
@@ -587,8 +779,7 @@ function renderContent(): void {
     return;
   }
   if(!selected)features.clear();
-  content.innerHTML = selected ? detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries),settings.posterBackground,
-      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined)
+  content.innerHTML = selected ? detailMarkup(selected)
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
@@ -961,16 +1152,31 @@ function activateMedia(button:HTMLElement):void {
   } else openTitle(item.id);
 }
 
-function toggleSearch(open:boolean):void {
-  if(open)revealNavigation();
-  if(open) toggleProfile(false);
+function toggleSearch(open:boolean,restore=true):void {
   state.searchOpen=open;
-  const panel=app.querySelector<HTMLElement>('#header-search');
   const button=app.querySelector<HTMLButtonElement>('[data-search]');
-  if(panel)panel.hidden=!open;
   button?.setAttribute('aria-expanded',String(open));
-  if(open)panel?.querySelector('input')?.focus();
-  else button?.focus({preventScroll:true});
+  if(open){revealNavigation();toggleProfile(false);searchOverlay.open();}
+  else searchOverlay.close(restore);
+}
+
+function viewSearch(query:string):void{
+  const value=query.trim().slice(0,150);
+  if(!value)return;
+  toggleSearch(false,false);
+  savedBrowse=undefined;
+  leaveCase();
+  connectedRail='';collectionName='';
+  Object.assign(state,{query:value,section:'home',libraryId:null,collectionId:null,focusedKey:null,menuOpen:false,
+    libraryPanel:null,wallStart:0,wallLimit:48});
+  const url=new URL(location.href);
+  url.hash='';
+  url.searchParams.set('q',value);
+  history.pushState({},'',url);
+  if(connected.engaged)loadConnected();
+  else renderContent();
+  window.scrollTo(0,0);
+  app.querySelector<HTMLElement>('#main h1')?.focus({preventScroll:true});
 }
 
 function toggleProfile(open:boolean,restoreFocus=false):void {
@@ -1000,6 +1206,7 @@ function moveCast(active:HTMLElement,direction:Direction):boolean {
 }
 
 function chooseSection(section:Section,libraryId?:string):void {
+  if(state.searchOpen)toggleSearch(false,false);
   const library=libraries.find(entry=>libraryId?entry.id===libraryId:entry.kind===section);
   if(libraryId&&!library)return;
   if(!library&&['movies','series','collections','live'].includes(section)&&!connected.engaged)return;
@@ -1010,7 +1217,9 @@ function chooseSection(section:Section,libraryId?:string):void {
   state.libraryId=library?.id??null;
   state.query='';state.collectionId=null;state.focusedKey=null;state.menuOpen=false;state.searchOpen=false;
   state.libraryPanel=null;state.wallStart=0;state.wallLimit=48;
-  history.pushState({},'',location.pathname+location.search);
+  const url=new URL(location.href);
+  url.searchParams.delete('q');url.hash='';
+  history.pushState({},'',url);
   render();
   window.scrollTo(0,0);
   if(connected.engaged&&section!=='settings')loadConnected();
@@ -1067,6 +1276,7 @@ app.addEventListener('click', event => {
   const target = event.target as HTMLElement;
   const button = target.closest<HTMLElement>('button');
   if (!button) { if (target.closest('.viewer-mount')) caseMotion?.activate(); return; }
+  if(button.dataset.searchSuggestion){const id=button.dataset.searchSuggestion;toggleSearch(false,false);openTitle(id);return;}
   if(connectedAction(button))return;
   if (button.dataset.library) {
     chooseSection('home',button.dataset.library);
@@ -1144,9 +1354,27 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-back')) { goHome(); return; }
   if(button.hasAttribute('data-diagnostics-refresh')){refreshDiagnostics();return;}
   if(button.hasAttribute('data-diagnostics-export')){exportDiagnostics();return;}
-  if (button.hasAttribute('data-search')) { toggleSearch(!state.searchOpen); return; }
+  if (button.hasAttribute('data-search')) {
+    if(!state.searchOpen)button.focus({preventScroll:true});
+    toggleSearch(!state.searchOpen);
+    return;
+  }
   if (button.hasAttribute('data-surprise')) { if(connected.engaged)return;state.menuOpen=false;const available=titles.filter(item=>canBrowseTitle(item,libraries));if(available.length)openTitle(available[Math.floor(Math.random()*available.length)].id); return; }
-  if (button.dataset.view) { if(currentLibrary()||state.collectionId){currentPrefs().view=button.dataset.view as View;saveSettings();renderControlChange();}else{state.view=button.dataset.view as View;localStorage.setItem('retrofin:view',state.view);render(true);}announce(`${button.dataset.view} view`); return; }
+  if (button.dataset.view) {
+    const view=button.dataset.view as View;
+    if(currentLibrary()||state.collectionId||state.query){
+      currentPrefs().view=view;
+      saveSettings();
+      renderControlChange();
+    }else{
+      state.view=view;
+      localStorage.setItem('retrofin:view',view);
+      render(true);
+    }
+    app.querySelector<HTMLElement>(`[data-view="${view}"]`)?.focus({preventScroll:true});
+    announce(`${view} view`);
+    return;
+  }
   if(button.hasAttribute('data-booklet')){openBooklet(button);return;}
   if(button.hasAttribute('data-close-booklet')){closeBooklet();return;}
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
@@ -1261,24 +1489,7 @@ app.addEventListener('focusin',event=>{
 });
 app.addEventListener('input', event => {
   const input = event.target as HTMLInputElement;
-  if(connected.engaged&&input.matches('#library-search')){
-    if(state.selected){leaveCase();history.replaceState({},'',location.pathname);}
-    state.query=input.value;state.section='home';state.libraryId=null;state.collectionId=null;
-    state.focusedKey=null;connectedRail='';savedBrowse=undefined;
-    clearTimeout(connectedSearchTimer);connectedSearchTimer=window.setTimeout(()=>loadConnected(),240);return;
-  }
-  if (input.matches('#library-search')) {
-    state.query=input.value;
-    savedBrowse=undefined;
-    if(state.selected)history.pushState({},'',location.pathname+location.search);
-    leaveCase();
-    state.section='home';
-    state.libraryId=null;
-    state.collectionId=null;
-    state.focusedKey=null;
-    renderContent();
-    return;
-  }
+  if(input.matches('#library-search')){searchOverlay.change();return;}
   if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();return; }
   if (input.matches('[data-static]')) { settings.staticView=input.checked;state.staticView=motionQuery.matches||settings.staticView;saveSettings(); caseMotion?.refresh(); return; }
   if (input.matches('[data-setting]')) { const key = input.dataset.setting as 'light'|'accent'|'caseSize'|'density'|'animation'; (settings as Record<string,unknown>)[key] = key === 'accent' ? input.value : Number(input.value); input.parentElement?.querySelector('output')?.replaceChildren(document.createTextNode(`${input.value}%`)); applySettings(); layoutShelves(); saveSettings(); }
@@ -1354,17 +1565,15 @@ app.addEventListener('submit',event=>{
     event.preventDefault();void connectFromForm(target as HTMLFormElement);return;
   }
   if(!target.matches('#header-search'))return;
-  if(connected.engaged){clearTimeout(connectedSearchTimer);savedBrowse=undefined;loadConnected();}
   event.preventDefault();
-  toggleSearch(false);
-  const result=app.querySelector<HTMLElement>('#content .browse-target');
-  if(result) focusTarget(result);
+  viewSearch(searchOverlay.query);
 });
 app.addEventListener('focusout',event=>{
   if(state.menuOpen&&(event.target as Element).closest('#profile-menu')&&
     event.relatedTarget instanceof Element&&!event.relatedTarget.closest('.menu-wrap'))toggleProfile(false);
 });
-app.addEventListener('pointerdown',event=>{
+document.addEventListener('pointerdown',event=>{
+  if(state.searchOpen&&event.target instanceof Element&&!event.target.closest('#header-search,[data-search]'))toggleSearch(false,false);
   if(state.menuOpen&&!(event.target as Element).closest('.menu-wrap'))toggleProfile(false);
 });
 app.addEventListener('keydown', event => {
@@ -1372,6 +1581,7 @@ app.addEventListener('keydown', event => {
   const back=event.key==='Escape'||event.key==='BrowserBack'||event.key==='GoBack';
   if(back && activeLaunch){event.preventDefault();activeLaunch();return;}
   if(back && (closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())){event.preventDefault();return;}
+  if(state.searchOpen&&searchOverlay.move(event))return;
   if(target.matches('input, textarea, select,[contenteditable=true]')) return;
   if(target.closest('#profile-menu') && ['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
     event.preventDefault();
@@ -1423,10 +1633,14 @@ app.addEventListener('pointermove',event=>caseMotion?.move(event));
 app.addEventListener('pointerup',event=>caseMotion?.end(event));
 app.addEventListener('pointercancel',event=>caseMotion?.end(event));
 window.addEventListener('popstate', () => {
-  state.searchOpen=false;
+  if(state.searchOpen)toggleSearch(false,false);
   state.menuOpen=false;
+  const query=new URLSearchParams(location.search).get('q')?.trim().slice(0,150)??'';
+  const changed=query!==state.query;
+  if(changed){state.query=query;state.section='home';state.libraryId=null;state.collectionId=null;savedBrowse=undefined;}
   leaveCase();
   const selected=renderLocation();
+  if(changed&&connected.session&&!location.hash)loadConnected();
   if(!selected){
     restoreShelves();
     window.scrollTo({top:state.scrollY,behavior:'instant'});
@@ -1447,6 +1661,12 @@ function pollGamepad(): void {
     const direction:Record<number,Direction>={12:'up',13:'down',14:'left',15:'right'};
     if(direction[index]) {
       const active=document.activeElement;
+      if(state.searchOpen){
+        if(active instanceof HTMLElement&&(index===12||index===13)){
+          active.dispatchEvent(new KeyboardEvent('keydown',{key:index===12?'ArrowUp':'ArrowDown',bubbles:true,cancelable:true}));
+        }
+        continue;
+      }
       if (active instanceof HTMLInputElement && active.matches('#library-search')) continue;
       if (active instanceof HTMLElement && active.closest('#profile-menu') && (index===12||index===13)) {
         active.dispatchEvent(new KeyboardEvent('keydown',{key:index===12?'ArrowUp':'ArrowDown',bubbles:true}));
@@ -1456,7 +1676,8 @@ function pollGamepad(): void {
       } else if(document.activeElement?.classList.contains('case-interaction')&&(index===14||index===15))caseMotion?.rotate(index===14?-15:15);
       else moveFocus(direction[index]);
     } else if(index===0) {
-      if(document.activeElement instanceof HTMLInputElement && document.activeElement.matches('#library-search'))document.activeElement.form?.requestSubmit();
+      if(state.searchOpen&&document.activeElement===searchOverlay.input)searchOverlay.input?.form?.requestSubmit();
+      else if(document.activeElement instanceof HTMLInputElement && document.activeElement.matches('#library-search'))document.activeElement.form?.requestSubmit();
       else if(document.activeElement?.classList.contains('case-interaction'))toggleCase();
       else (document.activeElement as HTMLElement)?.click();
     }
@@ -1495,7 +1716,7 @@ function renderLocation():Title|undefined {
 }
 const restoring=localStorage.getItem(connectedHint)==='1';
 if(restoring)app.innerHTML='<main id="main"><p class="catalog-notice" role="status">Checking Jellyfin session…</p></main>';
-else renderLocation();
+else {state.query=new URLSearchParams(location.search).get('q')?.trim().slice(0,150)??'';renderLocation();}
 void connected.client.session().catch(()=>null).then(session=>{
   if(syntheticCatalog||connected.engaged)return;
   if(session){

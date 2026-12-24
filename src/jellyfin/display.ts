@@ -2,7 +2,7 @@ import {CatalogClient, ConnectionError, type Facets} from './client.ts';
 import {catalogRack,defaultControls, type CatalogControls} from './view.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 import type {FeatureShelf} from '../components/featureShelf.ts';
-import type {View} from '../data/media.ts';
+import type {Format,View} from '../data/media.ts';
 import type {HomeSection} from '../data/home.ts';
 
 export interface BrowseScope {library?:string;collection?:string; search?:string;rail?:string;favorite?:boolean;home:boolean;homeSections?:HomeSection[]}
@@ -27,7 +27,15 @@ export class ConnectedDisplay {
   private readonly mounted=new Map<Element,AbortController>();
   private readonly visible=new Map<string,CatalogCard>();
   constructor(private update:()=>void,private expire:()=>void){}
+  private readonly formats=new Map<string,Format>();
   get(id:string){return this.visible.get(id);}
+  format(id:string){return this.formats.get(id);}
+  rememberFormat(id:string,format:Format):void{
+    this.formats.set(id,format);
+    if(this.formats.size>500)this.formats.delete(this.formats.keys().next().value!);
+    const current=this.visible.get(id)?.media;
+    if(current)current.format=format;
+  }
   activate(session:CatalogSession){
     this.clear();
     this.session=session;
@@ -40,6 +48,7 @@ export class ConnectedDisplay {
     this.resetGenres();
     this.client.clear();
     this.visible.clear();
+    this.formats.clear();
     this.session=null;
     this.engaged=false;
     this.expired=false;
@@ -155,6 +164,8 @@ export class ConnectedDisplay {
   }
   track(cards:CatalogCard[]):void{
     for(const card of cards){
+      const format=this.format(card.id);
+      if(format&&card.media)card.media.format=format;
       this.visible.set(card.id,card);
       if(this.visible.size>500)this.visible.delete(this.visible.keys().next().value!);
     }

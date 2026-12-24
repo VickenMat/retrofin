@@ -9,7 +9,7 @@ import {CatalogError,CatalogWire,object,text,trustedBase} from './jellyfin-wire.
 const cookieName='retrofin_catalog';
 const sessionMs=60*60*1000;
 const maxSessions=8;
-type Session={catalog:JellyfinCatalog;expires:number;requests:number};
+type Session={catalog:JellyfinCatalog;expires:number;requests:number;images:number};
 const byteLimit=4096;
 
 function send(res:ServerResponse,status:number,body:unknown){
@@ -88,7 +88,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           remove(id,true);
           while(sessions.size>=maxSessions)remove(sessions.keys().next().value,true);
           const sid=randomBytes(32).toString('hex');
-          sessions.set(sid,{catalog,expires:now()+sessionMs,requests:0});
+          sessions.set(sid,{catalog,expires:now()+sessionMs,requests:0,images:0});
           setCookie(res,sid,sessionMs/1000);
           send(res,200,{...catalog.session,coverArtwork:Boolean(options.artwork)});
         }finally{credentialRequests--;}
@@ -105,14 +105,16 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
       active=id?sessions.get(id):undefined;
       if(path==='/session'){send(res,200,active?{...active.catalog.session,coverArtwork:Boolean(options.artwork)}:null);return;}
       if(!active)throw new CatalogError(401,'The Jellyfin session expired. Sign in to reconnect.');
-      if(active.requests>=18)throw new CatalogError(429,'Too many catalog requests. Try again shortly.');
-      active.requests++;
+      const lane=/^\/(?:art|cover)\//.test(path)?'images':'requests';
+      if(active[lane]>=(lane==='images'?12:8))throw new CatalogError(429,'Too many catalog requests. Try again shortly.');
+      active[lane]++;
       try{
         const catalog=active.catalog;
         if(path==='/home'){
           const sections=url.searchParams.get('sections');
           send(res,200,await catalog.home(signal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
         }
+        if(path==='/suggest'){send(res,200,await catalog.suggestions(url.searchParams.get('q')??'',signal));return;}
         if(path==='/items'){send(res,200,await catalog.page(url.searchParams,signal));return;}
         if(path==='/facets'){send(res,200,await catalog.facets(url.searchParams,signal));return;}
         const guide=/^\/guide\/([a-f0-9-]{36})$/.exec(path);
@@ -141,8 +143,12 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         const art=/^\/art\/([a-f0-9-]{36})$/.exec(path);
         if(art){
           const width=Number(url.searchParams.get('w'));
-          if(url.searchParams.has('w')&&![192,320,640,1280].includes(width))throw new CatalogError(400,'Invalid image size.');
-          sendImage(res,await catalog.artwork(art[1]!,signal,width||undefined));return;
+          if(url.searchParams.has('w')&&![96,192,320,640,1280].includes(width))throw new CatalogError(400,'Invalid image size.');
+          const image=await catalog.artwork(art[1]!,signal,width||undefined);
+          const headers={'cache-control':'private, no-cache','etag':image.etag,'x-content-type-options':'nosniff',
+            'cross-origin-resource-policy':'same-origin','vary':'Cookie'};
+          if(req.headers['if-none-match']===image.etag){res.writeHead(304,headers).end();return;}
+          res.writeHead(200,{...headers,'content-type':image.mime,'content-length':image.data.length}).end(image.data);return;
         }
         const handoff=/^\/open\/([a-f0-9-]{36})$/.exec(path);
         if(handoff){
@@ -150,7 +156,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           res.writeHead(302,{location,'cache-control':'no-store','referrer-policy':'no-referrer'}).end();return;
         }
         throw new CatalogError(404,'Catalog action unavailable.');
-      }finally{active.requests--;}
+      }finally{active[lane]--;}
     }catch(error){
       if(signal.aborted||res.destroyed)return;
       if(error instanceof CatalogError){

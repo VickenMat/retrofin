@@ -154,6 +154,11 @@ test('header search opens on demand and profile actions remain navigable',async(
   await expect(input).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(button).toBeFocused();
+  await expect(page.getByRole('heading',{name:'Night Drive',exact:true})).toBeVisible();
+  await button.click();
+  await expect(input).toHaveValue('');
+  await input.fill('Atlas House');
+  await input.press('Enter');
   await expect(page.getByRole('heading',{name:/Search results/})).toBeVisible();
   await expect(page.locator('[data-open=atlas-house]')).toBeVisible();
   const more=page.getByRole('button',{name:'Profile and more options'});

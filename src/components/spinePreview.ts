@@ -3,7 +3,7 @@ import { caseArt } from '../artwork/caseArt.ts';
 import {publicTextureUrl,type ArtworkManifest} from '../artwork/client.ts';
 import type {Title} from '../data/media.ts';
 import { titles } from '../data/media.ts';
-import { cover, escapeHtml } from './render.ts';
+import { caseLabel,cover, displayFormat, escapeHtml } from './render.ts';
 
 const spineSelector = '.view-spine .media-card';
 export class SpinePreview {
@@ -85,14 +85,14 @@ export class SpinePreview {
     if(!card.isConnected){this.close();return;}
     const item=this.resolveTitle(card.dataset.open ?? card.dataset.resume ?? '');
     if(!item){this.close();return;}
-    const bluray=Boolean(card.querySelector('.bluray'));
+    const format=card.querySelector('.uhd')?'UHD':card.querySelector('.bluray')?'Blu-ray':displayFormat(item);
     const status=this.watched.has(item.id) ? 'Watched' : item.progress ? `${item.progress}% watched` : '';
     const box=document.createElement('div');
     box.className='spine-preview';
     box.id='spine-preview';
     box.role='tooltip';
     const {front,spine}=caseArt(item);
-    box.innerHTML=`<div class="preview-case ${bluray?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${bluray?'BLU-RAY':'DVD VIDEO'}</span>${cover(item,item.connected?front:null)}${spine?`<img class="preview-spine" src="${escapeHtml(spine)}" loading="lazy" draggable="false" alt="">`:''}</div>
+    box.innerHTML=`<div class="preview-case ${format==='UHD'?'uhd':format==='Blu-ray'?'bluray':'dvd'}" aria-hidden="true"><span class="case-top">${caseLabel(format)}</span>${cover(item,item.connected?front:null)}${spine?`<img class="preview-spine" src="${escapeHtml(spine)}" loading="lazy" draggable="false" alt="">`:''}</div>
       <div class="preview-facts"><strong>${escapeHtml(item.name)}</strong><span>${item.year} · ${escapeHtml(item.genre)}</span><span>${escapeHtml(item.runtime)} · ${escapeHtml(item.rating)}</span>${status?`<span>${status}</span>`:''}${card.hasAttribute('data-resume')?'<span>▶ Resume'+(item.connected?'':' demo')+'</span>':''}</div>`;
     this.box=box;
     box.addEventListener('pointerenter',()=>window.clearTimeout(this.closeTimer));

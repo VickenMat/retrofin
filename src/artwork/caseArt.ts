@@ -18,7 +18,7 @@ export function caseArt(item:Title, season?:Season, manifest?:ArtworkManifest) {
   return {
     front:publicTextureUrl(edition?.textures.front) ?? mediaImage(season?.artwork) ?? surface('front') ?? mediaImage(item.poster),
     back:surface('back'), spine:surface('spine'), disc:surface('disc'), interior:surface('interior'), insert:surface('insert'),
-    suggestedCase:edition?.suggestedCase ?? itemArt?.suggestedCase
+    suggestedCase:edition?.displayCase ?? edition?.suggestedCase ?? itemArt?.displayCase ?? itemArt?.suggestedCase
   };
 }
 
@@ -30,4 +30,9 @@ export function mediaBackdrops(item:Title, previewFront?:string | null, preferPo
     mediaImage(item.alternateBackdrop),
     ...(preferPoster?[...poster,still]:[still,...poster])
   ].filter((url):url is string=>Boolean(url)))];
+}
+
+export function mediaThumbnail(value:string|undefined,width:96|192|320|640):string|undefined {
+  const url=mediaImage(value);
+  return url&&/^\/catalog-api\/art\/[a-f0-9-]{36}$/.test(url)?url+'?w='+width:url??undefined;
 }
