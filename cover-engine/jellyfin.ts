@@ -132,12 +132,20 @@ export class JellyfinClient {
     throw new JellyfinError('Jellyfin was temporarily unavailable.');
   }
 
-  async connect(signal: AbortSignal): Promise<JellyfinConnection> {
+  async identify(signal: AbortSignal) {
     const info = await this.call('System/Info/Public', {}, signal, undefined, false);
     const serverId = itemId(info.Id);
     const serverName = typeof info.ServerName === 'string' ? info.ServerName.trim().slice(0, 160) || null : null;
     const serverVersion = typeof info.Version === 'string' ? info.Version : '';
     if (!serverId || !supportedVersion(serverVersion)) throw new JellyfinError('Expected a supported Jellyfin server (10.11.x or 12.x).');
+    return { serverId, serverName, serverVersion };
+  }
+
+  async connect(signal: AbortSignal, expectedServerId?: string): Promise<JellyfinConnection> {
+    const server = await this.identify(signal);
+    if (expectedServerId && server.serverId !== expectedServerId) {
+      throw new JellyfinError('The server identity changed after the connection test. Test the approved URL again.', 403);
+    }
     if (!this.token && 'username' in this.config) {
       const auth = await this.call('Users/AuthenticateByName', {}, signal,
         { Username: this.config.username, Pw: this.config.password }, false);
@@ -152,7 +160,7 @@ export class JellyfinClient {
     }
     const libraries = await this.views(userId, signal);
     if (libraries.length) await this.page(userId, libraries[0]!.id, 0, true, signal, 1);
-    return { serverId, serverVersion, serverName, userId, libraries, capabilities: { scopedInventory: !!libraries.length, itemFields: !!libraries.length } };
+    return { ...server, userId, libraries, capabilities: { scopedInventory: !!libraries.length, itemFields: !!libraries.length } };
   }
 
   async primaryArtwork(id: string, tag: string, edge: number, signal?: AbortSignal) {
@@ -196,9 +204,20 @@ export class JellyfinClient {
     });
   }
 
-  private async page(userId: string, parentId: string, startIndex: number, detailed: boolean, signal: AbortSignal, limit = maxPage) {
+  async scopeCounts(userId: string, libraryId: string, signal: AbortSignal) {
+    const kinds = ['Movie', 'Series', 'Season', 'BoxSet', 'Episode'] as const;
+    const result: Partial<Record<typeof kinds[number], number>> = {};
+    for (const kind of kinds) {
+      const { total } = await this.page(userId, libraryId, 0, false, signal, 1, kind);
+      result[kind] = total;
+    }
+    return { movies: result.Movie ?? 0, series: result.Series ?? 0, seasons: result.Season ?? 0,
+      collections: result.BoxSet ?? 0, episodes: result.Episode ?? 0 };
+  }
+
+  private async page(userId: string, parentId: string, startIndex: number, detailed: boolean, signal: AbortSignal, limit = maxPage, kinds = mediaTypes) {
     const reply = await this.call('Items', { userId, parentId, startIndex: String(startIndex), limit: String(limit),
-      recursive: 'true', includeItemTypes: mediaTypes, collapseBoxSetItems: 'false', enableUserData: 'false',
+      recursive: 'true', includeItemTypes: kinds, collapseBoxSetItems: 'false', enableUserData: 'false',
       sortBy: 'SortName', sortOrder: 'Ascending', fields: detailed ? detailFields : 'Etag',
       enableImages: 'true', imageTypeLimit: '6', enableTotalRecordCount: 'true' }, signal);
     if (!Array.isArray(reply.Items) || reply.Items.length > limit ||

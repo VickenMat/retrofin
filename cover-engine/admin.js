@@ -676,80 +676,158 @@ async function renderQueue() {
   if (!$('generation-media').value && !$('generation-media-search').value) await searchPicker('generation-media');
 }
 
-async function renderJellyfin() {
+let jellyfinProbe;
+let jellyfinScope;
+let jellyfinConnection;
+let jellyfinMetricsReady = false;
+
+function selectedJellyfinLibraries() {
+  return new FormData($('jellyfin-settings')).getAll('jellyfin-library');
+}
+
+function renderJellyfinOrigin() {
+  const input = $('jellyfin-url').value.trim();
+  let url;
+  try { url = new URL(input); } catch {}
+  const ready = Boolean(url && jellyfinProbe?.url === url.href.replace(/\/+$/, '') + '/');
+  const allow = Boolean(url && jellyfinConnection?.setup?.allowedOrigins.includes(url.origin));
+  $('jellyfin-approve-origin').disabled = !allow || !!jellyfinConnection?.operation;
+  $('jellyfin-credentials').hidden = !ready;
+  $('jellyfin-credentials').disabled = !ready || !!jellyfinConnection?.operation;
+  $('jellyfin-origin-instructions').textContent = ready
+    ? `${jellyfinProbe.serverName || 'Jellyfin'} · Version ${jellyfinProbe.serverVersion} · Approved origin ${jellyfinProbe.origin}`
+    : url && !allow && url.protocol === 'https:'
+      ? `To allow ${url.origin}, set COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS=${url.origin} and restart Cover Engine. Then return here to approve the origin.`
+      : allow ? 'Approve the exact origin to test connectivity before entering credentials.'
+        : 'Enter the full trusted HTTPS URL, including any reverse-proxy path.';
+}
+
+function renderJellyfinSelection() {
+  const data = jellyfinConnection;
+  if (!data) return;
+  const selected = selectedJellyfinLibraries();
+  const saved = data.settings?.selected ?? [];
+  const changing = JSON.stringify([...selected].sort()) !== JSON.stringify([...saved].sort());
+  const verified = Boolean(data.ready || data.manualReviewRunId || saved.length > 1 ||
+    (saved.length === 1 && jellyfinScope?.library.id === saved[0]));
+  const reviewed = data.scheduleUnlocked && !changing;
+  $('jellyfin-scope-button').disabled = selected.length !== 1 || !!data.operation;
+  $('jellyfin-sync').disabled = !data.configured || !!data.operation || !saved.length || changing || !verified;
+  $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
+  $('jellyfin-retry').disabled = $('jellyfin-sync').disabled;
+  $('jellyfin-automatic').disabled = !reviewed;
+  $('jellyfin-minutes').disabled = !reviewed;
+  $('jellyfin-schedule-note').textContent = reviewed
+    ? 'This scope is reviewed. Scheduled synchronization is optional.'
+    : 'Run and review a manual sync for this scope before enabling a schedule.';
+  $('jellyfin-review-sync').hidden = Boolean(data.scheduleUnlocked || !data.manualReviewRunId || !data.ready || changing);
+  $('jellyfin-scope').textContent = jellyfinScope && selected.length === 1 && selected[0] === jellyfinScope.library.id
+    ? `${jellyfinScope.library.title} · ${Object.entries(jellyfinScope.counts).map(([kind, count]) => `${numeric(count)} ${kind}`).join(' · ')}. Episodes inform season artwork only.`
+    : selected.length === 1 ? 'Preview this library, save the selection, then synchronize.' : '';
+}
+
+async function renderJellyfin(includeMetrics = true) {
   clearTimeout(jellyfinTimer);
-  const [data, overview] = await Promise.all([get('/v1/admin/jellyfin'), get('/v1/admin/overview')]);
+  const data = await get(`/v1/admin/jellyfin${includeMetrics ? '' : '?summary=0'}`);
+  if (!includeMetrics && !data.operation) return renderJellyfin();
+  jellyfinConnection = data;
   $('jellyfin-controls').hidden = !data.configured && !data.operation;
   $('jellyfin-connection-form').hidden = !data.setup;
-  $('jellyfin-credentials').disabled = Boolean(data.operation) || !data.setup?.allowedOrigins.length;
   $('jellyfin-origin-help').textContent = data.setup?.allowedOrigins.length
-    ? `Approved origins: ${data.setup.allowedOrigins.join(', ')}. Use an enabled account without administrator access.`
-    : 'Set COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS on the server to enable browser setup.';
+    ? `Allowed by deployment: ${data.setup.allowedOrigins.join(', ')}`
+    : 'No Jellyfin origin is configured for browser setup.';
   if (!$('jellyfin-url').value && data.serverUrl) $('jellyfin-url').value = data.serverUrl;
+  $('jellyfin-url').disabled = Boolean(data.operation);
+  renderJellyfinOrigin();
   $('jellyfin-fieldset').disabled = !data.configured || !!data.operation;
-  $('jellyfin-state').textContent = data.operation === 'test' ? 'Testing Jellyfin…' :
-    data.error || (!data.configured ? 'Connect Jellyfin to discover its libraries.' : (data.operation === 'sync' ? 'Synchronization in progress…' : data.operation === 'test' ? 'Testing Jellyfin…'
-      : data.ready ? 'Catalog connected.' : data.serverVersion ? 'Connection verified. Select libraries and synchronize.' : 'Ready to test the configured connection.'));
+  const operation = { probe: 'Testing the approved origin…', test: 'Verifying the current Jellyfin account…',
+    preview: 'Counting the selected library…', sync: 'Synchronization in progress…' }[data.operation];
+  $('jellyfin-state').textContent = operation ?? data.error ?? (data.ready ? 'Catalog connected.' :
+    data.serverVersion ? 'Account verified. Choose one library to begin.' : 'Test the Jellyfin URL to begin.');
   $('jellyfin-details').textContent = data.serverVersion
-    ? `${data.serverName || 'Jellyfin Server'} · Version ${data.serverVersion}`
-    : '';
+    ? `${data.serverName || 'Jellyfin Server'} · Version ${data.serverVersion}` : '';
   $('jellyfin-diagnostics').replaceChildren(...[
     ['Server URL', data.serverUrl ?? 'Unconfigured'], ['Last successful sync', date(data.lastSync)],
     ['Next scheduled sync', date(data.nextSync)], ['Scoped item query', data.capabilities?.scopedInventory ? 'Verified' : 'Unavailable']
   ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
-  $('jellyfin-sync').disabled = !data.configured || !!data.operation || !data.settings?.selected.length;
-  $('jellyfin-full').disabled = $('jellyfin-sync').disabled;
+  $('jellyfin-progress').hidden = !data.progress;
+  if (data.progress) {
+    const p = data.progress;
+    const library = data.libraries.find(item => item.id === p.libraryId);
+    $('jellyfin-progress').textContent = [label(p.phase), library?.title,
+      `${numeric(p.scanned)} scanned`, `${numeric(p.detailed)} detailed`, `${numeric(p.failed)} skipped details`].filter(Boolean).join(' · ');
+  }
   $('jellyfin-test').disabled = !data.configured || !!data.operation;
   $('jellyfin-retry').hidden = !['failed', 'cancelled', 'interrupted'].includes(data.history?.[0]?.state);
-  $('jellyfin-retry').disabled = $('jellyfin-sync').disabled;
   $('jellyfin-cancel').disabled = !data.operation;
-  const formRevision = JSON.stringify([data.libraries, data.settings]);
+  const formRevision = JSON.stringify([data.libraries, data.settings, data.scheduleUnlocked]);
   if (jellyfinFormRevision !== formRevision) {
     jellyfinFormRevision = formRevision;
     const libraries = data.libraries ?? [];
+    const single = !data.scheduleUnlocked && (data.settings?.selected.length ?? 0) <= 1;
     $('jellyfin-library-list').replaceChildren(...libraries.map(library => {
       const caption = element('label');
       const input = element('input');
-      input.type = 'checkbox';
+      input.type = single ? 'radio' : 'checkbox';
       input.value = library.id;
       input.name = 'jellyfin-library';
       input.checked = data.settings.selected.includes(library.id);
       caption.append(input, document.createTextNode(` ${library.title} · ${label(library.type)}`));
       return caption;
     }));
-    if (!libraries.length) $('jellyfin-library-list').append(element('p', 'Test the connection to list available libraries.', 'empty'));
+    if (!libraries.length) $('jellyfin-library-list').append(element('p', 'Verify the account to list accessible libraries.', 'empty'));
     $('jellyfin-automatic').checked = data.settings?.automatic ?? false;
     $('jellyfin-minutes').value = data.settings?.intervalMinutes ?? 30;
   }
-  const metrics = [
-    ['Catalog titles', data.catalogSize ?? '—'], ['Complete artwork', data.artwork?.completePercent == null ? '—' : `${data.artwork.completePercent}%`],
-    ['Failed jobs', overview.failedJobs], ['Pending reviews', overview.needsReview],
-    ['Tracked storage', `${(overview.trackedCacheBytes / (1024 * 1024)).toFixed(1)} MiB`]
-  ];
-  $('jellyfin-metrics').replaceChildren(...metrics.map(([name, value]) => {
-    const entry = element('div', undefined, 'metric');
-    entry.append(element('dt', name), element('dd', String(value)));
-    return entry;
-  }));
-  $('jellyfin-missing').textContent = data.artwork ? Object.entries(data.artwork.missing)
-    .map(([part, count]) => `Missing ${part} ${count}`).join(' · ') : '';
+  renderJellyfinSelection();
+  if (includeMetrics || !jellyfinMetricsReady) {
+    const overview = await get('/v1/admin/overview');
+    const metrics = [
+      ['Catalog titles', data.catalogSize ?? '—'], ['Complete artwork', data.artwork?.completePercent == null ? '—' : `${data.artwork.completePercent}%`],
+      ['Failed jobs', overview.failedJobs], ['Pending reviews', overview.needsReview],
+      ['Tracked storage', `${(overview.trackedCacheBytes / (1024 * 1024)).toFixed(1)} MiB`]
+    ];
+    $('jellyfin-metrics').replaceChildren(...metrics.map(([name, value]) => {
+      const entry = element('div', undefined, 'metric');
+      entry.append(element('dt', name), element('dd', String(value)));
+      return entry;
+    }));
+    $('jellyfin-missing').textContent = data.artwork ? Object.entries(data.artwork.missing)
+      .map(([part, count]) => `Missing ${part} ${count}`).join(' · ') : '';
+    jellyfinMetricsReady = true;
+  }
   table('jellyfin-history', ['Started', 'Finished', 'Result', 'Scan', 'Items', 'Details'], (data.history ?? []).map(row => ({
     row, values: [date(row.started), date(row.finished), label(row.state), row.full ? 'Full' : 'Incremental',
       row.counts ? `${row.counts.added} added · ${row.counts.changed} changed · ${row.counts.removed} removed · ${row.counts.failed} failed` : '', row.error]
   })), 'No catalog synchronizations recorded.');
   if (!document.hidden && activeView === 'jellyfin' && (data.operation || data.settings?.automatic)) {
-    jellyfinTimer = setTimeout(action(renderJellyfin), data.operation ? 1500 : 30000);
+    jellyfinTimer = setTimeout(action(() => renderJellyfin(!data.operation)), data.operation ? 1000 : 30000);
   }
 }
 
 async function jellyfinAction(route, input = {}) {
-  try { await post(`/v1/admin/jellyfin/${route}`, input); }
+  try { return await (await post(`/v1/admin/jellyfin/${route}`, input)).json(); }
   finally { await renderJellyfin(); }
 }
 
+$('jellyfin-url').addEventListener('input', () => {
+  jellyfinProbe = undefined;
+  $('jellyfin-password').value = '';
+  renderJellyfinOrigin();
+});
+$('jellyfin-approve-origin').addEventListener('click', action(async () => {
+  const url = new URL($('jellyfin-url').value);
+  if (!await confirmAction(`Approve ${url.origin} for a Jellyfin connectivity check?`)) return;
+  jellyfinProbe = await jellyfinAction('connection/test', { url: url.href, approvedOrigin: url.origin });
+  renderJellyfinOrigin();
+  $('jellyfin-user').focus();
+}));
+
 $('jellyfin-connection-form').addEventListener('submit', event => {
   event.preventDefault();
-  const input = { url: $('jellyfin-url').value, username: $('jellyfin-user').value, password: $('jellyfin-password').value };
+  if (!jellyfinProbe) return;
+  const input = { url: $('jellyfin-url').value, username: $('jellyfin-user').value,
+    password: $('jellyfin-password').value, probeId: jellyfinProbe.probeId };
   $('jellyfin-password').value = '';
   void action(async () => {
     const pending = jellyfinAction('connection', input);
@@ -757,9 +835,22 @@ $('jellyfin-connection-form').addEventListener('submit', event => {
     $('jellyfin-controls').hidden = false;
     $('jellyfin-cancel').disabled = false;
     await pending;
-    status('Connection saved. Choose libraries and synchronize.');
+    jellyfinProbe = undefined;
+    jellyfinScope = undefined;
+    renderJellyfinOrigin();
+    renderJellyfinSelection();
+    status('Account verified. Choose one library to preview.');
   })();
 });
+$('jellyfin-library-list').addEventListener('change', renderJellyfinSelection);
+$('jellyfin-scope-button').addEventListener('click', action(async () => {
+  jellyfinScope = await jellyfinAction('scope', { libraryId: selectedJellyfinLibraries()[0] });
+  renderJellyfinSelection();
+}));
+$('jellyfin-review-sync').addEventListener('click', action(async () => {
+  await jellyfinAction('review', { runId: jellyfinConnection?.manualReviewRunId });
+  status('Manual synchronization reviewed. You can now enable a schedule.');
+}));
 $('jellyfin-retry').addEventListener('click', action(() => jellyfinAction('sync')));
 $('jellyfin-test').addEventListener('click', action(() => jellyfinAction('test')));
 $('jellyfin-sync').addEventListener('click', action(() => jellyfinAction('sync')));
@@ -769,7 +860,8 @@ $('jellyfin-settings').addEventListener('submit', event => {
   event.preventDefault();
   void action(() => jellyfinAction('settings', {
     selected: new FormData(event.currentTarget).getAll('jellyfin-library'),
-    automatic: $('jellyfin-automatic').checked, intervalMinutes: Number($('jellyfin-minutes').value)
+    automatic: !$('jellyfin-automatic').disabled && $('jellyfin-automatic').checked,
+    intervalMinutes: Number($('jellyfin-minutes').value)
   }))();
 });
 $('jellyfin-case-form').addEventListener('submit', event => {

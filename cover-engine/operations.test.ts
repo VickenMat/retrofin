@@ -135,9 +135,12 @@ test('Jellyfin 12.1 generic Collections stay scoped and can filter the library',
     const connection = await sync.testConnection();
     assert.equal(connection.serverName, 'Fictional Media Lab');
     assert.equal(connection.libraries.find(row => row.id === collectionLibrary)?.type, 'unknown');
+    sync.configure({ selected: [movieLibrary, collectionLibrary], automatic: false, intervalMinutes: 30 });
+    assert.equal(sync.status().nextSync, null);
+    await sync.sync();
+    sync.review(sync.status().manualReviewRunId);
     sync.configure({ selected: [movieLibrary, collectionLibrary], automatic: true, intervalMinutes: 30 });
     assert.ok(sync.status().nextSync);
-    await sync.sync();
     const entry = sync.catalog.entries.get(collectionId);
     assert.deepEqual(new Set(entry?.libraryIds), new Set([movieLibrary, collectionLibrary]));
     const http = await admin(service);

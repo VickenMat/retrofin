@@ -16,6 +16,7 @@ export class JellyfinSetup {
   private readonly deviceId: string;
   readonly allowedOrigins: readonly string[];
   private readonly allowLoopback: boolean;
+  private probe?: { id: string; url: string; serverId: string; expires: number };
 
   constructor(directory: string, options: JellyfinSetupOptions) {
     this.directory = join(directory, 'credentials');
@@ -39,7 +40,30 @@ export class JellyfinSetup {
     if (url.username || url.password || url.search || url.hash || !this.allowedOrigins.includes(url.origin)) {
       throw new JellyfinError('This origin is not approved. Check the Jellyfin URL and the server allowlist.', 403);
     }
+    url.pathname = url.pathname.replace(/\/+$/, '') + '/';
     return url.href;
+  }
+
+  async testOrigin(input: Record<string, unknown>, signal: AbortSignal) {
+    const url = this.allowed(input.url);
+    const origin = new URL(url).origin;
+    if (input.approvedOrigin !== origin) throw new JellyfinError('Approve the exact server origin before testing it.', 403);
+    this.probe = undefined;
+    const client = new JellyfinClient({ url, deviceId: this.deviceId, token: '' });
+    const { serverId, serverName, serverVersion } = await client.identify(signal);
+    signal.throwIfAborted();
+    const probeId = randomUUID();
+    this.probe = { id: probeId, url, serverId, expires: Date.now() + 10 * 60_000 };
+    return { probeId, url, origin, serverName, serverVersion };
+  }
+
+  testedServer(input: Record<string, unknown>) {
+    if (input.probeId === undefined) return undefined;
+    const url = this.allowed(input.url);
+    if (!this.probe || input.probeId !== this.probe.id || url !== this.probe.url || this.probe.expires <= Date.now()) {
+      throw new JellyfinError('Test the exact approved URL again before saving credentials.', 403);
+    }
+    return this.probe.serverId;
   }
 
   proposed(input: Record<string, unknown>) {
@@ -87,6 +111,7 @@ export class JellyfinSetup {
       await unlink(temporary).catch(() => {});
       throw new JellyfinError('Cannot save the scoped credential. Check the Cover Engine data directory permissions.');
     }
+    this.probe = undefined;
     return new JellyfinClient({ url, token, deviceId: this.deviceId });
   }
 }

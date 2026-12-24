@@ -191,13 +191,18 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method !== 'GET') checkMutation(req, requestOrigin, true);
       if (url.pathname.startsWith('/v1/admin/jellyfin')) {
         if (method === 'GET' && url.pathname === '/v1/admin/jellyfin') {
-          return json(res, 200, { ...(sync?.status() ?? { configured: false }), artwork: coverage().summary,
+          return json(res, 200, { ...(sync?.status() ?? { configured: false }), artwork: url.searchParams.get('summary') === '0' ? undefined : coverage().summary,
             setup: setup ? { allowedOrigins: setup.allowedOrigins } : null });
+        }
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/connection/test') {
+          if (!setup || !sync) throw new HttpError(403, 'This installation manages Jellyfin credentials outside the browser');
+          const input = await jsonBody(req, 4096);
+          return json(res, 200, await sync.probe(signal => setup.testOrigin(input, signal)));
         }
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/connection') {
           if (!setup || !sync) throw new HttpError(403, 'This installation manages Jellyfin credentials outside the browser');
           const input = await jsonBody(req, 8192);
-          return json(res, 200, await sync.install(setup.proposed(input), candidate => setup.save(candidate)));
+          return json(res, 200, await sync.install(setup.proposed(input), candidate => setup.save(candidate), setup.testedServer(input)));
         }
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/cancel' && sync) {
           sync.cancel();
@@ -205,6 +210,12 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         }
         if (!sync?.configured) throw new HttpError(404, 'Save and test the Jellyfin connection first');
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/test') return json(res, 200, await sync.testConnection());
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/scope') {
+          return json(res, 200, await sync.preview((await jsonBody(req)).libraryId));
+        }
+        if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/review') {
+          return json(res, 200, sync.review((await jsonBody(req)).runId));
+        }
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/settings') return json(res, 200, sync.configure(await jsonBody(req, 16 * 1024)));
         if (method === 'POST' && url.pathname === '/v1/admin/jellyfin/sync') {
           const input = await jsonBody(req);
@@ -389,6 +400,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const output = record.derivatives[variant];
           if (!output) throw new HttpError(404, 'Variant not found');
           const file = await store.openFile(output.path);
+          if (grant && (!visible(record.mediaItemId) || !store.isApproved(record.id))) {
+            await file.handle.close();
+            throw new HttpError(403, 'Media access denied');
+          }
           const contentType = variant === 'original' ? ({ jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', tiff: 'image/tiff' } as Record<string, string>)[record.format] : variant.endsWith('.png') || ['front', 'back', 'spine'].includes(variant) ? 'image/png' : 'image/webp';
           res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, 'cache-control': grant ? 'private, no-store' : 'private, max-age=300', 'x-content-type-options': 'nosniff' });
           return await pipeline(file.handle.createReadStream(), res);
@@ -444,9 +459,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     close: async () => {
       clearInterval(maintenance);
       const imports = watched.close();
+      const catalogClosing = sync?.close();
       generation.close();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      await Promise.all([imports, generation.drain(), sync?.close()]);
+      await Promise.all([imports, generation.drain(), catalogClosing]);
       store.close();
     }
   };

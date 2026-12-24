@@ -78,14 +78,20 @@
       <p id="jellyfin-details" class="muted"></p>
       <dl id="jellyfin-diagnostics" class="resource-list"></dl>
       <form id="jellyfin-connection-form" hidden autocomplete="off">
-        <fieldset id="jellyfin-credentials"><legend>Dedicated Jellyfin account</legend>
-          <p id="jellyfin-origin-help" class="muted"></p>
-          <label for="jellyfin-url">Jellyfin server URL</label><input id="jellyfin-url" type="url" size="42" maxlength="2048" required>
+        <p id="jellyfin-origin-help" class="muted"></p>
+        <label for="jellyfin-url">Jellyfin server URL</label>
+        <div class="toolbar">
+          <input id="jellyfin-url" type="url" size="42" maxlength="2048" required>
+          <button id="jellyfin-approve-origin" type="button">Approve origin and test</button>
+        </div>
+        <p id="jellyfin-origin-instructions" role="status" class="muted"></p>
+        <fieldset id="jellyfin-credentials" hidden disabled><legend>Dedicated Jellyfin account</legend>
           <label for="jellyfin-user">Username</label><input id="jellyfin-user" autocomplete="username" maxlength="200" required>
           <label for="jellyfin-password">Password</label><input id="jellyfin-password" type="password" autocomplete="off" maxlength="1024" required>
-          <button type="submit" class="primary">Save and test connection</button>
+          <button type="submit" class="primary">Verify account and discover libraries</button>
         </fieldset>
       </form>
+      <p id="jellyfin-progress" role="status" hidden></p>
       <div id="jellyfin-controls" hidden>
         <button id="jellyfin-test" type="button">Test connection</button>
         <button id="jellyfin-sync" type="button" class="primary">Synchronize</button>
@@ -100,6 +106,10 @@
         <fieldset id="jellyfin-fieldset">
           <legend>Accessible libraries</legend>
           <div id="jellyfin-library-list"></div>
+          <button id="jellyfin-scope-button" type="button" disabled>Preview library scope</button>
+          <p id="jellyfin-scope" role="status" class="muted"></p>
+          <p id="jellyfin-schedule-note" class="muted"></p>
+          <button id="jellyfin-review-sync" type="button" hidden>Mark manual sync reviewed</button>
           <label><input id="jellyfin-automatic" type="checkbox"> Synchronize automatically</label>
           <label for="jellyfin-minutes">Interval in minutes</label>
           <input id="jellyfin-minutes" type="number" min="5" max="1440" required>
