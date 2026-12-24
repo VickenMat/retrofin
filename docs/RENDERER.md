@@ -28,3 +28,11 @@ The local comparison used the original frontend on port 5173, its checked-in hov
 | UVs and materials | Polygon-vertex UVs with indexed coordinates, mostly within 0–1, and seven materials. The shell has wrap UVs, with separate UVs for the overlays and disc. Interchangeable film artwork would require checking wrap direction and seams and replacing the included game-specific textures. |
 
 Live Alpha retains the existing CSS 3D selected-case renderer. The FBX's case silhouette and UVs make it a useful local dimensional reference. The closed mesh and staged disc would need reauthoring before any comparable interactive prototype. The existing renderer already has a hinged lid, tray, disc, interchangeable surfaces and accessible static inspection. No GLB was created. Comparative GLB load time, GPU cost, memory, motion and compatibility therefore remain unmeasured. Redistribution rights for the supplied archive and source textures remain unverified.
+
+## Live Gamma selected cases
+
+The selected case uses six opaque CSS 3D faces with slightly overlapping seams, rounded edges and a recessed hinge. The lid opens about its left edge and the closed shell hides the tray. The black DVD, blue Blu-ray and black UHD packages keep the same display envelope. Physical thickness varies by format. Jellyfin packaging tags, explicit Cover Engine packaging and manual overrides determine the appearance. An unclassified connected title uses the DVD shell.
+
+The authorized Jellyfin Primary image supplies the basic front. A printed title spine, synopsis back, labeled disc and paper insert supply the missing surfaces. Verified chapters or episodes take priority in the insert guide. Approved Cover Engine surfaces can appear individually as images load. Jellyfin logos retain their alpha channel and receive an alpha check before display. Invalid or opaque logos fall back to canonical text. The scenery tries authorized backdrop candidates before keeping the poster or theme background.
+
+The local review gallery shows all eight rotation angles for DVD, Blu-ray and UHD, plus the open Dune fixture and viewport examples. The fictional themes remain independent of a Jellyfin connection.

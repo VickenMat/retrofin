@@ -15,7 +15,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Beta, open the integration preview at http://127.0.0.1:5175/. See [Live Beta review](docs/INTEGRATION.md#live-beta-review) for the launcher, account setup and optional CE-10 artwork service.
+For Live Gamma, open the integration preview at http://127.0.0.1:5175/. See the [review guide](docs/INTEGRATION.md#live-gamma-review) and [measured performance](docs/PERFORMANCE.md#live-gamma-search-and-details).
 
 ## What is here
 

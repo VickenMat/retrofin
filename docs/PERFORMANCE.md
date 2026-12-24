@@ -313,3 +313,39 @@ These are single-run loopback fixture measurements with small images. Each cold 
 Initial compressed JavaScript moved from 47.81 to 50.95 KB and CSS from 31.59 to 31.88 KB. The opt-in diagnostics chunk is 0.83 KB gzip and is fetched only when enabled. No runtime dependency was added. Eighty-seven automated tests passed. Chrome, Firefox and WebKit each passed 77 browser checks in the full suite and six checks after the final session change. One pre-existing timed Cover Engine watcher test failed under concurrent load and passed on the isolated rerun. TypeScript checks, the production build and the advisory audit passed. The default browser suite skipped seven opt-in or local-reference checks per browser.
 
 Run the comparison harness against the relevant loopback preview with `RETROFIN_BENCH_PORT=5175 node scripts/live-beta-profile.mjs baseline` or label the new run `final`. Set `RETROFIN_STRESS=1` for the extended case. Raw measurements, screenshots and recordings are stored under ignored `test-artifacts/live-beta/`. Fire TV Stick 4K, iPhone 16 Pro, Windows and Android TV, their input devices, GPU usage and higher refresh rates require physical-device verification.
+
+## Live Gamma search and details
+
+The controlled comparison used headless Chrome on Apple M2, at 1440 × 900, with a 780-title Movies-only Jellyfin 12.1 fixture. A loopback proxy added 55 ms to each metadata read and 85 ms to each image read. Each phase used six fresh browser sessions. The second pass in each session repeated the same journey with warm caches. Measurements include Playwright input and browser scheduling. First visible result and details marks were taken in the page. With six samples, nearest-rank p95 equals the worst sample. Milliseconds below are p50 / p95 / worst.
+
+| Milestone | Beta cold | Gamma cold | Beta warm | Gamma warm |
+|---|---:|---:|---:|---:|
+| Search UI activation | 36.8 / 56.2 / 56.2 | 31.4 / 33.4 / 33.4 | 30.4 / 37.2 / 37.2 | 35.1 / 40.7 / 40.7 |
+| Search activation to first keystroke | 37.2 / 56.5 / 56.5 | 31.7 / 33.7 / 33.7 | 30.8 / 37.6 / 37.6 | 35.4 / 41.6 / 41.6 |
+| Input to search dispatch | 244.6 / 246.2 / 246.2 | 174.0 / 174.5 / 174.5 | Cache hit | Cache hit |
+| Search dispatch to response | 59.7 / 60.3 / 60.3 | 59.7 / 62.2 / 62.2 | Cache hit | Cache hit |
+| Input to first visible result | 308.5 / 318.7 / 318.7 | 243.8 / 244.8 / 244.8 | 247.9 / 260.0 / 260.0 | 2.6 / 3.1 / 3.1 |
+| Input to first decoded poster | 321.6 / 460.7 / 460.7 | 382.2 / 389.3 / 389.3 | 252.8 / 263.7 / 263.7 | 5.7 / 6.4 / 6.4 |
+| Input to all visible posters | 322.4 / 462.8 / 462.8 | 383.0 / 390.6 / 390.6 | 253.5 / 264.3 / 264.3 | 6.3 / 7.0 / 7.0 |
+| Selection to details route | 141.5 / 156.4 / 156.4 | 29.9 / 35.1 / 35.1 | 27.1 / 31.9 / 31.9 | 24.1 / 37.5 / 37.5 |
+| Selection to details shell | 155.9 / 176.1 / 176.1 | 42.3 / 46.6 / 46.6 | 31.4 / 35.7 / 35.7 | 28.8 / 41.9 / 41.9 |
+| Details request to response | 116.9 / 119.6 / 119.6 | 59.2 / 59.8 / 59.8 | Cache hit | Cache hit |
+| Selection to decoded backdrop | 300.4 / 321.3 / 321.3 | 185.9 / 190.8 / 190.8 | 32.0 / 36.0 / 36.0 | 29.3 / 42.4 / 42.4 |
+| Selection to decoded case front | 301.2 / 322.3 / 322.3 | 186.0 / 190.8 / 190.8 | 32.1 / 36.1 / 36.1 | 29.3 / 42.4 / 42.4 |
+| Selection to decoded cast portrait | 301.7 / 322.7 / 322.7 | 186.3 / 191.1 / 191.1 | 32.1 / 36.2 / 36.2 | 29.3 / 42.4 / 42.4 |
+
+Live Beta debounced for 240 ms before replacing the main view with full results. A warm result still paid that debounce. Details waited for sequential permission and metadata reads before mounting. Gamma uses a 170 ms debounce only for uncached suggestions, paints from the selected card, and overlaps independent catalog reads. Artwork still incurs its own authorization, image transport and decode time. The cold median for a decoded suggestion poster increased even as the result text and cold poster tail improved.
+
+Cold median browser requests fell from seven to six. Median transferred bytes fell from 4,977 to 4,609. The cold median moved from five to four image requests and from 340 to 272 image body bytes. The cold maximum increased from six to seven images and from 408 to 461 image bytes. The warm Gamma run made one browser image request per journey, transferring 353 bytes with no upstream fetch. The warm Beta run made zero. These small placeholder PNGs measure request behavior. Production image sizes and decode costs depend on the actual source art.
+
+The primary comparison had Cover Engine disconnected. A separate synthetic failure run delayed its manifest by 350 ms. The manifest arrived at 396.2 / 410.2 / 410.2 ms cold and 381.4 / 382.6 / 382.6 ms warm. The corresponding details shell arrived at 47.9 / 61.5 / 61.5 ms and 29.4 / 30.5 / 30.5 ms. An independent partially populated Cover Engine fixture verified that approved surfaces could replace their fallbacks. Use `scripts/live-gamma-journey.mts` with `RETROFIN_BENCH_PORT` for a saved trace. `RETROFIN_CE_DELAY_MS=350` simulates the delayed failure.
+
+Compressed production JavaScript rose from 50.95 to 54.31 KB and CSS from 31.88 to 33.14 KB. The figures exclude images.
+
+### Large catalog and memory
+
+The prior profile was repeated at 1920 × 1080 with 100 to 100,000 synthetic titles. The active frame p95 was 16.7–16.8 ms. At 100,000 titles, the initial wall rose from 40.2 to 42.0 ms, grouping from 44.3 to 45.1 ms, and the profile's largest frame from 133.3 to 166.7 ms. The 100,000-title browse round-trip p95 rose from 24.8 to 25.4 ms in that sample. The grouped view mounted 160 cases and 2,942 elements.
+
+An isolated repeat found that the long interval landed on the first scroll frame after three consecutive 100,000-title rebuilds. Three Beta trials measured 149.9–150.0 ms and three Gamma trials measured 150.0–166.7 ms. The scroll calls themselves took 0.5–0.9 ms. Giving the browser six composition frames after setup held every sampled interval to 16.8 ms or lower in both builds. A single grouped rebuild also stayed under 28 ms per sampled scroll interval. The evidence localizes the spike to the immediate rebuild-to-scroll transition. It does not identify the browser's exact style, paint or compositor contribution.
+
+Across six snapshots in a 180-round Gamma stress run, JS heap was 31.43–32.05 MB and mounted cases stayed at 160. Browse round-trip p95 was 20.6 ms. JS heap excludes decoded artwork and GPU allocations. The results describe a desktop browser trace and emulated layouts. Physical TV responsiveness and production network performance remain unmeasured.
