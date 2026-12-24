@@ -13,3 +13,18 @@ Phase 1.2 keeps the selected case in CSS 3D. Shelf cards remain CSS. The viewer 
 | Mobile | CSS scales the one viewer and preserves a static option. Browser emulation passed layout checks; physical mobile hardware was not tested. | Potentially higher memory and power use, requiring device benchmarks. |
 
 The incremental realism benefit of Three.js is not yet justified by measured browser or hardware evidence. Revisit with a focused selected-title prototype and comparable traces before changing the renderer. The standalone demo does not claim native Jellyfin TV-client compatibility.
+
+
+## Live Alpha reference evaluation
+
+The local comparison used the original frontend on port 5173, its checked-in hover CSS, the owner-supplied 17.68-second recording and browser recordings at rest and peak lift. The clip shows the original dark shelf motion in its opening segment and then compares the themed collection wall and context menu. The original case rests at a 6° turn. Its lift combines −11 px vertical displacement, 10 px forward displacement, 650 px perspective, a 12° yaw and a 1° roll over 200 ms ease. The Live Alpha shelf uses the same measured transform, retains the shared DVD and Blu-ray face proportions and reserves scroll padding for the lifted shape and outline. Shadow and room layout remain CSS-based.
+
+| FBX inspection | Finding |
+| --- | --- |
+| Container and payload | FBX 7400, 83,644 bytes. Six JPEG textures total 16,309,719 bytes. |
+| Meshes | Five polygon meshes, 722 source positions and 1,335 triangulated faces. One closed bevelled shell, two overlay planes, a disc and its separate label. A camera and light are also present. |
+| Normalized proportions | The closed shell is approximately 189.6 × 134.8 × 14.0 mm. The disc is approximately 122.2 mm across and 1.2 mm thick. It sits outside the closed case in the authored scene, with its center about 139 mm above the shell midpoint. |
+| Hinge and motion | The shell has no independent lid, hinge pivot, skeleton or animation stack. Opening it would require geometry separation, a new pivot and authored inner surfaces. |
+| UVs and materials | Polygon-vertex UVs with indexed coordinates, mostly within 0–1, and seven materials. The shell has wrap UVs, with separate UVs for the overlays and disc. Interchangeable film artwork would require checking wrap direction and seams and replacing the included game-specific textures. |
+
+Live Alpha retains the existing CSS 3D selected-case renderer. The FBX's case silhouette and UVs make it a useful local dimensional reference. The closed mesh and staged disc would need reauthoring before any comparable interactive prototype. The existing renderer already has a hinged lid, tray, disc, interchangeable surfaces and accessible static inspection. No GLB was created. Comparative GLB load time, GPU cost, memory, motion and compatibility therefore remain unmeasured. Redistribution rights for the supplied archive and source textures remain unverified.

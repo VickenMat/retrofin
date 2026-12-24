@@ -2,7 +2,7 @@
 
 **Your digital library. Your physical collection.**
 
-RetroFin is a physical media inspired interface concept for Jellyfin. This repository currently contains a **standalone prototype with fictional titles** and an optional authenticated local Cover Engine artwork bridge. It does not connect to a Jellyfin media library or play media yet.
+RetroFin is a physical media inspired interface concept for Jellyfin. RetroFin includes a fictional demo and an optional local integration preview for read-only browsing of a Jellyfin library. Native Jellyfin handles actual playback.
 
 ## Run the prototype
 
@@ -15,7 +15,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For the isolated Integration Alpha worktree, `npm run dev:integration` starts both the frontend and Cover Engine on localhost. Open `http://127.0.0.1:5174`. See [Integration Alpha](docs/INTEGRATION.md) for authentication, private reference import and shutdown details.
+For Live Alpha, open the integration preview at http://127.0.0.1:5175/. See [Live Alpha setup](docs/INTEGRATION.md#live-alpha-setup) for the launcher, account setup and optional CE-10 artwork service.
 
 ## What is here
 

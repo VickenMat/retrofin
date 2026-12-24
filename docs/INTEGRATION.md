@@ -64,3 +64,43 @@ After the project owner explicitly authorizes a target and provisions a dedicate
 The viewer sees authorized library cards, releases, recently added items, exact resume metadata, title details, season cases, episode pages and available Live TV channels. Server-side search, supported filters and sorting run across the full scoped catalog before paging. Connected library filters reflect the metadata Jellyfin exposes. Use Open in Jellyfin to continue into the native Web client. Connected Continue Watching can show a cancellable Disc Launch transition, then hands off to the specific item or episode. Playback starts only inside Jellyfin. Signing out expires the local and upstream login session and explicitly returns to the independent demo.
 
 Gamma incorporates Cover Engine CE-9 at `1912f1f`. The compatibility bridge negotiates a CE-9 cookie internally and forwards only versioned artwork reads. It retains the sized shelf/manifests used by RetroFin. The v1 reader accepts optional approved insert textures and provenance. CE-9's current import kinds do not include a distinct insert, so Gamma can display its printed booklet fallback. Live Jellyfin physical-art matching requires a separately authorized mapping and is outside the local fixture gateway.
+
+
+## Live Alpha setup
+
+The Live Alpha worktree combines Integration Gamma at `865cc3e` with CE-10 at `a6e1dc0`. Use Node with SQLite and TypeScript stripping support, as in Node 24.8. The dedicated local preview can be started with the following command.
+
+```sh
+RETROFIN_COVER_DATA=.cover-engine-data/live-alpha COVER_ENGINE_PORT=3212 RETROFIN_INTEGRATION_PORT=5175 npm run dev:integration
+```
+
+1. Open http://127.0.0.1:5175/.
+2. Open **Settings**, select **Profile**, then find **Jellyfin connection**.
+3. After the target has been explicitly authorized, enter its trusted HTTPS base address, including any reverse-proxy prefix, and select **Test connection**. The status reports the detected Jellyfin version. Local fixture servers can use IPv4 loopback HTTP.
+4. Enter the dedicated non-administrator viewer's username and password directly in the form and select **Connect**. Review the returned libraries and one known restricted library before opening details.
+5. For an initial production catalog review, browse shelves, search, details, collection members, artwork and the Live TV guide. Stop at the native Jellyfin details page if you test the handoff. Native playback can update progress and watched state under the native account.
+6. In Settings, choose **Sign out and open demo** to end the local catalog session and return to the fictional collection.
+
+The browser holds a loopback HttpOnly, SameSite=Strict session cookie. The gateway keeps the Jellyfin access token in memory for the active local session and uses that user's token for catalog, library and image requests. The integration launcher denies direct development-server requests for reference files, its local engine store, test artifacts and common credential files.
+
+### Optional scoped physical artwork
+
+A separate configured CE-10 service can supply approved artwork for authorized movies and series. Its own scoped catalog needs to be synchronized with the same Jellyfin server. An operator can enable that service with the existing [CE-10 frontend contract](cover-engine/FRONTEND-CONTRACT.md). Configure the following on the RetroFin integration process before starting it:
+
+| Environment setting | Value |
+| --- | --- |
+| `RETROFIN_COVER_ENGINE_URL` | Fixed trusted HTTPS service base URL, or IPv4 loopback HTTP for development |
+| `RETROFIN_COVER_ENGINE_JELLYFIN_SERVER_ID` | Stable Jellyfin server ID for the synchronized catalog |
+| `RETROFIN_COVER_ENGINE_GRANT_SECRET_FILE` | Path outside the repository and public web roots to the protected shared key file, at least 32 bytes |
+
+Use the same key on the Cover Engine side with `COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE`. The gateway matches the active Jellyfin server identity, rechecks the item as the signed-in viewer for each manifest and texture request, and uses a fresh short-lived CE-10 grant for the server-to-server read. The browser sees same-origin opaque URLs for approved front, back, spine, disc and interior variants. The interior can be shown as the printed insert. Private image responses are non-cacheable, and native Jellyfin artwork remains available when there is no approved selection or the optional engine is unavailable.
+
+Connected case inspection uses the selected default artwork. Media-source-specific edition controls remain outside Live Alpha. The bundled Cover Engine preview still serves the demo artwork on its separate route and store.
+
+### Connected Collections and Live TV
+
+Collection browsing uses Jellyfin's ordered, filtered item and facet endpoints. The collection and linked artwork are checked in the signed-in scope. Collection cards prefer the Jellyfin Primary image. Demo collections use existing permitted fictional member cover artwork and a distinct title treatment. Connected collections without a Primary image use the deterministic title sleeve.
+
+Live TV displays a channel logo over channel or available program art, plus the channel number, current title and timestamp-derived progress. The program guide fetches up to 32 listings over six hours for a selected authorized channel with `GET /LiveTv/Programs`. Channel selection hands off directly to the Jellyfin Web details route for 12.x. Live TV skips the movie launch animation. Recording and tuner configuration remain in Jellyfin. [12.1 OpenAPI](https://sgp1.mirror.jellyfin.org/main/openapi/stable/jellyfin-openapi-12.1.json) · [Jellyfin Live TV SDK](https://typescript-sdk.jellyfin.org/classes/generated-client.LiveTvApi.html)
+
+The isolated Playwright fixture uses a temporary CE-10 store, approved synthetic cover and insert, and a loopback Jellyfin 12.1 fixture. It checks login, scoped collection filters, artwork delivery, permission loss, unavailable originals, guide channel isolation and the native redirect. The owner's catalog, guide provider, authentication, HTTPS proxy and native playback await an authorized real connection.

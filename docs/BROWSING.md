@@ -15,3 +15,12 @@ Grouped shelves place every genre sign in document flow and mount nearby cases a
 Cover uses equal-size DVD and Blu-ray cases with their respective materials. Spine uses approved artwork when available and provides a viewport-contained cover preview on hover or focus. Showcase implements Concept A from the supplied design package. It centers the selected case, places up to four shorter neighbors on the same shelf and places catalog facts against the room directly below the shelf. Directional focus, pointer selection, horizontal wheel and swipe change the selection. Concept B remains a future alternative for review. Concept C informed the detail hierarchy.
 
 Horizontal scrollports include physical space for the raised case, its focus ring and its shadow. Directional focus reveals a shelf below the measured sticky header. Mouse lift near that boundary adjusts without moving the page. Home defaults to category cases, Continue Watching, movie and show releases, and Live TV when available. Recently Added shelves can be added separately.
+
+
+## Live Alpha wall and categories
+
+Home shelves reserve space inside the native horizontal scrollports for case motion and shadows. Complete cases fit at settled positions, and the partially exposed neighbor stays visually hidden until it is in the next viewing window. Cover cases retain a shared size and ratio across DVD and Blu-ray. Spine uses the same shelf controls and a narrower gap. The desktop and TV wall fits three rows when the viewport allows.
+
+On an ungrouped wall, scrolling toward the end with a wheel or touch loads the next batch. The preceding end remains accessible by scrolling back. The browse window retains at most 144 mounted titles and keeps the viewport anchored on a retained case when an older batch leaves the DOM. The previous and next controls remain available to keyboard and directional users. In grouped views, the page reaches all genre headings vertically and mounts their shelf cases near the viewport.
+
+Collections and Live TV share the same physical case shell as movie and series shelves. Collection members retain the library's filter, sort and view controls. Live TV exposes a program guide and uses a channel-specific native handoff. The room's ceiling, wall and floor follow the page height, including short department pages.
