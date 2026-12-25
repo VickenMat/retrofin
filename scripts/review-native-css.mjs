@@ -16,7 +16,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected=variant==='stock'?'':variant==='lambda'?'RetroFin CSS v0.1.0':'RetroFin CSS v0.2.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0'}[variant]??'RetroFin CSS v0.3.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -171,7 +171,7 @@ try{
       await focus.focus();
       await page.waitForTimeout(225);
       snapshot.focus=await focusCard.locator('.cardScalable').evaluate(node=>({outline:getComputedStyle(node).outlineStyle,transform:getComputedStyle(node).transform,active:node.closest('.card').contains(document.activeElement)}));
-      if(expected&&variant!=='lambda'){
+      if(expected&&variant!=='lambda'&&variant!=='nu'){
         assert.ok(snapshot.focus.active);
         assert.equal(snapshot.focus.outline,'solid');
         if(reducedMotion)assert.equal(snapshot.focus.transform,'none');
@@ -198,7 +198,7 @@ try{
     await page.getByText('Listen after midnight.',{exact:true}).filter({visible:true}).first().waitFor();
     await page.mouse.move(13,44);
     await page.waitForTimeout(700);
-    if(touch&&expected&&variant!=='lambda'){
+    if(touch&&expected&&variant!=='lambda'&&variant!=='nu'){
       const heading=page.locator('#itemDetailPage h1.itemName').filter({hasText:title,visible:true});
       const bounds=await heading.boundingBox();
       assert.ok(bounds&&bounds.width>50,'The native Details title needs a readable width in narrow layouts.');

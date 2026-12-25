@@ -1,208 +1,236 @@
-/* Browse shelves are scoped to native media cards. The case has a face, exposed
-   side wall, bevel and sleeve; the native artwork and controls stay inside it. */
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable {
+/* Apply a case only to identified media with the matching native shape. The
+   Details renderer has image-only cards, so admit just a playable item hero. */
+:where(
+  :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage)
+    .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard),
+  #indexPage .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"]),
+  :is(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard),
+  #itemDetailPage:has(.mainDetailButtons .btnPlay:not(.hide)) .detailImageContainer .portraitCard
+) {
+  contain: layout style !important;
   position: relative;
-  isolation: isolate;
-  box-sizing: border-box;
-  aspect-ratio: 1 / var(--rf-case-height);
-  border: 1px solid var(--rf-plastic-light);
-  border-block-end-color: var(--rf-plastic-side);
-  border-radius: var(--rf-case-radius);
-  background:
-    linear-gradient(180deg,#ffffff20 0,transparent .42rem 90%,#080b0c55),
-    linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic) .67rem 94%,var(--rf-plastic-edge));
-  box-shadow: inset 1px 1px #fff3, inset 0 0 0 3px #05090a51, var(--rf-contact);
-  transform-origin: 50% 92%;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable {
-  --rf-print-top: var(--rf-case-shoulder);
-  --rf-print-start: calc(var(--rf-case-frame) + 2px);
-  --rf-print-end: var(--rf-case-frame);
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable > .cardPadder {
-  box-sizing: border-box;
-  height: 100%;
-  padding-bottom: 0 !important;
-  border-radius: inherit;
-  background-color: transparent;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable > :is(.cardContent,canvas):not(.cardOverlayContainer) {
-  position: absolute;
-  inset: var(--rf-print-top) var(--rf-print-end) var(--rf-case-frame) var(--rf-print-start);
-  width: auto;
-  height: auto;
-  border-radius: .19rem .17rem .2rem .23rem;
-  overflow: hidden;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable > .cardOverlayContainer {
-  inset: var(--rf-print-top) var(--rf-print-end) var(--rf-case-frame) var(--rf-print-start);
-  border-radius: .22rem;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: .14rem calc(-1 * var(--rf-case-edge)) .13rem auto;
-  width: calc(var(--rf-case-edge) + .18rem);
-  border-radius: 0 .32rem .32rem 0;
-  border-inline-end: 1px solid #06080a;
-  background:
-    linear-gradient(180deg,transparent 43%,#020405ad 44% 55%,#ffffff18 56%,transparent 58%) right / 50% 100% no-repeat,
-    linear-gradient(90deg,var(--rf-plastic-light),var(--rf-plastic-edge) 24%,var(--rf-plastic-side) 77%);
-  transform: skewY(8deg);
-  transform-origin: left center;
-  pointer-events: none;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable::after {
-  content: var(--rf-case-mark);
-  content: var(--rf-case-mark) / "";
-  position: absolute;
-  z-index: 2;
-  inset: 1px;
-  padding-block-start: clamp(1px,.24vw,4px);
-  border-radius: inherit;
-  color: #f3f1e8;
-  font: 750 clamp(.35rem,.54vw,.53rem)/1.14 system-ui,sans-serif;
-  letter-spacing: .24em;
-  text-align: center;
-  background: linear-gradient(115deg,#fff4,transparent 21%,transparent 88%,#fff1) center / 100% 100% no-repeat;
-  opacity: var(--rf-glare);
-  pointer-events: none;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)):is(:focus-visible,:has(:focus-visible)) .cardScalable {
-  outline: 2px solid var(--rf-accent);
-  outline-offset: 3px;
-}
-html :where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) {
-  position: relative;
-  /* Keep layout containment. The original paint boundary slices the sidewall and lift. */
-  contain: layout style;
-}
-:where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)):is(:hover,:focus-within) { z-index: 3; }
-@media (prefers-reduced-motion:no-preference) {
-  :where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardScalable {
-    transition: transform var(--rf-motion) ease, box-shadow var(--rf-motion) ease;
+  --rf-face-ratio: var(--rf-case-height);
+
+  & .cardScalable {
+    position: relative;
+    isolation: isolate;
+    box-sizing: border-box;
+    aspect-ratio: 1 / var(--rf-face-ratio);
+    border: 1px solid color-mix(in srgb,var(--rf-plastic-light) 88%,white);
+    border-inline-end-color: var(--rf-plastic-edge);
+    border-block-end-color: var(--rf-plastic-side);
+    border-radius: var(--rf-case-radius);
+    background: linear-gradient(177deg,var(--rf-plastic-light),var(--rf-plastic) 22% 92%,var(--rf-plastic-side));
+    box-shadow: inset 0 0 0 1px #ffffff17,var(--rf-contact);
+    transform-origin: 50% 94%;
   }
-  :where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)):is(:focus-visible,:has(:focus-visible)) .cardScalable,
-  html.layout-tv :where(.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)):focus-within .cardScalable {
-    transform: translateY(calc(-1 * var(--rf-rise))) perspective(650px) translateZ(var(--rf-depth)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
-    box-shadow: inset 1px 1px #fff4, var(--rf-hover-shadow);
+  & .cardScalable > .cardPadder {
+    box-sizing: border-box;
+    height: 100%;
+    padding-bottom: 0 !important;
+    background-color: transparent;
   }
-  @media (hover:hover) and (pointer:fine) {
-    :where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)):hover .cardScalable {
-      transform: translateY(calc(-1 * var(--rf-rise))) perspective(650px) translateZ(var(--rf-depth)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
-      box-shadow: inset 1px 1px #fff4, var(--rf-hover-shadow);
+  & .cardScalable > :is(.cardContent,canvas,.cardOverlayContainer) {
+    position: absolute;
+    inset: var(--rf-case-shoulder) var(--rf-case-frame) var(--rf-case-frame) calc(var(--rf-case-frame) + 1px);
+    width: auto;
+    height: auto;
+    border-radius: calc(var(--rf-case-radius) - .18rem);
+    overflow: hidden;
+  }
+  & .cardScalable::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: .12rem calc(-1 * var(--rf-case-edge)) .04rem auto;
+    width: calc(var(--rf-case-edge) + .12rem);
+    border-radius: 0 .26rem .33rem 0;
+    border-inline-end: 1px solid var(--rf-plastic-side);
+    background:
+      linear-gradient(180deg,transparent 46%,#0006 47% 53%,#fff1 54%,transparent 56%) right / 55% 100% no-repeat,
+      linear-gradient(96deg,var(--rf-plastic-edge) 12%,var(--rf-plastic-light) 32%,var(--rf-plastic-side) 96%);
+    transform: skewY(6deg);
+    transform-origin: left center;
+    pointer-events: none;
+  }
+  & .cardScalable::after {
+    content: "";
+    position: absolute;
+    z-index: 2;
+    inset: 1px;
+    border-radius: inherit;
+    background: linear-gradient(108deg,#fff5,transparent 21%,transparent 91%,#fff1);
+    opacity: var(--rf-glare);
+    pointer-events: none;
+  }
+  &:is(:focus-visible,:has(:focus-visible)) {
+    z-index: 3;
+  }
+  &:is(:focus-visible,:has(:focus-visible)) .cardScalable {
+    outline: 2px solid var(--rf-accent);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .cardScalable {
+      transition: transform var(--rf-motion) cubic-bezier(.23,.72,.29,1),box-shadow var(--rf-motion) ease-out;
+    }
+    &:is(:focus-visible,:has(:focus-visible)) .cardScalable {
+      transform: translateY(calc(-1 * var(--rf-rise))) perspective(720px) translateZ(var(--rf-depth)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
+      box-shadow: var(--rf-hover-shadow);
+    }
+    @media (hover:hover) and (pointer:fine) {
+      &:hover { z-index: 3; }
+      &:hover .cardScalable {
+        transform: translateY(calc(-1 * var(--rf-rise))) perspective(720px) translateZ(var(--rf-depth)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
+        box-shadow: var(--rf-hover-shadow);
+      }
     }
   }
 }
-
-/* Native landscape episode and resume art fits inside a portrait sleeve without
-   stretching. The progress indicator and its native labels stay in place. */
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"]) .cardImageContainer {
-  background-size: contain;
-  background-color: #161d25;
+:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Series"],[data-type="BoxSet"]) {
+  --rf-case-edge: .53rem;
+  --rf-case-radius: .36rem;
+  --rf-case-frame: .28rem;
+}
+:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="Season"] { --rf-case-edge: .24rem; }
+:where(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"] {
+  --rf-face-ratio: 1;
+  --rf-case-edge: .16rem;
+  --rf-case-frame: .17rem;
+  --rf-case-radius: .19rem;
+  --rf-plastic: #333a3d;
 }
 
-/* Category artwork is keyed by native library type, never by the displayed name. */
-.homeSectionsContainer .card[data-type="CollectionFolder"] { --rf-collection-cover: none; }
-.homeSectionsContainer .card[data-type="CollectionFolder"][data-collectiontype="movies"] { --rf-collection-cover: var(--rf-category-movies); }
-.homeSectionsContainer .card[data-type="CollectionFolder"][data-collectiontype="tvshows"] { --rf-collection-cover: var(--rf-category-shows); }
-.homeSectionsContainer .card[data-type="CollectionFolder"][data-collectiontype="boxsets"] { --rf-collection-cover: var(--rf-category-collections); }
-.homeSectionsContainer .card[data-type="CollectionFolder"][data-collectiontype="livetv"] { --rf-collection-cover: var(--rf-category-live); }
-.homeSectionsContainer .card[data-type="CollectionFolder"] .cardScalable > .cardContent::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--rf-collection-cover) center / cover no-repeat;
-  pointer-events: none;
+/* Use the original category artwork by library type and keep the actual names,
+   including custom names. The card and its native link share the same title. */
+#indexPage .card[data-type="CollectionFolder"] {
+  &[data-collectiontype="movies"] { --rf-collection-cover: var(--rf-category-movies); }
+  &[data-collectiontype="tvshows"] { --rf-collection-cover: var(--rf-category-shows); }
+  &[data-collectiontype="boxsets"] { --rf-collection-cover: var(--rf-category-collections); }
+  &[data-collectiontype="livetv"] { --rf-collection-cover: var(--rf-category-live); }
+  &[data-collectiontype] .cardContent::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--rf-collection-cover,none) center / cover no-repeat;
+    pointer-events: none;
+  }
 }
 
-/* Existing horizontal rails get an independent, stationary shelf. The scroll
-   track has real internal height and inline clearance for the lifted case. */
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .emby-scroller-container:has(.scrollSlider > .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card))) {
-  position: relative;
+/* Shelves have one deck per uniform rail. Native mixed rails keep their own
+   dimensions. Landscape episodes and resume images never take the case shape. */
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#itemDetailPage) .emby-scroller-container:has(>.emby-scroller>.scrollSlider > .card):is(
+  :has(.scrollSlider > .card:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])):not(:has(.scrollSlider > .card:not(:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))),
+  :has(.scrollSlider > .card[data-type="CollectionFolder"]):not(:has(.scrollSlider > .card:not([data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"])))),
+  :has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:has(.scrollSlider > .card:not(:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])))),
+  :has(.scrollSlider > .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard)):not(:has(.scrollSlider > .card:not([data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard))))
+) {
+  --rf-rail-width: var(--rf-carousel-width);
+  --rf-rail-ratio: var(--rf-case-height);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
   isolation: isolate;
-  margin-block-end: .55rem;
-  overflow-x: clip;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .emby-scroller-container:has(.scrollSlider > .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)))::after {
-  content: "";
-  position: absolute;
-  inset: auto var(--rf-gutter) calc(var(--rf-caption) - var(--rf-shelf-depth) - 1px);
-  z-index: -1;
-  block-size: var(--rf-shelf-depth);
-  border-block-end: 2px solid var(--rf-shelf-under);
-  border-radius: 2px 2px 0 0;
-  background:
-    var(--rf-shelf-grain),var(--rf-shelf-pattern),
-    linear-gradient(180deg,var(--rf-shelf-rim) 0 1px,var(--rf-shelf-top) 2px 45%,var(--rf-shelf-rim) 47%,var(--rf-shelf-front) 53%);
-  box-shadow: var(--rf-shelf-shadow);
-  pointer-events: none;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .emby-scroller-container:has(.scrollSlider > .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card))) .emby-scroller {
-  padding-block: 0 !important;
-  padding-inline: var(--rf-gutter);
-  scroll-padding-inline: var(--rf-gutter);
-  max-inline-size: 100%;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .scrollSlider:has(> .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card))) {
-  box-sizing: border-box;
-  column-gap: var(--rf-case-gap);
-  padding: var(--rf-case-cap) var(--rf-case-edge) 0 clamp(.5rem,1.1vw,1.1rem);
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .scrollSlider > .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) {
-  flex: 0 0 var(--rf-carousel-width);
-  width: var(--rf-carousel-width) !important;
-  min-width: var(--rf-carousel-width) !important;
-  max-width: var(--rf-carousel-width) !important;
-  margin: 0;
-  padding: 0;
-}
-.homeSectionsContainer .scrollSlider > .card[data-type="CollectionFolder"] { --rf-carousel-width: var(--rf-category-width); }
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .scrollSlider > .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) > .cardBox {
-  box-sizing: border-box;
-  min-height: calc(var(--rf-carousel-width) * var(--rf-case-height) + var(--rf-caption));
-  margin: 0 !important;
-  padding: 0;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardText {
-  color: var(--rf-ink);
-  letter-spacing: .01em;
-  font-size: clamp(.68rem,.95vw,.88rem);
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardText-first {
-  padding-block-start: calc(var(--rf-shelf-depth) + .23rem);
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard,[data-type="CollectionFolder"],:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:is([data-type="Person"],[data-type="Genre"],[data-type="Studio"],[data-type="MusicArtist"],:where(#castContent,#guestCastContent) > .card)) .cardText-secondary {
-  color: var(--rf-muted);
-  font-size: .74rem;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) :is(.sectionTitleContainer-cards, .verticalSection > .sectionTitle-cards) {
-  box-sizing: border-box;
-  padding-inline: var(--rf-gutter);
-  margin-block: 0;
-  text-align: center;
-  justify-content: center;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) :is(.sectionTitle-cards, .sectionTitleTextButton, .sectionTitleContainer-cards .sectionTitle) {
-  color: var(--rf-sign);
-  text-shadow: var(--rf-sign-shadow);
-  font: 750 clamp(1.1rem,1.78vw,1.8rem)/1.2 var(--rf-sign-font);
-  letter-spacing: .055em;
-  text-transform: uppercase;
-}
-:where(.homeSectionsContainer,.libraryPage,.searchPage) .verticalSection > .sectionTitle-cards { padding-block-start: .68rem; }
+  margin: 0 var(--rf-gutter) .63rem;
+  overflow: clip;
 
-/* Only homogeneous native portrait walls use this grid. The repeating band is
-   tied to the exact row pitch created here, including incomplete final rows. */
-:where(.libraryPage,.searchPage) :has(> .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard):not(:has(> .card:not(.portraitCard)))) {
+  &:has(.scrollSlider > .card[data-type="CollectionFolder"]) { --rf-rail-width: var(--rf-category-width); }
+  &:has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):not([data-type="CollectionFolder"])) {
+    --rf-rail-width: clamp(10rem,18vw,17rem);
+    --rf-rail-ratio: .5625;
+  }
+  &:has(.scrollSlider > .card[data-type="MusicAlbum"]) {
+    --rf-rail-width: clamp(7rem,12vw,11rem);
+    --rf-rail-ratio: 1;
+  }
+  &::after {
+    content: "";
+    grid-area: 2 / 1;
+    align-self: start;
+    margin-block-start: calc(var(--rf-case-cap) + var(--rf-rail-width) * var(--rf-rail-ratio) - 1px);
+    z-index: -1;
+    block-size: var(--rf-shelf-depth);
+    box-sizing: border-box;
+    border-block-end: 2px solid var(--rf-shelf-under);
+    border-radius: 2px;
+    background: var(--rf-shelf-grain),var(--rf-shelf-pattern),
+      linear-gradient(180deg,var(--rf-shelf-rim) 0 1px,var(--rf-shelf-top) 2px 41%,var(--rf-shelf-rim) 41% 49%,var(--rf-shelf-front) 52%);
+    box-shadow: var(--rf-shelf-shadow);
+    pointer-events: none;
+  }
+  & > .emby-scroller {
+    grid-area: 2 / 1;
+    padding: 0 !important;
+    scroll-padding-inline: .72rem;
+    max-inline-size: 100%;
+  }
+  & .scrollSlider {
+    box-sizing: border-box;
+    column-gap: var(--rf-case-gap);
+    padding: var(--rf-case-cap) .8rem 0 .72rem;
+  }
+  & .scrollSlider > .card {
+    flex: 0 0 var(--rf-rail-width);
+    inline-size: var(--rf-rail-width) !important;
+    min-inline-size: var(--rf-rail-width) !important;
+    max-inline-size: var(--rf-rail-width) !important;
+    margin: 0;
+    padding: 0;
+  }
+  & .scrollSlider > .card > .cardBox {
+    box-sizing: border-box;
+    min-block-size: calc(var(--rf-rail-width) * var(--rf-rail-ratio) + var(--rf-caption-size));
+    margin: 0 !important;
+    padding: 0;
+  }
+  & .scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):not([data-type="CollectionFolder"]) .cardScalable {
+    aspect-ratio: 16 / 9;
+    border-radius: .3rem;
+    box-shadow: var(--rf-contact);
+  }
+}
+
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="Episode"],[data-type="BoxSet"],[data-type="MusicAlbum"],[data-type="CollectionFolder"]) {
+  & .cardText {
+    color: var(--rf-ink);
+    font-size: var(--rf-caption-font);
+  }
+  & .cardText-first { padding-block-start: calc(var(--rf-shelf-depth) + .18rem); }
+  & .cardText-secondary {
+    display: var(--rf-caption-secondary);
+    color: var(--rf-muted);
+    font-size: .73rem;
+  }
+}
+
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage) {
+  & :is(.sectionTitleContainer-cards,.verticalSection > .sectionTitle-cards) {
+    box-sizing: border-box;
+    padding-inline: var(--rf-gutter);
+    margin-block: 0;
+    text-align: center;
+    justify-content: center;
+  }
+  & :is(.sectionTitle-cards,.sectionTitleTextButton,.sectionTitleContainer-cards .sectionTitle) {
+    color: var(--rf-sign);
+    text-shadow: var(--rf-sign-shadow);
+    font: 750 clamp(1.06rem,1.65vw,1.65rem)/1.2 var(--rf-sign-font);
+    letter-spacing: .048em;
+    text-transform: uppercase;
+  }
+  & .verticalSection > .sectionTitle-cards { padding-block-start: .64rem; }
+  & .verticalSection { margin-block-end: .84rem; }
+}
+
+/* On wrapped portrait walls, the known column width and aspect ratio provide
+   the exact row pitch. Do not apply this to episode, people or mixed lists. */
+:where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) {
   container-type: inline-size;
 }
-:where(.libraryPage,.searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard):not(:has(> .card:not(.portraitCard))) {
+:where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .card.portraitCard):not(:has(> .card:not(.portraitCard:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))) {
   --rf-column-width: calc((100cqw - 2 * var(--rf-gutter) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns));
   --rf-deck: calc(var(--rf-case-cap) + var(--rf-column-width) * var(--rf-case-height));
-  --rf-row-pitch: calc(var(--rf-deck) + var(--rf-caption) + .4rem);
+  --rf-row-pitch: calc(var(--rf-deck) + var(--rf-caption-size) + .3rem);
   --rf-beam-start: calc(var(--rf-deck) - 1px);
   display: grid;
   box-sizing: border-box;
@@ -211,28 +239,28 @@ html :where(.homePage,.libraryPage,.searchPage) .card:is(.portraitCard,.mixedPor
   column-gap: var(--rf-case-gap);
   padding: 0 var(--rf-gutter);
   background:
-    radial-gradient(circle at 4px calc(var(--rf-deck) + .89rem),var(--rf-shelf-hole,#10171d) 1.2px,transparent 1.7px) 0 0 / 14px var(--rf-row-pitch) repeat,
+    radial-gradient(circle at 4px calc(var(--rf-deck) + .62rem),var(--rf-shelf-hole,#10171d) 1px,transparent 1.55px) 0 0 / 14px var(--rf-row-pitch) repeat,
     linear-gradient(180deg,transparent 0 var(--rf-beam-start),var(--rf-shelf-rim) var(--rf-beam-start) var(--rf-deck),
-      var(--rf-shelf-top) var(--rf-deck) calc(var(--rf-deck) + .46rem),
-      var(--rf-shelf-rim) calc(var(--rf-deck) + .46rem) calc(var(--rf-deck) + .51rem),
-      var(--rf-shelf-front) calc(var(--rf-deck) + .51rem) calc(var(--rf-deck) + 1.04rem),
-      var(--rf-shelf-under) calc(var(--rf-deck) + 1.04rem) calc(var(--rf-deck) + var(--rf-shelf-depth)),
-      #0915205c calc(var(--rf-deck) + var(--rf-shelf-depth)),transparent calc(var(--rf-deck) + var(--rf-shelf-depth) + .24rem)) 0 0 / 100% var(--rf-row-pitch) repeat-y;
+      var(--rf-shelf-top) var(--rf-deck) calc(var(--rf-deck) + .31rem),
+      var(--rf-shelf-rim) calc(var(--rf-deck) + .31rem) calc(var(--rf-deck) + .36rem),
+      var(--rf-shelf-front) calc(var(--rf-deck) + .36rem) calc(var(--rf-deck) + .75rem),
+      var(--rf-shelf-under) calc(var(--rf-deck) + .75rem) calc(var(--rf-deck) + var(--rf-shelf-depth)),
+      #0915205c calc(var(--rf-deck) + var(--rf-shelf-depth)),transparent calc(var(--rf-deck) + var(--rf-shelf-depth) + .17rem)) 0 0 / 100% var(--rf-row-pitch) repeat-y;
   background-origin: content-box;
   background-clip: content-box;
-}
-:where(.libraryPage,.searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard):not(:has(> .card:not(.portraitCard))) > .portraitCard {
-  box-sizing: border-box;
-  width: auto !important;
-  min-width: 0;
-  max-width: none;
-  margin: 0;
-  padding: var(--rf-case-cap) 0 0;
-  align-self: start;
-}
-:where(.libraryPage,.searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard):not(:has(> .card:not(.portraitCard))) > .portraitCard > .cardBox {
-  margin: 0 !important;
-  padding-block: 0;
+  & > .portraitCard {
+    box-sizing: border-box;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
+    margin: 0;
+    padding: var(--rf-case-cap) 0 0;
+    align-self: start;
+  }
+  & > .portraitCard > .cardBox {
+    margin: 0 !important;
+    padding-block: 0;
+  }
 }
 @media (max-width:90rem) { :root { --rf-columns: 6; } }
 @media (max-width:74rem) { :root { --rf-columns: 5; } }

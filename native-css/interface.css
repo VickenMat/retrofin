@@ -1,110 +1,115 @@
-/* Jellyfin keeps its own links, route navigation and focus handlers. */
-:where(.homePage, .libraryPage:not(.itemDetailPage), .searchPage) {
-  color: var(--rf-ink);
+/* Jellyfin's legacy video OSD also has .libraryPage. Use real browse route IDs
+   and the shared background, whose viewport is independent of the page box. */
+html:has(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) .backgroundContainer {
   background: var(--rf-wall) center top / var(--rf-wall-size) repeat var(--rf-room);
+  opacity: 1;
 }
-:where(.homeSectionsContainer, #moviesPage, #tvPage, #boxsetsPage, #collectionsPage, #favoritesPage, .homePage #favoritesTab, #livetvPage)::before {
-  content: "";
-  display: block;
-  block-size: var(--rf-ceiling-height);
-  background: var(--rf-ceiling-image) center top / 100% 100% no-repeat var(--rf-header);
-  border-block-end: 3px solid var(--rf-ceiling-border,var(--rf-header));
-  pointer-events: none;
+
+/* Decorations belong to the active content flow. Keep the wall behind native
+   overflow and let the floor occupy the bottom of a short room. */
+:where(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage),#searchPage) {
+  --rf-room-top: 6rem;
+  --rf-room-tail: calc(5em + env(safe-area-inset-bottom));
+  color: var(--rf-ink);
 }
-:where(.homeSectionsContainer, #moviesPage, #tvPage, #boxsetsPage, #collectionsPage, .homePage #favoritesTab)::after {
-  content: "";
-  display: block;
-  block-size: clamp(2.5rem,6vw,6.5rem);
-  background: var(--rf-floor) center bottom / var(--rf-floor-size) repeat-x var(--rf-header);
-  border-block-start: .38rem solid var(--rf-header);
-  pointer-events: none;
+:where(#indexPage,#searchPage) { --rf-room-top: 3rem; }
+html.layout-tv :where(#indexPage,#searchPage) { --rf-room-top: 5rem; }
+:where(#indexPage) > .pageTabContent:not(.hide,.hidingAnimatedTab,[hidden],[aria-hidden="true"]),
+:is(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"]) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-block-size: calc(100dvh - var(--rf-room-top));
+  & > * { flex-shrink: 0; }
+  &::before, &::after {
+    content: "";
+    display: block;
+    flex: none;
+    pointer-events: none;
+  }
+  &::before {
+    block-size: var(--rf-ceiling-height);
+    background: var(--rf-ceiling-image) center top / 100% 100% no-repeat var(--rf-header);
+    border-block-end: 2px solid var(--rf-ceiling-border,var(--rf-header));
+  }
+  &::after {
+    block-size: var(--rf-floor-height);
+    margin-block-start: auto;
+    margin-block-end: calc(-1 * var(--rf-room-tail));
+    background: var(--rf-floor) center bottom / var(--rf-floor-size) repeat-x var(--rf-room);
+    border-block-start: .28rem solid var(--rf-header);
+  }
 }
-html :is(.skinHeader:not(.osdHeader), header.MuiAppBar-root) {
-  color: var(--rf-header-ink);
-  background: var(--rf-header);
-  border-block-end: 1px solid color-mix(in srgb,var(--rf-line) 60%,transparent);
+
+/* Themes belong to the browse and Details navigation, never the video OSD,
+   login, administration or an unrelated route's dialogs. */
+html:has(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage,#itemDetailPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
+  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root) {
+    color: var(--rf-header-ink);
+    background: var(--rf-header);
+    border-block-end: 1px solid color-mix(in srgb,var(--rf-line) 60%,transparent);
+  }
+  & .skinHeader:not(.osdHeader) .headerTabs { background: var(--rf-header); }
+  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root) :is(.selected,.Mui-selected,.emby-tab-button-active,[aria-current="page"]) {
+    color: var(--rf-header-ink);
+    box-shadow: inset 0 -2px var(--rf-accent);
+  }
+  & header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img) {
+    flex: none;
+    inline-size: clamp(7.3rem,12vw,10rem);
+    min-block-size: 2.45rem;
+    margin-inline-end: .4rem;
+    overflow: hidden;
+    white-space: nowrap;
+    color: transparent;
+    background: var(--rf-brand) center / min(100%,9rem) auto no-repeat;
+  }
+  & header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img):hover {
+    background-color: color-mix(in srgb,var(--rf-header-ink) 9%,transparent);
+  }
+  & header.MuiAppBar-root a.MuiButton-root > .MuiButton-startIcon > img { opacity: 0; }
+  & .skinHeader:not(.osdHeader) .pageTitleWithDefaultLogo {
+    background-image: var(--rf-brand);
+    background-size: contain;
+    min-inline-size: 7rem;
+  }
+  & :is(header.MuiAppBar-root,.skinHeader:not(.osdHeader)) :is(.MuiChip-root,.viewSettings,.btnFilter,.btnSort) {
+    color: var(--rf-header-ink);
+    background-color: color-mix(in srgb,var(--rf-header-ink) 13%,transparent);
+  }
+  & header.MuiAppBar-root :is(.MuiButton-containedPrimary,.MuiButtonGroup-groupedContainedPrimary) {
+    color: var(--rf-accent-ink);
+    background-color: var(--rf-accent);
+  }
+  & header.MuiAppBar-root :is(a.MuiButton-colorPrimary,.emby-tab-button-active) {
+    color: var(--rf-header-ink);
+    box-shadow: inset 0 -2px var(--rf-accent);
+  }
+  & :is(.actionSheet,.filterDialog):not(:is(.videoPlayerContainer *,#videoOsdPage *)) {
+    color: var(--rf-ink);
+    background: var(--rf-panel);
+  }
+  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root,.actionSheet,.filterDialog) :is(a,button,input,select,textarea):focus-visible {
+    outline: 2px solid var(--rf-accent);
+    outline-offset: 2px;
+  }
 }
-html .skinHeader:not(.osdHeader) .headerTabs { background: var(--rf-header); }
-html :is(.skinHeader, header.MuiAppBar-root) :is(.selected,.Mui-selected,.emby-tab-button-active,[aria-current="page"]) {
-  color: var(--rf-header-ink);
-  box-shadow: inset 0 -2px var(--rf-accent);
-}
-html header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img) {
-  flex: none;
-  inline-size: clamp(7.3rem,12vw,10rem);
-  min-block-size: 2.45rem;
-  margin-inline-end: .4rem;
-  overflow: hidden;
-  white-space: nowrap;
-  color: transparent;
-  background: var(--rf-brand) center / min(100%,9rem) auto no-repeat;
-}
-html header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img):hover {
-  color: transparent;
-  background-color: color-mix(in srgb,var(--rf-header-ink) 9%,transparent);
-}
-html header.MuiAppBar-root a.MuiButton-root > .MuiButton-startIcon > img { opacity: 0; }
-html .skinHeader:not(.osdHeader) .pageTitleWithDefaultLogo {
-  background-image: var(--rf-brand);
-  background-size: contain;
-  min-inline-size: 7rem;
-}
-html :is(header.MuiAppBar-root,.skinHeader) :is(.MuiChip-root,.viewSettings,.btnFilter,.btnSort) {
-  color: var(--rf-header-ink);
-  background-color: color-mix(in srgb,var(--rf-header-ink) 13%,transparent);
-}
-html :is(.searchPage,.libraryPage) :is(.searchFields,.searchFieldsInner) {
-  padding-block: .45rem;
+#searchPage .searchFields {
+  padding: .45rem var(--rf-gutter);
   background-color: var(--rf-header);
   color: var(--rf-header-ink);
 }
-html header.MuiAppBar-root :is(.MuiButton-containedPrimary,.MuiButtonGroup-groupedContainedPrimary) {
-  color: var(--rf-accent-ink);
-  background-color: var(--rf-accent);
-}
-html header.MuiAppBar-root :is(a.MuiButton-colorPrimary,.emby-tab-button-active) {
-  color: var(--rf-header-ink);
-  box-shadow: inset 0 -2px var(--rf-accent);
-}
-html .searchFieldsInner { margin-inline: auto; max-inline-size: 45rem; }
-html :where(.searchPage,.searchFields) :is(.searchfields-txtSearch,input[type="search"]) {
+#searchPage .searchFieldsInner { margin-inline: auto; max-inline-size: 45rem; }
+#searchPage :is(.searchfields-txtSearch,input[type="search"]) {
   color: var(--rf-header-ink);
   background-color: color-mix(in srgb,var(--rf-header-ink) 8%,var(--rf-header));
   border-color: var(--rf-line);
 }
-html :where(.searchPage,.searchFields) :is(.searchfields-txtSearch,input[type="search"]):focus {
+#searchPage :is(.searchfields-txtSearch,input[type="search"]):focus {
   border-color: var(--rf-accent);
   outline-color: var(--rf-accent);
 }
-html .userPreferencesPage { color: var(--rf-ink); background: var(--rf-panel); }
-html .userPreferencesPage :is(.MuiInputBase-root,.emby-select,.emby-input,.emby-textarea) {
-  color: var(--rf-ink);
-  background-color: var(--rf-surface);
-}
-html .userPreferencesPage :is(.MuiFormHelperText-root,.fieldDescription) { color: var(--rf-muted); }
-html :is(.dialog, .actionSheet, .MuiMenu-paper, .MuiDialog-paper, .MuiDrawer-paper, .filterDialog) {
-  color: var(--rf-ink);
-  background-color: var(--rf-panel);
-  background-image: none;
-}
-html :is(.dialog,.actionSheet,.filterDialog,.userSettingsPage,[id^="userSettings"]) :is(.emby-input,.emby-select,.emby-textarea,.emby-button,.paper-icon-button-light) {
-  color: var(--rf-ink);
-  border-color: var(--rf-line);
-}
-html :is(.dialog,.actionSheet,.filterDialog) :is(.button-submit,.raised.button-submit) {
-  color: var(--rf-accent-ink);
-  background-color: var(--rf-accent);
-}
-html :is(.homePage,.libraryPage,.searchPage,.skinHeader:not(.osdHeader),header.MuiAppBar-root,.dialog,.actionSheet,.MuiMenu-paper) :is(a,button,input,select,textarea,.card):focus-visible {
-  outline: 2px solid var(--rf-accent);
-  outline-offset: 2px;
-}
-html :is(.guide-channelHeaderCell,.guideHeaderDateSelection) {
-  color: var(--rf-ink);
-  background-color: var(--rf-panel);
-}
-html .programCell:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: -2px; }
-@media (max-width: 42rem) {
-  :root { --rf-gutter: .78rem; --rf-caption: 3rem; --rf-ceiling-height: clamp(2.65rem,8vw,4rem); }
-  html .searchFields { padding-inline: var(--rf-gutter); }
+@media (max-width:42rem) {
+  :root { --rf-gutter: .78rem; --rf-caption-size: 2.65rem; --rf-ceiling-height: clamp(2.65rem,8vw,4rem); }
+  :where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage) { --rf-room-top: 6rem; }
 }

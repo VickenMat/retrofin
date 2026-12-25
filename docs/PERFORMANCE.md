@@ -734,3 +734,36 @@ Chrome used Jellyfin 12.1 at 1,600 × 900 with 774 fictional movies and the same
 Each scroll sample contains 74 animation-frame intervals. Trace durations are sums across recorded events, and raster work can overlap on different threads. GPU utilization and decoded artwork memory were unavailable. The reported heap is a JavaScript snapshot. CSS assets are embedded in the Branding payload, so the paste makes no separate environment-image requests. Every theme's warm median Movies transfer was zero bytes in the browser timing window. Video Store adds about 198 kB to the observed initial session and 13.6 ms of paint work to the scroll trace. The themes kept warm p95 below 200 ms and missed the earlier 50 ms first-poster target. These runs showed no sustained scroll slowdown at desktop refresh rate, but a single trace per theme cannot establish equal performance on low-power hardware.
 
 The enhanced 5175 reference used the same fictional catalog for the side-by-side screenshots. Its separate first-visit sample reached all visible covers in 99 ms with a prepared artwork cache. Its standalone renderer and different caching make that a visual reference and a separate measurement. The matched native comparison above isolates the stylesheet choice.
+
+## Live Xi native CSS and playback
+
+Chrome ran against the same isolated Jellyfin 12.1 catalog of 774 fictional movies at 1,600 × 900. Each variant used native Branding CSS, one fresh browser context and eight warm Home-to-Movies visits. The shell is the mounted shelf. Image readiness uses the decoded image or completed background image resource and a browser frame. The first visit is a single sample. At this sample size the nearest-rank p95 is the maximum.
+
+| CSS | First visit all visible (ms) | Warm shelf p50 / p95 (ms) | Warm first poster p50 / p95 (ms) | Warm visible posters p50 / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 276.0 | 114.6 / 135.2 | 128.6 / 145.7 | 128.6 / 145.7 |
+| Live Nu | 310.5 | 120.9 / 134.8 | 129.9 / 146.6 | 129.9 / 146.6 |
+| Xi Video Store | 325.1 | 140.4 / 166.4 | 143.1 / 176.2 | 143.1 / 176.2 |
+| Xi Home Cinema Light | 306.7 | 138.1 / 161.8 | 143.6 / 162.4 | 143.6 / 162.4 |
+| Xi Home Cinema Dark | 327.3 | 138.8 / 161.3 | 144.2 / 161.8 | 144.2 / 161.8 |
+
+| CSS | Pasteable CSS (kB) | Initial Branding (kB) | Login through Home transfer (MB) | Warm JS heap median (MB) | Scroll p95 / max (ms) | Scroll layout / style / paint / raster (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 0.0 | 0.7 | 2.61 | 67.8 | 16.8 / 33.4 | 0.94 / 13.44 / 7.15 / 3.56 |
+| Live Nu | 225.1 | 319.6 | 2.60 | 67.1 | 16.8 / 16.8 | 1.49 / 37.45 / 28.25 / 7.56 |
+| Xi Video Store | 245.1 | 321.2 | 2.59 | 67.0 | 16.8 / 33.4 | 2.08 / 111.27 / 21.84 / 11.54 |
+| Xi Home Cinema Light | 185.9 | 228.0 | 2.50 | 66.8 | 16.8 / 16.8 | 2.25 / 107.81 / 23.37 / 13.09 |
+| Xi Home Cinema Dark | 188.3 | 231.8 | 2.50 | 66.9 | 16.8 / 33.3 | 1.80 / 73.12 / 22.24 / 10.98 |
+
+Video Store's 176.2 ms warm visible-poster p95 missed the previous 158 ms target. The matched Live Nu run was 146.6 ms. The new Video Store reduced paint by 6.4 ms relative to the matched Nu trace, while style recalculation rose from 37.4 to 111.3 ms. Each scrolling sample captured 74 animation-frame intervals. The stylesheet carries its own room images in the Branding payload. GPU utilization and decoded-image memory were unavailable, so the table reports Chromium raster work and the JavaScript heap. The tested case still uses a 200 ms transform. At 220 ms the projected top edge had moved about 18 CSS pixels, and reduced motion kept the native focus outline with no transform.
+
+### Playback verification
+
+Stock, Live Nu and Xi played the same original moving pattern. In Live Nu the video element decoded and advanced, but the native OSD was painted over it because Jellyfin marks `#videoOsdPage` as `libraryPage`. Actual browser screenshots matched six of six sampled video colors in stock, zero of six in Live Nu and six of six in Xi. The Xi browser also matched six of six colors after seeking and in fullscreen. The Chrome harness required real decoded video and screenshot agreement, exercised pause and resume, mute, subtitle selection and a rendered cue, playback settings, native Back, and both movie and episode playback. The isolated viewer exposed one indexed audio track, so the audio selector could not be exercised.
+
+| Playback path | Movie click to first moving frame (ms) | Episode click to first moving frame (ms) | Dropped frames at first sample, movie / episode |
+| --- | ---: | ---: | ---: |
+| Stock Jellyfin | 1436 | 864 | 0 / 0 |
+| Xi Video Store | 1149 | 888 | 0 / 0 |
+
+Each playback number comes from one local sample through Jellyfin’s native player and a synthetic source. The checks establish visibility and interaction, with no performance claim for production playback or real TV hardware.

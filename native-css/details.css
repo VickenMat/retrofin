@@ -8,37 +8,43 @@ html .itemDetailPage {
   background: var(--rf-detail-base);
   overflow-x: clip;
 }
-/* On desktop Jellyfin places its image behind the page in the shared Web
-   backdrop. Restrict this override to active Details with a loaded image. */
-html:has(.backdropContainer .displayingBackdropImage):has(.itemDetailPage:not(.hide)) .itemDetailPage {
-  background: transparent;
+/* The fixed backdrop stays behind the native page across its whole scroll
+   range. Keep the existing image source and light it only under the copy. */
+html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
+  --rf-detail-stage: clamp(23rem, 44vw, 44rem);
+  & .backgroundContainer { background: #16191e; }
+  &:has(.backdropContainer .displayingBackdropImage) #itemDetailPage { background: transparent; }
+  & .backgroundContainer.withBackdrop {
+    opacity: 1;
+    background: linear-gradient(180deg,#16191e00 5rem,#16191e22 18rem,#16191e var(--rf-detail-stage));
+  }
+  & .backdropContainer .displayingBackdropImage {
+    inset-block-end: auto;
+    block-size: var(--rf-detail-stage);
+    background-position: center 38%;
+    background-size: min(100%,108rem) auto;
+    filter: none;
+  }
 }
-html:has(.itemDetailPage:not(.hide)) .backgroundContainer.withBackdrop {
-  opacity: 1;
-  background: linear-gradient(0deg,#16191e 0,#16191e00 38%),
-    linear-gradient(90deg,#16191e26 0 25%,#16191e9c 50%,#16191ee8 94%);
-}
-html:has(.backdropContainer .displayingBackdropImage) .itemDetailPage > .itemBackdrop:not([style*="background-image"])::after { content: none; }
-html:has(.itemDetailPage:not(.hide)) .backdropContainer .displayingBackdropImage {
-  background-position: center 31%;
-}
-html .itemDetailPage .detailPageSecondaryContainer {
-  background: linear-gradient(180deg,#16191e9e,var(--rf-detail-base) 17rem);
-}
-html .itemDetailPage > .itemBackdrop {
+html:has(.backdropContainer .displayingBackdropImage) #itemDetailPage > .itemBackdrop:not([style*="background-image"])::after { content: none; }
+#itemDetailPage .detailPageSecondaryContainer { background: linear-gradient(180deg,#16191e1f,#16191e 7rem); }
+#itemDetailPage > .itemBackdrop {
   background-attachment: scroll;
-  background-position: center 29%;
+  background-position: center 36%;
   filter: none;
   animation: none;
 }
-html .itemDetailPage > .itemBackdrop::after {
+#itemDetailPage > .itemBackdrop[style*="background-image"]::after {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(0deg,var(--rf-detail-base),#16191e25 52%,#16191e18),
-    linear-gradient(90deg,#13171d0a 14%,#13171d37 38%,#13171de3 78%,#13171de8);
+  background: linear-gradient(180deg,transparent 35%,#16191e),
+    linear-gradient(90deg,transparent 24%,#16191e56 51%,#16191e9c 91%);
   pointer-events: none;
+}
+#itemDetailPage .detailPagePrimaryContent {
+  position: relative;
+  text-shadow: 0 1px 2px #0b0e14;
 }
 html .itemDetailPage .detailPageWrapperContainer { background: transparent; }
 html .itemDetailPage .detailRibbon { color: var(--rf-detail-ink); background-color: transparent; }
@@ -63,7 +69,7 @@ html .itemDetailPage .mainDetailButtons .btnPlay {
   border-color: var(--rf-accent);
 }
 html .itemDetailPage .mainDetailButtons .detailButton:is(:hover,:focus-visible) { border-color: var(--rf-accent); }
-html .itemDetailPage .detailImageContainer .portraitCard .cardScalable { overflow: visible; box-shadow: inset 1px 1px #fff3, .48rem .7rem 1.05rem #06080bb6; }
+html .itemDetailPage .detailImageContainer .portraitCard .cardScalable { overflow: visible; box-shadow: var(--rf-contact), .28rem .54rem .83rem -.2rem #06080bb6; }
 html .itemDetailPage .detailImageContainer .portraitCard .cardScalable::after { opacity: var(--rf-glare); }
 html .itemDetailPage .detailLogo { background-size: contain; }
 html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink); }
@@ -71,33 +77,36 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 /* 12.1 exposes the desktop art and metadata as three siblings. Keep their
    source order, and lay them out as a case beside the native Details content. */
 @media (min-width: 58rem) {
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) {
-    --rf-detail-width: clamp(12rem,23vw,22rem);
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) {
+    --rf-detail-width: clamp(11rem,20vw,20rem);
     --rf-detail-gap: clamp(1.4rem,5vw,7rem);
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) > .itemBackdrop {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .backdropCard) {
+    --rf-detail-width: clamp(13rem,27vw,27rem);
+  }
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) > .itemBackdrop {
     position: absolute;
     inset: 0 0 auto;
-    block-size: clamp(31rem,61vw,52rem);
+    block-size: var(--rf-detail-stage);
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailPageWrapperContainer {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPageWrapperContainer {
     display: block;
     position: relative;
     margin-block-start: 0;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailPagePrimaryContainer {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPagePrimaryContainer {
     display: grid;
     grid-template-columns: var(--rf-detail-width) minmax(0,1fr);
     grid-template-rows: auto 1fr;
     column-gap: var(--rf-detail-gap);
-    padding: clamp(2rem,5vw,5.3rem) var(--rf-detail-gutter) 1.5rem;
+    padding: clamp(1.7rem,3.4vw,3.7rem) var(--rf-detail-gutter) 1rem;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailPagePrimaryContainer > .detailImageContainer.hide-mobile {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPagePrimaryContainer > .detailImageContainer.hide-mobile {
     grid-area: 1 / 1 / 3 / 2;
     min-width: 0;
     height: auto;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailImageContainer.hide-mobile .portraitCard {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard) {
     top: 0;
     float: none;
     width: 100%;
@@ -105,32 +114,32 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     max-height: none;
     padding: 0;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailRibbon {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailRibbon {
     grid-area: 1 / 2;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: .52rem;
+    gap: .48rem;
     height: auto;
     margin: 0;
-    padding: 1.5rem 0 0;
+    padding: .9rem 0 0;
   }
-  html.layout-desktop #itemDetailPage:has(>.detailLogo[style*="background-image"]:not(.hide)):has(.detailImageContainer.hide-mobile .portraitCard) .detailRibbon { padding-block-start: clamp(7rem,10vw,10rem); }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) > .detailLogo {
+  html.layout-desktop #itemDetailPage:has(>.detailLogo[style*="background-image"]:not(.hide)):has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailRibbon { padding-block-start: clamp(6.3rem,8.8vw,8.8rem); }
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) > .detailLogo {
     z-index: 3;
-    inset: clamp(2.4rem,5.3vw,5.7rem) auto auto calc(var(--rf-detail-gutter) + var(--rf-detail-width) + var(--rf-detail-gap));
-    width: min(28vw,23rem);
-    height: clamp(5.3rem,8.5vw,8.4rem);
+    inset: clamp(1.9rem,3.1vw,3.4rem) auto auto calc(var(--rf-detail-gutter) + var(--rf-detail-width) + var(--rf-detail-gap));
+    width: min(26vw,23rem);
+    height: clamp(4.5rem,7vw,7.2rem);
     background-position: left center;
     pointer-events: none;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .itemMiscInfo { margin-block-end: .3rem !important; }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailPagePrimaryContent {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .itemMiscInfo { margin-block-end: .3rem !important; }
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPagePrimaryContent {
     grid-area: 2 / 2;
     min-width: 0;
     padding: .8rem 0 0;
   }
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) .detailPageSecondaryContainer {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPageSecondaryContainer {
     padding-inline: var(--rf-detail-gutter);
     margin-inline: 0;
   }
@@ -186,4 +195,36 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     text-overflow: ellipsis;
     padding-inline-end: 1.35em;
   }
+}
+
+/* Jellyfin already separates Next Up, season packages and episode listings.
+   Use that structure to compact the TV hierarchy without moving its links. */
+#itemDetailPage {
+  & .detailPagePrimaryContainer::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 46% 42%,#10151bc2 4%,#10151b63 32%,transparent 69%);
+    pointer-events: none;
+  }
+  & .detailRibbon, & .detailPagePrimaryContent { position: relative; }
+  & :is(.nextUpSection,#listChildrenCollapsible,#childrenCollapsible,.detailPageSecondaryContainer > .detailVerticalSection) {
+    margin-block: 1rem 1.1rem;
+  }
+  & :is(.nextUpSection,#listChildrenCollapsible,#childrenCollapsible,.detailPageSecondaryContainer > .detailVerticalSection) > .sectionTitle-cards {
+    margin-block: 0 .55rem;
+    font-size: clamp(1.04rem,1.45vw,1.35rem);
+    text-align: start;
+    color: var(--rf-detail-ink);
+  }
+  & .nextUpItems > .card[data-type="Episode"] {
+    inline-size: clamp(10rem,19vw,16rem) !important;
+    max-inline-size: 100%;
+  }
+  & .nextUpItems > .card[data-type="Episode"] .cardScalable { aspect-ratio: 16 / 9; }
+  & #listChildrenCollapsible .card[data-type="Season"] {
+    inline-size: clamp(7rem,12vw,10rem) !important;
+  }
+  & :is(.nextUpItems,#listChildrenCollapsible) .cardText-first { padding-block-start: .4rem; }
+  & :is(.nextUpItems,#listChildrenCollapsible) .card > .cardBox { margin-block: .3rem; }
 }
