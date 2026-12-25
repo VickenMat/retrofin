@@ -67,13 +67,13 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         let releaseArtwork!:()=>void;
         const delayed=new Promise<void>(resolve=>{releaseArtwork=resolve;});
         await page.route('**/catalog-api/cover/*/manifest?*',async route=>{
-          if(!route.request().url().includes('size=320'))await delayed;
+          if(route.request().url().includes('size=1280'))await delayed;
           await route.continue().catch(()=>{});
         });
         try{
           await page.getByRole('button',{name:/View Orchard Signal/}).click();
           await expect(page.getByRole('heading',{name:'Orchard Signal',exact:true})).toBeVisible();
-          await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/catalog-api\/art\//);
+          await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/catalog-api\/(?:art|cover)\//);
           await expect(page.locator('.back-copy')).toContainText('Orchard Signal');
         }finally{releaseArtwork();}
         const texture=page.locator('.viewer-cover .authentic-front');
@@ -87,7 +87,7 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         expect((await fetch(base+front)).status).toBe(401);
         expect((await page.request.get(base+front.replace(/cover\/[a-f0-9-]+/,'cover/'+crypto.randomUUID()))).status()).toBe(404);
         await page.getByLabel('Case edition').selectOption({label:'Festival cut · 1080p'});
-        await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/texture\/front\?size=1280&edition=[a-f0-9-]+$/);
+        await expect(page.locator('.viewer-cover .authentic-front')).toHaveAttribute('src',/\/texture\/front\?size=1280&edition=[a-f0-9-]+&v=[a-f0-9]{24}$/);
         const scoped=(await page.locator('.viewer-cover .authentic-front').getAttribute('src'))!;
         expect((await page.request.get(base+scoped)).ok()).toBeTruthy();
         expect((await page.request.get(base+scoped.replace(/edition=[a-f0-9-]+/,'edition='+crypto.randomUUID()))).status()).toBe(404);
@@ -97,7 +97,7 @@ test('fixture browser uses scoped CE-10 artwork, collection members and a read-o
         await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Live TV',exact:true}).click();
         const live=page.locator('.channel-case');
         await expect(live).toContainText('Fictional bulletin');
-        await expect(live.locator('.category-logo')).toHaveAttribute('src',/\/catalog-api\/art\//);
+        await expect(live.locator('.category-logo')).toHaveAttribute('src',/\/catalog-api\/(?:art|cover)\//);
         await expect(live.locator('.category-progress')).toBeAttached();
         await page.getByText('Program guide',{exact:true}).click();
         await page.getByRole('button',{name:'Show schedule'}).click();

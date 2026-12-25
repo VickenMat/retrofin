@@ -27,6 +27,6 @@ export function caseInsert(item:Title,seasonNumber:number,expanded=false):string
     <ol>${(expanded?rows:rows.slice(0,6)).map(row=>`<li><span>${String(row.number).padStart(2,'0')}</span><span>${escapeHtml(row.title)}</span>${row.caption?`<small>${escapeHtml(row.caption)}</small>`:''}</li>`).join('')}</ol>`:''}
     <div class="booklet-colophon"><span>${escapeHtml(guide?item.name:[item.director,item.studio].filter(Boolean).join(' · ')||item.name)}</span><span>${escapeHtml(guide?item.format:meta)}</span></div>
   </div>`;
-  const leaf=artwork.insert?`<div class="authorized-insert"><img src="${escapeHtml(artwork.insert)}" alt="${escapeHtml(item.name)} printed insert" data-insert-art draggable="false" loading="lazy" decoding="async"></div>`:'';
+  const leaf=artwork.insert?`<div class="authorized-insert"><img src="${escapeHtml(artwork.insert)}" alt="${escapeHtml(item.name)} printed insert" data-insert-art draggable="false" decoding="async"></div>`:'';
   return `<div class="case-insert ${expanded?'expanded-insert':''}">${leaf}${page}</div>`;
 }

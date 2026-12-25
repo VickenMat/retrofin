@@ -1,0 +1,39 @@
+#app .shelf-approved-front {
+  position:absolute; inset:0; z-index:10; width:100%; height:100%;
+  object-fit:contain; pointer-events:none; visibility:hidden;
+}
+#app .shelf-front-loaded .shelf-approved-front { visibility:visible; }
+#app .shelf-front-loaded :is(.cover-copy,.cover-image,.cover-vignette,.authentic-front) { visibility:hidden; }
+
+#app .connected-detail .detail-background img { opacity:1; }
+#app .connected-detail .detail-background::after {
+  background:linear-gradient(90deg,#10161d14 0%,#11192329 36%,#10151de0 74%,#10151df5 100%),
+    linear-gradient(180deg,#14192120 0%,transparent 30%,#10151dd9 100%);
+}
+#app[data-theme="collector"] .connected-detail .detail-background::after {
+  background:linear-gradient(90deg,#241b120d 0%,#24201924 36%,#221e17d6 77%,#201b15ed 100%),
+    linear-gradient(180deg,transparent 15%,#201a145c 72%,#201a14ee 100%);
+}
+@media(max-width:780px){
+  #app[data-theme] .connected-detail .detail-background::after {
+    background:linear-gradient(180deg,#10151d17 0%,#14192135 29%,#141921c4 58%,#10151de8 100%);
+  }
+}
+
+/* Keep approved paper under the molded clips and the fallback visible until it decodes. */
+#app .case-insert .authorized-insert { visibility:hidden; background:#e1d6b9; }
+#app .case-insert.insert-loaded .authorized-insert { visibility:visible; }
+#app .case-insert.insert-loaded .booklet-print { visibility:hidden; }
+#app .viewer-case .lid-liner .case-insert { transform:rotate(-.9deg); box-shadow:0 1px 2px #030508a8; }
+#app .connected-detail .beta-tabletop .viewer-case .viewer-back { background-image:none; }
+#app .connected-detail .viewer-case.has-auth-interior .viewer-interior {
+  background-image:linear-gradient(135deg,#171a1e,#292d32 49%,#141719);
+}
+#app .beta-tabletop .viewer-case :is(.viewer-outer,.viewer-spine) { top:0; bottom:0; border-radius:2px; }
+#app .beta-tabletop .viewer-case :is(.viewer-top,.viewer-bottom) { left:0; right:0; border-radius:2px; }
+#app .beta-tabletop .viewer-case .viewer-hinge { box-shadow:inset 2px 0 2px #0006,1px 0 #ffffff1a; }
+#app .beta-tabletop .viewer-interior .authentic-disc { object-fit:contain; border-radius:50%; }
+#app .artwork-review dl { display:grid; gap:4px; margin:8px 0; }
+#app .artwork-review dl div { display:flex; gap:12px; justify-content:space-between; }
+#app .artwork-review dt { text-transform:capitalize; }
+#app .artwork-review dd { margin:0; font-variant-numeric:tabular-nums; }

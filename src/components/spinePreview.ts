@@ -1,6 +1,6 @@
 import { requestLifetime } from '../navigation/requestLifetime.ts';
-import { caseArt } from '../artwork/caseArt.ts';
-import {publicTextureUrl,type ArtworkManifest} from '../artwork/client.ts';
+import { approvedSurface, caseArt } from '../artwork/caseArt.ts';
+import {type ArtworkManifest} from '../artwork/client.ts';
 import type {Title} from '../data/media.ts';
 import { titles } from '../data/media.ts';
 import { caseLabel,cover, displayFormat, escapeHtml } from './render.ts';
@@ -105,10 +105,10 @@ export class SpinePreview {
       this.request=request;
       void this.getArt(item,request.signal)?.then(manifest=>{
         if(request.signal.aborted||this.box!==box)return;
-        const selected=publicTextureUrl(manifest.textures.front);
+        const selected=approvedSurface(manifest,'front');
         if(selected)box.querySelector('.preview-case .cover-art')?.replaceWith(
           document.createRange().createContextualFragment(cover(item,selected)));
-        const spine=publicTextureUrl(manifest.textures.spine);
+        const spine=approvedSurface(manifest,'spine');
         if(spine){
           const image=document.createElement('img');
           image.className='preview-spine';

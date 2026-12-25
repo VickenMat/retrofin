@@ -43,6 +43,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
     CommunityRating:key===206?undefined:8+(key%10)*.1,CriticRating:key===206?undefined:88+(key%6),
     PrimaryImageAspectRatio:key===206?undefined:.69,Tags:['RetroFin case: '+packaging],
     ImageTags:key===206?{Thumb:'review'}:{Primary:'review',...(key===203?{}:{Logo:'review'})},BackdropImageTags:backdrops,
+    MediaSources:key===205?[{Id:id(850),Name:'Standard cut',MediaStreams:[{Type:'Video',Height:2160}]},{Id:id(851),Name:'Festival cut',MediaStreams:[{Type:'Video',Height:1080}]}]:undefined,
     Taglines:['An authorized detail fixture'],Overview:'A fixture synopsis supplied by this synthetic Jellyfin catalog.',RunTimeTicks:7_200_000_0000,
     People:[personCard,{Id:id(29),Name:'Riley Example',Type:'Director'},{Id:id(30),Name:'Morgan Example',Type:'Writer'}],
     Studios:[{Name:'Example Studio'}],Chapters:key===205?[{Name:'Arrival'},{Name:'Dune.Part.Two.2024.2160p.x265-GALAXYRG.mkv'}]:[]

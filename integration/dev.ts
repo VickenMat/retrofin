@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
-import { createServer as createViteServer } from 'vite';
+import { resolve, sep } from 'node:path';
+import { createServer as createViteServer, loadEnv } from 'vite';
 import sharp from 'sharp';
 import { startCoverServer } from '../cover-engine/server.ts';
 import { createCoverCatalog, fixtureCatalog } from '../cover-engine/catalog.ts';
@@ -10,7 +10,13 @@ import { coverSession, proxyArtwork } from './proxy.ts';
 import { createCatalogGateway } from './jellyfin-gateway.ts';
 import { configuredArtwork } from './catalog-artwork.ts';
 
-const connectedArtwork=await configuredArtwork(process.env);
+const artworkEnv={...loadEnv('artwork',process.cwd(),'RETROFIN_COVER_ENGINE_'),...process.env};
+const keyFile=artworkEnv.RETROFIN_COVER_ENGINE_GRANT_SECRET_FILE;
+const grantPath=keyFile?await realpath(keyFile).catch(()=>{throw new Error('Could not locate the Cover Engine grant secret file.');}):undefined;
+if(grantPath&&(grantPath===process.cwd()||grantPath.startsWith(process.cwd()+sep))){
+  throw new Error('Keep the Cover Engine grant secret file outside this workspace.');
+}
+const connectedArtwork=await configuredArtwork(artworkEnv);
 
 const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
 const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
@@ -48,7 +54,7 @@ try { await importLocalReference(); } catch (error) { console.error(error); cons
 const catalogGateway=createCatalogGateway({artwork:connectedArtwork});
 const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true,fs:{deny:[
   '.env','.env.*','*.{crt,pem,key}','**/.git/**','**/references/**','**/.cover-engine-data/**','**/test-artifacts/**',
-  ...(process.env.RETROFIN_COVER_ENGINE_GRANT_SECRET_FILE?[resolve(process.env.RETROFIN_COVER_ENGINE_GRANT_SECRET_FILE)]:[])
+  ...(keyFile&&grantPath?[resolve(keyFile),grantPath]:[])
 ]}},plugins:[{
   name:'local-cover-engine-read-proxy',
   configureServer(server) {
@@ -59,6 +65,7 @@ const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendP
 await frontend.listen();
 console.log(`RetroFin integration: http://127.0.0.1:${frontendPort}`);
 console.log(`Cover Engine admin: ${engine.url}/admin`);
+console.log(connectedArtwork?'Delegated Cover Engine bridge configured.':'Delegated Cover Engine bridge not configured.');
 console.log('Both services bind to localhost. Ctrl+C stops both.');
 let closing=false;
 async function close(): Promise<void> { if (closing) return; closing=true; await frontend.close(); await engine.close(); }

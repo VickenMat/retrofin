@@ -23,6 +23,7 @@ export interface CatalogSession {
   libraries:LibraryDestination[];
   playback:boolean;
   coverArtwork?:boolean;
+  coverArtworkState?:'not-configured'|'configured'|'server-mismatch';
 }
 export interface CatalogPage {
   items:CatalogCard[];

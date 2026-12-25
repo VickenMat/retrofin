@@ -77,6 +77,10 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
   const now=options.now??Date.now;
   const sessions = new Map<string,Session>();
   let credentialRequests=0;
+  const describe=(catalog:JellyfinCatalog)=>{
+    const state=!options.artwork?'not-configured':options.artwork.matches(catalog.artworkServerId)?'configured':'server-mismatch';
+    return {...catalog.session,coverArtwork:state==='configured',coverArtworkState:state};
+  };
   function remove(id:string|undefined,logout=false){
     if(!id)return;
     const session=sessions.get(id);
@@ -123,7 +127,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           const sid=randomBytes(32).toString('hex');
           sessions.set(sid,{catalog,expires:now()+sessionMs,requests:0,images:new ImageLane(),lifetime:new AbortController()});
           setCookie(res,sid,sessionMs/1000);
-          send(res,200,{...catalog.session,coverArtwork:Boolean(options.artwork)});
+          send(res,200,describe(catalog));
         }finally{credentialRequests--;}
         return;
       }
@@ -136,7 +140,8 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
       }
       if(method!=='GET'){send(res,405,{error:'This catalog supports read-only browsing.'});return;}
       active=id?sessions.get(id):undefined;
-      if(path==='/session'){send(res,200,active?{...active.catalog.session,coverArtwork:Boolean(options.artwork)}:null);return;}
+      if(path==='/artwork-status'){send(res,200,{configured:Boolean(options.artwork)});return;}
+      if(path==='/session'){send(res,200,active?describe(active.catalog):null);return;}
       if(!active)throw new CatalogError(401,'The Jellyfin session expired. Sign in to reconnect.');
       const imageLane=/^\/(?:art|cover)\//.test(path);
       const catalogSignal=AbortSignal.any([signal,active.lifetime.signal]);
@@ -175,13 +180,22 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         }
         const cover=/^\/cover\/([a-f0-9-]{36})\/(manifest|texture\/([a-z]+))$/.exec(path);
         if(cover){
-          if(!options.artwork)throw new CatalogError(404,'Selected artwork is unavailable.');
+          if(!options.artwork)throw new CatalogError(404,'The delegated Cover Engine connection is not configured.');
           const size=Number(url.searchParams.get('size')??400);
           if(![192,400,640,1280].includes(size))throw new CatalogError(400,'Invalid artwork size.');
           const edition=url.searchParams.get('edition')??undefined;
           const access=await catalog.artworkAccess(cover[1]!,catalogSignal,edition);
-          if(cover[3])sendImage(res,await options.artwork.artwork(access,cover[3],size as ArtworkSize,catalogSignal));
-          else send(res,200,await options.artwork.manifest(access,cover[1]!,size as ArtworkSize,catalogSignal,edition));
+          const version=url.searchParams.get('v')??undefined;
+          if(version&&!/^[a-f0-9]{24}$/.test(version))throw new CatalogError(400,'Invalid artwork revision.');
+          if(cover[3])sendImage(res,await options.artwork.artwork(access,cover[3],size as ArtworkSize,catalogSignal,version));
+          else{
+            const manifest=await options.artwork.manifest(access,cover[1]!,size as ArtworkSize,catalogSignal,edition);
+            const tag='"'+manifest.revision+'"';
+            if(req.headers['if-none-match']===tag){res.writeHead(304,{'etag':tag,'cache-control':'private, no-store','vary':'Cookie'}).end();return;}
+            res.setHeader('etag',tag);
+            res.setHeader('vary','Cookie');
+            send(res,200,manifest);
+          }
           return;
         }
         const art=/^\/art\/([a-f0-9-]{36})$/.exec(path);

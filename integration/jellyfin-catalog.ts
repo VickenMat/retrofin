@@ -32,6 +32,7 @@ export class JellyfinCatalog {
   readonly session:CatalogSession;
   private readonly entries=new Map<string,Entry>();
   private readonly entryKeys=new Map<string,string>();
+  get artworkServerId(){return this.serverId;}
   private readonly editions=new Map<string,{media:string;source:string}>();
   private readonly libraryRaw=new Map<string,string>();
   private readonly images=new Map<string,Image>();
@@ -297,7 +298,9 @@ export class JellyfinCatalog {
       const video=streams.find(stream=>stream.Type==='Video');
       const languages=(kind:string)=>[...new Set(streams.filter(stream=>stream.Type===kind).map(stream=>text(stream.Language,40)).filter(Boolean))];
       if(!rawId||source.Type==='Placeholder')return [];
-      const id=randomUUID();
+      const existing=[...this.editions].find(([,entry])=>entry.media===item&&entry.source===rawId)?.[0];
+      const id=existing??randomUUID();
+      this.editions.delete(id);
       this.editions.set(id,{media:item,source:rawId});
       while(this.editions.size>480)this.editions.delete(this.editions.keys().next().value!);
       const name=text(source.Name,130);

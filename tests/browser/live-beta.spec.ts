@@ -88,7 +88,10 @@ test('diagnostics load only when enabled and export a sanitized snapshot',async(
   await expect(page.locator('[data-diagnostics-output]')).toContainText('"connection": "demo"');
   const payload=JSON.parse(await page.locator('[data-diagnostics-output]').innerText());
   expect(payload).toMatchObject({theme:'store',profile:'Balanced',connection:'demo'});
-  expect(Object.keys(payload.artwork)).toEqual(['requests','failures','bytes']);
+  expect(Object.keys(payload.artwork)).toEqual([
+    'requests','manifests','textures','failures','bytes','mountedDecodedRGBAEstimate'
+  ]);
+  expect(payload.artworkCache).toEqual({entries:0,hits:0,revalidations:0,fetches:0});
   const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download JSON'}).click()]);
   expect(download.suggestedFilename()).toBe('retrofin-diagnostics.json');
   await toggle.uncheck();

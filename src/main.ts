@@ -11,6 +11,7 @@ import './styles/physical.css';
 import './styles/collectionWall.css';
 import './styles/gamma.css';
 import './styles/delta.css';
+import './styles/epsilon.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -28,12 +29,12 @@ import { bindShelfGestures } from './components/shelfGestures.ts';
 import {SearchOverlay,type SearchHit} from './components/searchOverlay.ts';
 import {mediaThumbnail} from './artwork/caseArt.ts';
 import { shelfHeader } from './components/shelfHeader.ts';
-import { ShelfSpines } from './artwork/shelfSpines.ts';
+import { ShelfArtwork } from './artwork/shelfArtwork.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
-import { ArtworkClient, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
-import { caseArt, mediaBackdrops, mediaImage } from './artwork/caseArt.ts';
+import { ArtworkClient, ArtworkRequestError, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
+import { approvedSurface, caseArt, mediaBackdrops, mediaImage } from './artwork/caseArt.ts';
 import {ConnectionError} from './jellyfin/client.ts';
 import { ConnectedDisplay } from './jellyfin/display.ts';
 import { catalogHome, catalogLibrary, catalogRack, connectionView, type CatalogControls } from './jellyfin/view.ts';
@@ -47,8 +48,9 @@ import type { ArtworkManifest } from './artwork/client.ts';
 type Section = BrowseSection | 'settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const artworkClient = new ArtworkClient();
-const shelfSpines=new ShelfSpines(artworkClient);
-window.addEventListener('focus',()=>shelfSpines.refresh());
+const protectedShelves=new ShelfArtwork(artworkClient);
+let artworkStatus='';
+let lastArtworkCheck=0;
 const configuredServerName = String(import.meta.env.VITE_JELLYFIN_SERVER_NAME ?? 'Jellyfin');
 let caseMotion: CaseMotion | undefined;
 const shelfArtwork = new Map<string,ArtworkManifest>();
@@ -105,6 +107,9 @@ app.addEventListener('load',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement))return;
   if(image.matches('.authentic-front'))decoratePoster(image);
+  if(image.matches('.shelf-approved-front'))image.closest('.cover-art')?.classList.add('shelf-front-loaded');
+  if(image.hasAttribute('data-insert-art'))image.closest('.case-insert')?.classList.add('insert-loaded');
+  if(image.closest('.viewer-case'))refreshArtworkStatus();
   const spine=image.matches('.spine-fragment')?image.closest<HTMLElement>('.case-spine'):null;
   if(spine)paintArtworkTone(image,spine);
   if(image.classList?.contains('authentic-spine'))image.closest('.case-spine')?.classList.add('spine-loaded');
@@ -117,7 +122,8 @@ app.addEventListener('error',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement))return;
   if(image.matches('.detail-logo')){image.remove();return;}
-  if(image.hasAttribute('data-insert-art')){image.parentElement?.remove();return;}
+  if(image.hasAttribute('data-insert-art')){image.parentElement?.remove();refreshArtworkStatus();return;}
+  if(image.hasAttribute('data-shelf-approved')){image.remove();return;}
   if(image.dataset.backdrops){
     const fallbacks:string[]=JSON.parse(image.dataset.backdrops);
     const next=fallbacks.shift();
@@ -127,6 +133,7 @@ app.addEventListener('error',event=>{
     const fallback=mediaImage(image.dataset.artworkFallback);
     if(fallback){delete image.dataset.artworkFallback;delete image.dataset.approvedFront;image.removeAttribute('srcset');image.src=fallback;}
     else image.remove();
+    refreshArtworkStatus();
   }
 },true);
 async function decodedManifest(manifest: ArtworkManifest, kinds: ReadonlyArray<'front'|'back'|'spine'|'disc'|'interior'|'insert'> = ['front','back','spine','disc','interior','insert'], signal?: AbortSignal): Promise<ArtworkManifest> {
@@ -178,14 +185,22 @@ async function loadDetailArtwork(id: string): Promise<void> {
   if(scoped?!connected.session?.coverArtwork:!shelfArtwork.has(id))return;
   detailArtworkRequest?.abort();
   const controller=new AbortController();detailArtworkRequest=controller;
+  if(scoped){
+    lastArtworkCheck=Date.now();
+    artworkStatus='Checking selected artwork…';
+    refreshArtworkStatus();
+  }
   try {
     const size=settings.preset==='performance'?640:1280;
     const manifest=await (scoped?artworkClient.getConnectedManifest(id,size,controller.signal,connectedEdition):artworkClient.getManifest(id,size,controller.signal));
-    if(manifest.availability!=='ready')return;
+    if(!scoped&&manifest.availability!=='ready')return;
     const decoded=scoped?manifest:await decodedManifest(manifest,undefined,controller.signal);
     await caseMotion?.afterPointer();
     const {front,back,spine,disc,interior,insert}=decoded.textures;
-    if(controller.signal.aborted||scoped!==connected.engaged||state.selected!==id||!(front||back||spine||disc||interior||insert))return;
+    if(controller.signal.aborted||scoped!==connected.engaged||state.selected!==id||!scoped&&!(front||back||spine||disc||interior||insert))return;
+    const previous=getArtwork(id);
+    const changed=!scoped||!decoded.revision||previous?.revision!==decoded.revision||
+      (['front','spine','back','disc','interior','insert'] as const).some(surface=>previous?.textures[surface]?.url!==decoded.textures[surface]?.url);
     setArtwork(id,decoded);
     if(scoped&&connectedDetails?.item.media){
       const item=connectedDetails.item.media;
@@ -204,7 +219,11 @@ async function loadDetailArtwork(id: string): Promise<void> {
           if(spine)spine.textContent=shown==='UHD'?'UHD':shown==='Blu-ray'?'BLU-RAY':'DVD';
         }
       }
-      patchConnectedCase(item);
+      artworkStatus=decoded.availability==='ready'
+        ? 'Selected artwork revision '+(decoded.revision?.slice(0,10)??'available')+'.'
+        : 'No approved surfaces for this selection.';
+      if(changed)patchConnectedCase(item);
+      refreshArtworkStatus();
       return;
     }
     const active = document.activeElement as HTMLElement;
@@ -213,7 +232,19 @@ async function loadDetailArtwork(id: string): Promise<void> {
     renderContent();
     if (inspecting) app.querySelector<HTMLElement>('.case-interaction')?.focus({preventScroll:true});
     else if(control)app.querySelector<HTMLElement>(control)?.focus({preventScroll:true});
-  } catch { /* Keep the previously decoded shelf texture or fictional fallback. */ }
+  }catch(error){
+    if(scoped&&!controller.signal.aborted&&state.selected===id){
+      if(error instanceof ArtworkRequestError&&error.status===401){connected.failure(new ConnectionError(401,error.message));return;}
+      if(error instanceof ArtworkRequestError&&[403,404].includes(error.status)){
+        clearArtwork(id);
+        if(connectedDetails?.item.media)patchConnectedCase(connectedDetails.item.media);
+      }
+      artworkStatus=error instanceof ArtworkRequestError?error.message:'Could not revalidate the selected artwork.';
+      refreshArtworkStatus();
+    }
+  }finally{
+    if(detailArtworkRequest===controller)detailArtworkRequest=null;
+  }
 }
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const validView = (value: string | null): value is View => ['cover','spine','showcase'].includes(value || '');
@@ -274,7 +305,8 @@ function diagnosticSnapshot(){
     catalogSize:connected.engaged?(current?.total??null):titles.length,
     loadedRecords:connected.engaged?(current?.items.length??0):lastBrowseCases,
     lastBrowseCases,connection:connected.session?'connected':connected.expired?'expired':connected.engaged?'unavailable':'demo',
-    cache:connected.client.cacheInfo()
+    cache:connected.client.cacheInfo(),artworkCache:artworkClient.scopedStats(),
+    artworkBridge:connected.session?.coverArtworkState??'unknown'
   });
 }
 function refreshDiagnostics(){
@@ -313,7 +345,7 @@ let relatedFrom:string|undefined;
 let connectionWorking=false;
 function suggestCards(items:CatalogCard[]):SearchHit[]{
   connected.track(items);
-  return items.map(item=>({id:item.id,title:item.title,year:item.media?.year,kind:item.kind,poster:mediaThumbnail(item.poster,96)}));
+  return items.map(item=>({id:item.id,title:item.title,year:item.media?.year,kind:item.kind,poster:approvedSurface(artworkClient.peekConnected(item.id,shelfSize()),'front')??mediaThumbnail(item.poster,96)}));
 }
 const searchOverlay=new SearchOverlay(app,async (query,signal)=>{
   if(connected.engaged){
@@ -340,7 +372,7 @@ const searchOverlay=new SearchOverlay(app,async (query,signal)=>{
   if(results)return suggestCards(results.items);
 },()=>connected.engaged);
 const spinePreview = new SpinePreview(app,state.watched,id=>connected.engaged?connected.get(id)?.media:titles.find(item=>item.id===id),
-  (item,signal)=>connected.session?.coverArtwork?artworkClient.getConnectedManifest(item.id,shelfSize(),signal):undefined);
+  (item,signal)=>connected.session?.coverArtwork?artworkClient.getConnectedManifest(item.id,shelfSize(),signal,artworkClient.edition(item.id),false):undefined);
 const demoGenres=new GenreShelves();
 const features=new FeatureShelf(()=>settings.preset!=='performance'&&!state.staticView&&settings.animation>0);
 bindShelfGestures(app,(track,direction)=>features.step(track,direction));
@@ -478,7 +510,8 @@ function connectedMarkup():string{
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
 }
 function expireConnected():void{
-  shelfSpines.clear();
+  protectedShelves.clear();
+  artworkClient.clearConnected();
   artworkTones.clear();
   if(state.searchOpen)toggleSearch(false,false);
   state.query='';
@@ -491,6 +524,8 @@ function expireConnected():void{
 }
 function activateConnection(session:CatalogSession):void{
   localStorage.setItem(connectedHint,'1');
+  artworkClient.clearConnected();
+  protectedShelves.clear();
   connected.activate(session);
   libraries=accessibleLibraries(session.libraries);
   const query=new URLSearchParams(location.search).get('q');
@@ -524,7 +559,8 @@ async function disconnectCatalog():Promise<void>{
   localStorage.removeItem(connectedHint);
   connected.clear();
   artworkTones.clear();
-  shelfSpines.clear();libraries=accessibleLibraries(demoLibraries);
+  protectedShelves.clear();
+  artworkClient.clearConnected();libraries=accessibleLibraries(demoLibraries);
   chooseSection('home');
   void loadLocalReference();
   void loadShelfArtwork();
@@ -633,6 +669,10 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
   }
   if(state.searchOpen)toggleSearch(false,false);
   leaveCase();
+  const historyChoice=history.state?.artworkEdition;
+  connectedEdition=artworkClient.edition(id)??(historyChoice?.id===id&&typeof historyChoice.edition==='string'?historyChoice.edition:undefined);
+  if(connectedEdition)artworkClient.selectEdition(id,connectedEdition);
+  artworkStatus='';
   connected.resetGenres();
   const request=new AbortController();
   connectedRequest=request;
@@ -643,8 +683,11 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
     state.pose=initialPose();
     state.selected=id;
     state.season=data.seasons?.[0]?.number??1;
-    if(push)history.pushState({},'',location.pathname+location.search+'#'+id);
+    if(push)history.pushState({artworkEdition:{id,edition:connectedEdition}},'',location.pathname+location.search+'#'+id);
+    const cached=artworkClient.peekConnected(id,shelfSize(),connectedEdition);
+    if(cached)setArtwork(id,cached);
     renderContent();
+    refreshArtworkStatus();
     window.scrollTo(0,0);
     app.querySelector<HTMLElement>('[data-back]')?.focus({preventScroll:true});
     if(app.querySelector('.top-nav [aria-current]'))app.querySelector('.top-nav [aria-current]')?.removeAttribute('aria-current');
@@ -654,6 +697,12 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
   try{
     const data=await connected.client.detail(id,request.signal);
     if(request.signal.aborted||!data.item.media)return;
+    if(connectedEdition&&!data.editions?.some(edition=>edition.id===connectedEdition)){
+      artworkClient.selectEdition(id);
+      connectedEdition=undefined;
+      clearArtwork(id);
+      if(brief?.media)void loadDetailArtwork(id);
+    }
     if(!brief?.media)show(data);
     else {
       const media=data.item.media;
@@ -665,6 +714,7 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
       connectedDetails=data;
       state.season=data.seasons?.[0]?.number??1;
       patchConnectedMetadata(media);
+      refreshArtworkStatus();
       void paintConnectedBackdrop(media,request.signal);
       await caseMotion?.afterPointer();
       if(!request.signal.aborted&&state.selected===id){
@@ -773,6 +823,7 @@ function patchConnectedCase(item:Title):void{
       candidate.replaceWith(preserved);
       if(preserved.complete&&preserved.naturalWidth){
         if(preserved.matches('.authentic-front'))decoratePoster(preserved);
+        if(preserved.hasAttribute('data-insert-art'))preserved.closest('.case-insert')?.classList.add('insert-loaded');
         if(preserved.matches('.viewer-spine-art'))preserved.closest('.viewer-spine')?.classList.add('approved-spine');
         if(preserved.matches('.authentic-back'))preserved.closest('.back-art')?.classList.add('approved-back');
         if(preserved.matches('.authentic-disc'))preserved.closest('.disc')?.classList.add('approved-disc');
@@ -781,6 +832,33 @@ function patchConnectedCase(item:Title):void{
   }
   current?.replaceWith(shell);
 }
+
+function refreshArtworkStatus():void{
+  const review=app.querySelector<HTMLElement>('[data-artwork-review]');
+  if(!review||!state.selected)return;
+  const message=review.querySelector('[data-artwork-note]');
+  if(message)message.textContent=artworkStatus||(connected.session?.coverArtwork?'Waiting for selected artwork.':
+    connected.session?.coverArtworkState==='server-mismatch'?'This Jellyfin server does not match the configured Cover Engine.':'Delegated Cover Engine is not configured.');
+  const button=review.querySelector<HTMLButtonElement>('[data-artwork-refresh]');
+  if(button)button.disabled=!connected.session?.coverArtwork;
+  const manifest=getArtwork(state.selected);
+  for(const row of review.querySelectorAll<HTMLElement>('[data-surface-state]')){
+    const surface=row.dataset.surfaceState as 'front'|'spine'|'back'|'disc'|'insert';
+    const position={front:'.viewer-cover [data-approved-front]',spine:'.viewer-spine-art',back:'.authentic-back',disc:'.authentic-disc',insert:'.viewer-case [data-insert-art]'}[surface];
+    const image=app.querySelector<HTMLImageElement>(position);
+    const ref=manifest?.textures[surface];
+    const revision=/[?&]v=([a-f0-9]{10})/.exec(ref?.url??'')?.[1];
+    const loaded=ref&&image?.getAttribute('src')===ref.url&&image.complete&&image.naturalWidth>0;
+    row.textContent=ref?(loaded?'Approved':'Selected')+(revision?' · '+revision:''):'Fallback';
+  }
+  if(diagnostics)refreshDiagnostics();
+}
+
+window.addEventListener('focus',()=>{
+  if(!connected.session?.coverArtwork)return;
+  if(state.selected&&!detailArtworkRequest&&Date.now()-lastArtworkCheck>=3500)void loadDetailArtwork(state.selected);
+  else if(!state.selected)protectedShelves.refresh();
+});
 
 async function upgradeCasePoster(item:Title,poster:string|undefined,signal:AbortSignal):Promise<void>{
   const front=app.querySelector<HTMLImageElement>('.viewer-cover .authentic-front');
@@ -965,7 +1043,7 @@ function layoutShelves(): void {
     }
   }
   sizeHorizontalShelves(content);
-  shelfSpines.observe(content,Boolean(connected.session?.coverArtwork)&&state.view==='spine'&&!state.selected&&state.section!=='settings');
+  protectedShelves.observe(content,Boolean(connected.session?.coverArtwork)&&state.section!=='settings',state.view==='spine'?192:shelfSize());
   if(diagnostics&&state.section!=='settings'&&!state.selected)lastBrowseCases=content.querySelectorAll('.media-card').length;
 }
 
@@ -1219,7 +1297,7 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
     const request=new AbortController();
     launchArtworkRequest=request;
     const selected=nativeId
-      ?artworkClient.getConnectedManifest(item.id,shelfSize(),request.signal,connectedEdition)
+      ?artworkClient.getConnectedManifest(item.id,shelfSize(),request.signal,artworkClient.edition(item.id),false)
       :artworkClient.getManifest(artworkId!,shelfSize(),request.signal);
     void selected.then(manifest=>{
       if(!request.signal.aborted && launchOverlay===dialog && manifest.availability==='ready'){
@@ -1484,6 +1562,7 @@ app.addEventListener('click', event => {
   }
   if (button.hasAttribute('data-surprise')) { if(connected.engaged)return;state.menuOpen=false;const available=titles.filter(item=>canBrowseTitle(item,libraries));if(available.length)openTitle(available[Math.floor(Math.random()*available.length)].id); return; }
   if (validView(button.dataset.view??null)) { changeView(button.dataset.view as View); return; }
+  if(button.hasAttribute('data-artwork-refresh')){if(state.selected)void loadDetailArtwork(state.selected);return;}
   if(button.hasAttribute('data-booklet')){openBooklet(button);return;}
   if(button.hasAttribute('data-close-booklet')){closeBooklet();return;}
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
@@ -1591,6 +1670,7 @@ app.addEventListener('focusin',event=>{
   const card=(event.target as HTMLElement).closest<HTMLElement>('.browse-target');
   if(card) {
     if(!state.selected)state.focusedKey=card.dataset.focusKey||null;
+    protectedShelves.focus();
     const previous=app.querySelector<HTMLElement>('.browse-target[tabindex="0"]');
     if(previous && previous!==card) previous.tabIndex=-1;
     card.tabIndex=0;
@@ -1609,9 +1689,14 @@ app.addEventListener('change', event => {
     const value=control.value;
     if(value&&!connectedDetails.editions?.some(edition=>edition.id===value))return;
     connectedEdition=value||undefined;
+    artworkClient.selectEdition(state.selected,connectedEdition);
+    history.replaceState({...history.state,artworkEdition:{id:state.selected,edition:connectedEdition}},'');
+    protectedShelves.refresh(state.selected);
     clearArtwork(state.selected);
+    artworkStatus='';
     renderContent();
     void loadRelated(state.selected);
+    refreshArtworkStatus();
     app.querySelector<HTMLElement>('[data-catalog-edition]')?.focus({preventScroll:true});
     void loadDetailArtwork(state.selected);
     return;
@@ -1832,8 +1917,12 @@ void connected.client.session().catch(()=>null).then(session=>{
   if(syntheticCatalog||connected.engaged)return;
   if(session){
     const hash=location.hash.slice(1);
+    const choice=history.state?.artworkEdition;
     activateConnection(session);
-    if(/^[a-f0-9-]{36}$/.test(hash))void openConnectedTitle(hash);
+    if(/^[a-f0-9-]{36}$/.test(hash)){
+      if(choice?.id===hash&&typeof choice.edition==='string')artworkClient.selectEdition(hash,choice.edition);
+      void openConnectedTitle(hash);
+    }
   }else if(restoring){
     connected.engaged=true;
     connected.expired=true;

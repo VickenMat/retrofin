@@ -13,7 +13,7 @@ export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',g
 export function connectionView(session:CatalogSession|null,expired:boolean):string {
   if(session)return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
     <p>Connected as <strong>${e(session.account)}</strong> · Jellyfin ${e(session.version)} · read-only browsing</p>
-    <button data-catalog-disconnect>Sign out and open demo</button></section>`;
+    <p class="cover-connection-status">Cover Engine · ${session.coverArtwork?'delegated bridge configured':session.coverArtworkState==='server-mismatch'?'Jellyfin server does not match':'delegated bridge is not configured'}</p><button data-catalog-disconnect>Sign out and open demo</button></section>`;
   return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
     <p>${expired?'Your session expired. Sign in again with the dedicated viewer.':'Connect a dedicated non-administrator account for read-only browsing.'}</p>
     <form data-catalog-connect method="post" action="/catalog-api/connect" autocomplete="off">

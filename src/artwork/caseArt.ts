@@ -10,13 +10,18 @@ export function mediaImage(value?: string):string | null {
   return value && /^\/(?!\/)[a-z0-9/_%.?&=+-]+$/i.test(value) ? value : null;
 }
 
+type PhysicalSurface='front'|'back'|'spine'|'disc'|'interior'|'insert';
+export function approvedSurface(manifest:ArtworkManifest|undefined,kind:PhysicalSurface):string|null{
+  return publicTextureUrl(manifest?.textures[kind]??(kind==='insert'?manifest?.textures.interior:undefined));
+}
+
 export function caseArt(item:Title, season?:Season, manifest?:ArtworkManifest) {
   const edition=manifest ?? (season?.id ? getArtwork(season.id) : undefined);
   const itemArt=getArtwork(item.id);
   const surface=(kind:'front'|'back'|'spine'|'disc'|'interior'|'insert')=>
-    publicTextureUrl(edition?.textures[kind]) ?? publicTextureUrl(itemArt?.textures[kind]);
+    approvedSurface(edition,kind) ?? approvedSurface(itemArt,kind);
   return {
-    front:publicTextureUrl(edition?.textures.front) ?? mediaImage(season?.artwork) ?? surface('front') ?? mediaImage(item.poster),
+    front:approvedSurface(edition,'front') ?? mediaImage(season?.artwork) ?? surface('front') ?? mediaImage(item.poster),
     back:surface('back'), spine:surface('spine'), disc:surface('disc'), interior:surface('interior'), insert:surface('insert'),
     suggestedCase:edition?.displayCase ?? edition?.suggestedCase ?? itemArt?.displayCase ?? itemArt?.suggestedCase
   };

@@ -296,6 +296,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
           ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
           ${artworkDetails(item)}
+          ${item.connected?'<details class="artwork-review" data-artwork-review><summary>Case artwork</summary><p data-artwork-note role="status"></p><dl>'+(['front','spine','back','disc','insert'] as const).map(surface=>'<div><dt>'+surface+'</dt><dd data-surface-state="'+surface+'">Fallback</dd></div>').join('')+'</dl><button data-artwork-refresh>Refresh case artwork</button></details>':''}
           <button data-booklet>Read printed insert</button>
         </details>
       </article>
