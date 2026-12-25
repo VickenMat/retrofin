@@ -557,3 +557,49 @@ The synthetic 100,000-title first-scroll comparison used three immediate and thr
 The simulated desktop Chrome Disc Launch ran in Eco, Balanced and Ultra in both builds. Theta frame p95 was 16.7, 16.7 and 16.8 ms respectively. All six trials had a maximum frame interval of 16.8 ms and no interval over 25 ms. Visible duration was about 5.30 seconds. The live approved-disc recording verified the artwork and handoff boundary. The frame test used the local demo and does not establish low-powered device performance.
 
 The two TypeScript checks, production build, 103 automated tests and dependency audit passed. Each browser suite had 93 applicable scenarios. Chrome retried a browser-context startup timeout, and Firefox reran a legacy synthetic wheel test serially. Both retries passed. The opt-in timing scenarios are separate from the standard browser suite.
+
+## Live Iota live performance
+
+### Catalog failure and authority
+
+The reported alert is reproducible when the indexed Theta UI connects to an older gateway. The old gateway returned HTTP 404 from `GET /catalog-api/library-index` and `GET /catalog-api/library-access` with the exact catalog action error, while its existing `GET /catalog-api/items` returned HTTP 200 and total 774. The same real account connected to the matched Theta and Iota gateways. The original failing browser session and referenced user recording were unavailable. The evidence supports a route mismatch and Theta's contradictory error rendering. It does not establish which process had been active during the original incident.
+
+Iota keeps initial shelf reads separate from pipelined index partitions, detail enrichment and poster preparation. It restored the tested browser session in a fresh gateway instance without a new Jellyfin authentication request. The live verification reached 774 unique records at each page size in primary-genre and alphabetical order. No real preparation job or playback was run.
+
+### Matched live journey
+
+These observations use the same authorized Movies-only account and existing read-only credential. The test gateway forwards authenticated Jellyfin GET requests and blocks upstream writes. Times begin at the named browser event. Home, Movies and Alien: Resurrection were measured in separate parts of the journey.
+
+| Live milestone | Theta observed | Iota observed |
+| --- | ---: | ---: |
+| Home reload to Movies shelf | 481 ms | 147 ms |
+| Home first decoded poster | 1,231 ms | 1,056 ms |
+| Home visible poster completion | 1,381 ms | 1,256 ms |
+| Movies first decoded poster with the Home seed ready | 416 ms | 304 ms |
+| Movies visible poster completion in that recording | 500 ms | 487 ms |
+| Movies complete index after the click | 3,656 ms | 1,756 ms |
+| Alien detail shell | 12 ms | 15 ms |
+| Alien selected front | 292 ms | 15 ms |
+| Alien backdrop | 292 ms | 442 ms |
+| Alien metadata | 459 ms | 612 ms |
+| Alien title logo | 1,008 ms | 1,311 ms |
+
+Each column here is one paired observation per journey. The Movies shell was already prepared by Home and appeared in the first sampled frame in both recordings. A separate Iota attempt hit five 502 image responses after roughly eight seconds and completed the first visible shelf at 8,266 ms. Investigation shortened the upstream budget for a small thumbnail and made the visible retry earlier. The final Iota recording produced no HTTP errors. Remote image transfer and Jellyfin authorization remain variable. The cold figures do not establish that all cold visits will meet one second. Rich Alien details, backdrop and logo were slower in this particular comparison. Its tested manifest did not supply a complete approved case, so it cannot establish the complete cached case budget.
+
+The separate Home capture completed 19 catalog/artwork requests and transferred 322 kB on Theta, compared with 12 requests and 212 kB on Iota. The recorded Movies windows completed 34 requests and 397 kB on Theta and 28 requests and 401 kB on Iota. Transfer includes a concurrently arriving index page. For Home, the visible placeholder counts at 250, 500, 1,000, 2,000 and 5,000 ms were 0, 6, 6, 0 and 0 on Theta and 0, 0, 6, 0 and 0 on Iota. Zero placeholders can also mean the shelf has not mounted. Movies showed 3, 0, 0, 3 and 1 placeholders at those times in the Iota recording. The last two observations followed the provisional-to-complete shelf change. The private waterfall records response headers and body completion independently.
+
+### Warm distribution and cache
+
+Ten Iota Home-to-Movies repeats measured 5.3 ms median and 33.0 ms p95 to a shelf, 22.1 ms median and 322.4 ms p95 to a first decoded visible poster, and 40.5 ms median and 916.2 ms p95 for all visible poster images. The nearest-rank p95 equals the worst sample for ten repeats. The shelf budget held. The first-poster and complete-visible p95 budgets were missed. Warm measured transfer was 83.9 kB median and 267.4 kB worst through visible completion, including independent index and permission work. A reload in this trace completed the first visible covers in approximately 2.66 seconds.
+
+The existing gateway cache is the authority for Jellyfin poster bytes, with private owner-only files, revision and size keys, viewer scope, seven-day expiry and a 48 MiB poster budget. Identical newly written poster payloads share one blob within the viewer scope. Historical data from the authorized viewer held about 14 MB across 720 variants. A planning figure of 20 kB per 320 px poster gives about 15 MB for 774 titles. It is an estimate, not an outcome from preparing the full library. The owner-enabled fixture test verified Start, Pause and Resume, then served the second complete run from existing cache entries without upstream image requests. Live runs used naturally cached variants or an empty cache. Cover Engine owns and serves approved packaging art through the compact shelf route and per-item grants.
+
+Ten live numbered-page changes had a 15.5 ms median and a 72 ms p95. Ten Genre/A-Z changes had a 15.6 ms median and a 166 ms p95. Both p95 values equal the respective worst result. The page budget held in this trace. The Genre/A-Z budget missed once.
+
+One initial and three repeated live Dune visits were measured after the catalog action tests. On the repeats, the shell and front both measured 8.5 ms median and 8.8 ms p95. All four approved supplemental surfaces were decoded after 541 ms median and 555 ms p95. The 300 ms complete-case budget was missed. These three repeats did not request a new ordinary Jellyfin poster before visible completion. Approved packaging remains a separate delegated pipeline. The live captures show the 904 px approved rear and the approved disc through the open case and Disc Launch in Chrome, Firefox and WebKit.
+
+The matched capacity capture held the DVD face at 198 px on desktop. The horizontal clearance went from 68.8 px to 44.9 px. At the tested 1,600 px viewport with 125% CSS zoom emulation that made room for five whole cases, up from four. The 1,600 px and 1,920 px unzoomed views held six and seven, and the 390 px phone view held two. No horizontal page overflow was observed. The supplied recording and its actual browser zoom could not be verified. The production entry uses approximately 71.2 kB gzip of JavaScript and 37.2 kB of CSS, with no new renderer dependency.
+
+The final browser screenshot check reached the visible last case on each of the six live Genre/A-Z page-size combinations. The private evidence contains the page ranges and screenshots. CE-18's contract test sends two independently granted items in one shelf request and withholds assets for an unknown item. The CE-10 fixture also exercises the bounded legacy fallback. New filter and sort combinations that rely on Jellyfin semantics still make a scoped listing request. Returning to an existing query and changing the presentation can reuse its prepared index.
+
+The synthetic desktop Chrome Disc Launch frame p95 was 16.7 ms in Eco, Balanced and Ultra, with a 16.8 ms worst frame and no interval over 25 ms in the three Iota runs. Visible duration was about 5.3 s. The separate authorized recordings cover Dune's real textures and the playback boundary. Device testing used browser emulation.
