@@ -89,6 +89,8 @@ test('correcting a selected wrap invalidates its revision and texture validator 
       headers: { Authorization: issueArtworkGrant(secret, title, user), ...(etag ? { 'If-None-Match': etag } : {}) }
     });
     const original = await read(path);
+    const caseManifest = await (await read(`${path}?profile=case`)).json() as { wrapGeometry?: object };
+    assert.deepEqual(caseManifest.wrapGeometry, { width: 300, height: 200, backEnd: 140, spineEnd: 160 });
     const smallPath = `${path}?size=192`;
     const small = await read(smallPath);
     const smallRef = await small.json() as { revision: string; textures: { back: { url: string; height: number } } };
@@ -103,6 +105,8 @@ test('correcting a selected wrap invalidates its revision and texture validator 
     await texture.arrayBuffer();
     await correctCrop(service.store, wrap.id, { backEnd: 136, spineEnd: 162 });
     const changed = await read(path, original.headers.get('etag')!);
+    const recropped = await (await read(`${path}?profile=case`)).json() as typeof caseManifest;
+    assert.deepEqual(recropped.wrapGeometry, { width: 300, height: 200, backEnd: 136, spineEnd: 162 });
     assert.equal(changed.status, 200);
     const after = await changed.json() as typeof before;
     assert.match(before.revision, /^[a-f0-9]{24}$/);

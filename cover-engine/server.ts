@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile, type ArtworkManifest } from './manifest.ts';
+import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
 import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
@@ -31,11 +31,11 @@ import { templates, type TemplateId } from './generator.ts';
 import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
 
-const json = (res: ServerResponse, status: number, value: unknown) => {
-  const body = JSON.stringify(value);
+const jsonBodyResponse = (res: ServerResponse, status: number, body: string) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(body);
 };
+const json = (res: ServerResponse, status: number, value: unknown) => jsonBodyResponse(res, status, JSON.stringify(value));
 function matchesEtag(req: IncomingMessage, etag: string) {
   return req.headers['if-none-match']?.split(',').some(value => {
     const tag = value.trim().replace(/^W\//, '');
@@ -124,6 +124,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
   const viewerManifests = new ViewerManifests();
+  const foreground = (res: ServerResponse) => {
+    const release = budget.beginDelivery();
+    res.once('finish', release);
+    res.once('close', release);
+  };
   const manifest = (media: typeof identities[string], editionId?: string, size?: ArtworkSize, delegated = false, profile?: DeliveryProfile) =>
     artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary, size, delegated, profile);
   const selectedEdition = (mediaId: string, value: unknown) => {
@@ -134,7 +139,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     return value;
   };
   const deliverManifest = (media: typeof identities[string], editionId: string | undefined, size: ArtworkSize | undefined,
-    delegated: boolean, profile?: DeliveryProfile, knownVersion?: number) => {
+    delegated: boolean, profile?: DeliveryProfile, knownVersion?: number, catalogVersion = catalog.revision) => {
     const syncStatus = !profile && sync?.configured ? sync.manifestStatus() : undefined;
     const build = () => {
       const result = manifest(media, editionId, size, delegated, profile);
@@ -150,7 +155,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       return result;
     };
     return delegated ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size, profile]),
-      JSON.stringify([knownVersion ?? store.deliveryRevision(media.itemId), catalog.revision, syncStatus]), build) : manifestResponse(build());
+      JSON.stringify([knownVersion ?? store.deliveryRevision(media.itemId), catalogVersion, syncStatus]), build) : manifestResponse(build());
   };
   let shelfBatches = 0;
   const shelfBatch = async (req: IncomingMessage, res: ServerResponse) => {
@@ -160,10 +165,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     if (shelfBatches >= 4) throw new HttpError(429, 'Shelf delivery is busy; retry or use single manifests');
     shelfBatches++;
     try {
-      const input = await jsonBody(req, 16 * 1024);
+      const input = await jsonBody(req, 96 * 1024);
+      const authStart = performance.now();
       const profile = input.profile ?? 'shelf';
-      if ((profile !== 'shelf' && profile !== 'hover') || !Array.isArray(input.items) || !input.items.length || input.items.length > 24) {
-        throw new HttpError(400, 'Send 1 to 24 authorized items for shelf or hover');
+      if ((profile !== 'shelf' && profile !== 'hover') || !Array.isArray(input.items) || !input.items.length || input.items.length > 100) {
+        throw new HttpError(400, 'Send 1 to 100 authorized items for shelf or hover');
       }
       const seen = new Set<string>();
       let viewer: string | undefined;
@@ -175,7 +181,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           (etag !== undefined && (typeof etag !== 'string' || !/^"[A-Za-z0-9_-]{43}"$/.test(etag)))) {
           throw new HttpError(400, 'Invalid shelf item');
         }
-        const key = JSON.stringify([mediaId, editionId ?? '']);
+        const key = mediaId + ':' + (editionId ?? '');
         if (seen.has(key)) throw new HttpError(400, 'Duplicate shelf item');
         seen.add(key);
         const claims = typeof grant === 'string' ? readArtworkGrant(secret, grant) : undefined;
@@ -184,21 +190,27 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         viewer = claims.userId;
         return { mediaId, editionId: editionId || undefined, etag };
       });
+      const authorizedAt = performance.now();
+      foreground(res);
       const versions = store.deliveryRevisions(items.map(item => item.mediaId));
+      const epoch = catalog.revision;
+      const indexedAt = performance.now();
       const results = items.map(item => {
         const { mediaId, editionId } = item;
         const media = identities[mediaId];
         const identity = { mediaId, editionId };
         if (!media || (editionId && !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === editionId))) {
-          return { ...identity, state: 'unavailable' };
+          return JSON.stringify({ ...identity, state: 'unavailable' });
         }
-        const response = deliverManifest(media, editionId, undefined, true, profile, versions.get(mediaId) ?? 0);
-        if (item.etag === response.etag) return { ...identity, etag: response.etag, state: 'unchanged' };
-        const { textures, revision, readiness } = JSON.parse(response.body) as ArtworkManifest;
-        return { ...identity, etag: response.etag, state: 'ready', revision, front: textures.front, spine: textures.spine,
-          readiness: { front: readiness?.front, spine: readiness?.spine } };
+        const response = deliverManifest(media, editionId, undefined, true, profile, versions.get(mediaId) ?? 0, epoch);
+        if (item.etag === response.etag) return JSON.stringify({ ...identity, etag: response.etag, state: 'unchanged' });
+        return response.receipt!;
       });
-      return json(res, 200, { version: 1, profile, results });
+      const body = `{"version":1,"profile":${JSON.stringify(profile)},"results":[${results.join(',')}]}`;
+      const timing = [`grants;dur=${(authorizedAt - authStart).toFixed(2)}`,
+        `index;dur=${(indexedAt - authorizedAt).toFixed(2)}`, `projection;dur=${(performance.now() - indexedAt).toFixed(2)}`];
+      res.setHeader('server-timing', timing.join(', '));
+      return jsonBodyResponse(res, 200, body);
     } finally { shelfBatches--; }
   };
   const watched = new WatchedArtwork(store, identities, {}, budget, options.container ? '/imports' : undefined);
@@ -638,6 +650,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (requestedProfile && !Object.hasOwn(deliveryProfiles, requestedProfile)) throw new HttpError(400, 'Choose shelf, hover or case artwork.');
           const profile = requestedProfile ? requestedProfile as DeliveryProfile : undefined;
           const size = profile ? undefined : artworkSizes.find(edge => String(edge) === url.searchParams.get('size')) ?? 1280;
+          if (grant) foreground(res);
           return manifestJson(req, res, deliverManifest(media, editionId, size, Boolean(grant), profile));
         }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
@@ -658,6 +671,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const artworkId = artworkRoute[1]!;
         const variant = artworkRoute[3];
         if (method === 'GET' && variant) {
+          if (grant) foreground(res);
           const texture = store.texturePath(artworkId, variant, grant?.mediaId);
           if (!texture) throw new HttpError(grant ? 403 : 404, grant ? 'Media access denied' : 'Artwork not found');
           const mediaId = String(texture.media_id);

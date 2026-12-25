@@ -4,9 +4,27 @@ import { mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { ProcessingBudget } from './processing.ts';
 import { startCoverServer } from './server.ts';
 import { JellyfinClient } from './jellyfin.ts';
 import { collectionId, collectionLibrary, movieLibrary, startJellyfinFixture } from './jellyfin-fixture.ts';
+
+test('Eco encoder checkpoints prefer active delivery without starving background work', async () => {
+  const budget = new ProcessingBudget();
+  const finish = budget.beginDelivery();
+  let proceeded = false;
+  const waiting = budget.yieldToDelivery().then(() => { proceeded = true; });
+  await nextTurn();
+  assert.equal(proceeded, false);
+  finish();
+  finish();
+  await waiting;
+  assert.equal(proceeded, true);
+  const longRead = budget.beginDelivery();
+  await budget.yieldToDelivery();
+  longRead();
+});
 
 const json = async (response: Response): Promise<any> => response.json();
 

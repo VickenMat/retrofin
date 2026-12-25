@@ -47,3 +47,7 @@ Use one optional `profile=shelf|hover|case` manifest for the requested item and 
 ## Optional CE-18 shelf batches
 
 The [CE-18 shelf delivery contract](CE-18-SHELVES.md) adds a bounded batch of individually authorized shelf or hover receipts. Existing v1 clients and case views are unchanged. Project A owns the viewer-side Jellyfin Primary cache. Cover Engine owns managed packaging and its derivatives.
+
+## CE-19 batch window and six-face cases
+
+See [CE-19 delivery and texture contract](CE-19-DELIVERY.md) for the larger signed shelf window, measured profile stages, cache ownership, material-independent texture references and optional corrected wrap geometry. The case shell's top, bottom and opening edge remain renderer-owned plastic.

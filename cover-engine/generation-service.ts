@@ -280,6 +280,8 @@ export class GenerationService {
       const tagline = await this.packagingAssets?.tagline(meta.identity.itemId, this.shutdown.signal);
       if (tagline) meta = { ...meta, tagline };
     }
+    if (this.budget) await this.budget.yieldToDelivery();
+    if (cancelled()) return;
     const design = await preparePackagingDesign(meta, art, templates[request.template]);
     for (let index = 0; index < request.kinds.length; index++) {
       if (cancelled()) return;
@@ -297,12 +299,15 @@ export class GenerationService {
           const key = generationKey(meta, art, request.template, kind, discNumber, composition);
           let record = this.cached(key);
           if (!record) {
+            if (this.budget) await this.budget.yieldToDelivery();
+            if (cancelled()) return;
             const started = performance.now();
             const cpu = process.cpuUsage();
             const output = await renderSurface(meta, art, request.template, kind, discNumber, composition, design);
             const usage = process.cpuUsage(cpu);
             if (cancelled() || (this.catalog.scoped && !this.catalog.entries.has(meta.identity.itemId))) return;
             record = await importArtwork(this.store, { mediaItemId: meta.identity.itemId, kind, data: output.png, provider: 'generated', authenticity: 'generated',
+              beforeEncode: this.budget ? () => this.budget!.yieldToDelivery() : undefined,
               provenanceNote: `Deterministic ${templates[request.template].label} template v${templateVersion}`,
               generation: { template: request.template, templateVersion, cacheKey: key, composition, discNumber: kind === 'disc' ? discNumber : undefined,
                 sourceHashes: output.sourceHashes, sources, warnings: output.warnings, renderMs: Math.round(performance.now() - started),

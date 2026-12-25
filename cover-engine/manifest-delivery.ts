@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
+import type { ArtworkManifest } from './manifest.ts';
 
-export function manifestResponse(value: unknown) {
+export function manifestResponse(value: ArtworkManifest) {
   const body = JSON.stringify(value);
   const etag = `"${createHash('sha256').update(body).digest('base64url')}"`;
-  return { body, etag };
+  // A ready shelf receipt shares the v1 validator. Cache its JSON so a warm
+  // batch does not parse a v1 body or serialize the same texture fields again.
+  const receipt = value.profile === 'shelf' || value.profile === 'hover'
+    ? JSON.stringify({ mediaId: value.mediaId, editionId: value.editionId, etag, state: 'ready', revision: value.revision,
+      front: value.textures.front, spine: value.textures.spine,
+      readiness: { front: value.readiness?.front, spine: value.readiness?.spine } })
+    : undefined;
+  return { body, etag, receipt };
 }
 
 type ManifestResponse = ReturnType<typeof manifestResponse>;
@@ -18,7 +26,7 @@ export class ViewerManifests {
   private hits = 0;
   private misses = 0;
 
-  get(key: string, version: string, build: () => unknown): ManifestResponse {
+  get(key: string, version: string, build: () => ArtworkManifest): ManifestResponse {
     const cached = this.entries.get(key);
     if (cached) {
       this.entries.delete(key);
@@ -31,7 +39,7 @@ export class ViewerManifests {
     }
     this.misses++;
     const response = manifestResponse(build());
-    const bytes = Buffer.byteLength(response.body);
+    const bytes = Buffer.byteLength(response.body) + Buffer.byteLength(response.receipt ?? '');
     if (bytes > maxBytes) return response;
     this.entries.set(key, { version, response, bytes });
     this.bytes += bytes;

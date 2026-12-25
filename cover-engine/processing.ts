@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { ArtworkStore } from './store.ts';
 
 export const processingProfiles = { eco: 1, balanced: 2, performance: 4, ultra: 4 } as const;
@@ -7,6 +8,8 @@ export class ProcessingBudget {
   readonly profile: ProcessingProfile;
   readonly workers: number;
   private available: number;
+  private deliveries = 0;
+  private readonly foregroundWaiters = new Set<() => void>();
   private readonly waiting: Array<{ slots: number; resolve: () => void }> = [];
 
   constructor(profile: ProcessingProfile = 'eco', workers: number = processingProfiles[profile]) {
@@ -23,6 +26,34 @@ export class ProcessingBudget {
       this.available -= next.slots;
       next.resolve();
     }
+  }
+
+  beginDelivery() {
+    this.deliveries++;
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      this.deliveries--;
+      if (!this.deliveries) for (const finish of this.foregroundWaiters) finish();
+    };
+  }
+
+  async yieldToDelivery() {
+    if (this.profile !== 'eco') return;
+    await nextTurn();
+    if (!this.deliveries) return;
+    // Let the current foreground reads drain. Limit the wait even under
+    // continuous browsing so a background job can still complete.
+    await new Promise<void>(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.foregroundWaiters.delete(finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, 12);
+      this.foregroundWaiters.add(finish);
+    });
   }
 
   async run<T>(task: () => Promise<T>, exclusive = false): Promise<T> {

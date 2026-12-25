@@ -176,7 +176,7 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   const mark = collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
   const margin = Math.max(5, Math.round(w * .055));
   const panelWidth = w - margin * 2;
-  const upper = mark ? Math.round(h * .13) : Math.round(h * .065);
+  const upper = mark ? Math.round(h * (collector ? .14 : .115)) : Math.round(h * .065);
   const heel = Math.round(h * (d.wordmark && !spineWordmark ? .09 : .048));
   const y = upper + 8;
   const track = h - y - heel - 9;
@@ -238,12 +238,12 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const hero = d.images[0] ?? art.poster ?? art.season;
   const stills = d.images.slice(1, 3);
   const images: Layer[] = [];
-  const artBottom = Math.round(h * (collector ? .57 : d.classic ? .69 : .76));
+  const artBottom = Math.round(h * (collector ? .59 : d.classic ? .71 : .78));
   if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
     collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
   else warnings.push('No authorized hero artwork was available.');
-  const titleTop = Math.round(h * (collector ? .395 : d.classic ? .258 : .295));
-  const titleHeight = Math.round(h * .116);
+  const titleTop = Math.round(h * (collector ? .405 : d.classic ? .252 : .289));
+  const titleHeight = Math.round(h * (collector ? .108 : .123));
   let lettering = '';
   if (collector) {
     lettering += rect(27, 27, w - 54, h - 54, 'none', `stroke="${accent}" stroke-width="2"`);
@@ -256,7 +256,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   }
   const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
   if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
-  let bodyTop = Math.round(h * (collector ? .568 : d.classic ? .438 : .459));
+  let bodyTop = Math.round(h * (collector ? .573 : d.classic ? .425 : .449));
   const tagline = meta.tagline?.trim();
   if (tagline) {
     const size = displaySize(tagline, width - 30, 35);
@@ -264,21 +264,21 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
     bodyTop += 14;
   }
   lettering += rule(margin, bodyTop, width, accent, 3);
-  bodyTop += 48;
+  bodyTop += 46;
   const footerTop = Math.round(h * .893);
   const creditTop = Math.round(h * .749);
   const inset = collector && art.poster && art.poster !== hero ? art.poster : stills[0];
-  const insetWidth = Math.round(w * (collector ? .245 : .27));
+  const insetWidth = Math.round(w * (collector ? .257 : .27));
   if (inset) {
     const at = creditTop - bodyTop;
     if (at > 110) images.push(await imageLayer(inset, w - margin - insetWidth, bodyTop - 26, insetWidth, at, 'attention'));
   }
-  const textWidth = width - (inset ? insetWidth + 35 : collector ? 15 : 50);
+  const textWidth = width - (inset ? insetWidth + 32 : collector ? 20 : 80);
   const synopsis = meta.seasonSynopsis ?? meta.synopsis;
   if (synopsis) {
     const bodyFace = collector || d.classic ? serif : d.bodyFace;
     const available = creditTop - bodyTop - 16;
-    let size = collector || d.classic ? 39 : 38;
+    let size = collector || d.classic ? 40 : 42;
     let output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.26)) + 1, fg, bodyFace, 1.26);
     if (output.shortened) {
       size = 34;
@@ -299,7 +299,9 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const facts = technical(meta);
   if (facts.titleFacts || facts.specs.length) {
     lettering += rule(margin, footerTop, width, accent, 3);
-    if (facts.titleFacts) lettering += type(facts.titleFacts, margin + 2, footerTop + 39, 28, fg, condensed, bold);
+    if (facts.titleFacts) {
+      lettering += type(facts.titleFacts, w / 2, footerTop + 39, 29, fg, condensed, `${centered} ${bold}`);
+    }
     if (facts.specs.length) {
       const detailsTop = footerTop + (facts.titleFacts ? 81 : 39);
       lettering += type('SOURCE FILE', margin + 2, detailsTop, 21, accent, condensed, bold);

@@ -70,6 +70,17 @@ test('the realistic catalog preserves approved editions, groups episodes and enf
     assert.equal((await shelf([request, { mediaId: restrictedMovie, grant: issueArtworkGrant(key, restrictedMovie, '8'.repeat(32)) }])).status, 403);
     assert.equal((await shelf([request, request])).status, 400);
     assert.equal((await shelf([request], { Origin: service.url })).status, 403);
+    const window = [...sync.catalog.entries.keys()].slice(0, 101).map(mediaId => ({
+      mediaId, grant: grant(mediaId).Authorization
+    }));
+    assert.equal((await shelf(window)).status, 400);
+    const fullBatch = await shelf(window.slice(0, 100));
+    assert.equal(fullBatch.status, 200);
+    assert.match(fullBatch.headers.get('server-timing') ?? '', /grants;dur=.*index;dur=.*projection;dur=/);
+    const fullResults = await fullBatch.json() as Receipt;
+    assert.equal(fullResults.results.length, 100);
+    assert.ok(fullResults.results.every(row => row.state === 'ready'));
+    assert.equal((await shelf([...window.slice(0, 99), { ...window[99], grant: grant(restrictedMovie).Authorization }])).status, 403);
 
     const reply = await get(selected);
     assert.equal(reply.status, 200);

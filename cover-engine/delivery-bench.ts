@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { monitorEventLoopDelay, performance } from 'node:perf_hooks';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir, platform, arch } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +15,12 @@ const { createCoverCatalog } = await import(moduleAt('catalog.ts')) as typeof im
 const { importArtwork } = await import(moduleAt('processor.ts')) as typeof import('./processor.ts');
 const { issueArtworkGrant } = await import(moduleAt('artwork-grant.ts')) as typeof import('./artwork-grant.ts');
 const { default: sharp } = await import('sharp');
+const cgroupCounters = (file: string) => {
+  try {
+    return Object.fromEntries(readFileSync('/sys/fs/cgroup/' + file, 'utf8').trim().split('\n')
+      .map(line => line.trim().split(/\s+/)).map(([name, value]) => [name!, Number(value)])) as Record<string, number>;
+  } catch { return {}; }
+};
 const root = await mkdtemp(join(tmpdir(), 'cover-delivery-'));
 const key = 'fictional-delivery-benchmark-only-signing-key';
 const token = 'fictional-delivery-benchmark-admin-token';
@@ -32,7 +40,7 @@ let peak = 0;
 const summarize = (values: number[]) => {
   const sorted = values.slice().sort((a, b) => a - b);
   const metric = (k: number) => Number(sorted[Math.max(0, Math.ceil(k * sorted.length) - 1)]!.toFixed(2));
-  return { n: sorted.length, p50: metric(.5), p95: metric(.95) };
+  return { n: sorted.length, p50: metric(.5), p95: metric(.95), worst: metric(1) };
 };
 try {
   service = await startCoverServer(options);
@@ -124,6 +132,12 @@ try {
   const headers = { ...admin, Cookie: login.headers.get('set-cookie')!.split(';')[0]! };
   const start = performance.now();
   const cpu = process.cpuUsage();
+  const ioBefore = process.resourceUsage();
+  const cpuBefore = cgroupCounters('cpu.stat');
+  const memoryBefore = cgroupCounters('memory.events');
+  const eventBefore = performance.eventLoopUtilization();
+  const loopDelay = monitorEventLoopDelay({ resolution: 5 });
+  loopDelay.enable();
   peak = process.memoryUsage.rss();
   const sampler = setInterval(() => { peak = Math.max(peak, process.memoryUsage.rss()); }, 20);
   const submitted = await fetch(base + '/v1/admin/generation/bulk', { method: 'POST', headers,
@@ -145,7 +159,24 @@ try {
       await delay(50);
     }
     generationMs = performance.now() - start;
-  } finally { clearInterval(sampler); }
+  } finally { clearInterval(sampler); loopDelay.disable(); }
+  const event = performance.eventLoopUtilization(eventBefore);
+  const ioAfter = process.resourceUsage();
+  const hostCpu = cgroupCounters('cpu.stat');
+  const hostMemory = cgroupCounters('memory.events');
+  const delta = (before: Record<string, number>, after: Record<string, number>, key: string) =>
+    before[key] !== undefined && after[key] !== undefined ? after[key] - before[key] : null;
+  const contention = {
+    throttledPeriods: delta(cpuBefore, hostCpu, 'nr_throttled'),
+    throttledUsec: delta(cpuBefore, hostCpu, 'throttled_usec'),
+    oomEvents: delta(memoryBefore, hostMemory, 'oom'),
+    eventLoopUtilization: Number(event.utilization.toFixed(3)),
+    loopDelayP95Ms: Number((loopDelay.percentile(95) / 1e6).toFixed(2)),
+    loopDelayWorstMs: Number((loopDelay.max / 1e6).toFixed(2)),
+    fsReads: ioAfter.fsRead - ioBefore.fsRead, fsWrites: ioAfter.fsWrite - ioBefore.fsWrite,
+    majorFaults: ioAfter.majorPageFault - ioBefore.majorPageFault,
+    involuntarySwitches: ioAfter.involuntaryContextSwitches - ioBefore.involuntaryContextSwitches
+  };
   const usage = process.cpuUsage(cpu);
   const databaseAfter = databaseSize(app.store);
   const overview = await fetch(base + '/v1/admin/overview', { headers }).then(res => res.json()) as { viewerManifestCache?: { hits: number; misses: number; entries: number; bytes: number } };
@@ -164,29 +195,51 @@ try {
     profileBench.push({ profile, manifestBytes: Math.round(samples.reduce((n, sample) => n + sample.manifestBytes, 0) / samples.length),
       textureBytes: Math.round(samples.reduce((n, sample) => n + sample.textureBytes, 0) / samples.length) });
   }
-  const shelfItems = shelf.slice(0, 24);
-  const postShelf = async (items: Array<{ mediaId: string; grant: string; etag?: string }>) => {
-    const start = performance.now();
+  type BatchItem = { mediaId: string; grant: string; etag?: string };
+  const postShelf = async (items: BatchItem[], freshConnection: boolean) => {
     const response = await fetch(base + '/v1/artwork/shelf-manifests', { method: 'POST',
-      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ profile: 'shelf', items }) });
-    const body = Buffer.from(await response.arrayBuffer());
-    return { ms: performance.now() - start, body, status: response.status };
+      headers: { 'content-type': 'application/json', ...(freshConnection ? { connection: 'close' } : {}) },
+      body: JSON.stringify({ profile: 'shelf', items }) });
+    const payload = Buffer.from(await response.arrayBuffer());
+    assert.equal(response.status, 200);
+    return { payload, timing: response.headers.get('server-timing') };
   };
-  const validators = shelfItems.map(id => ({ mediaId: id, grant: issueArtworkGrant(key, id, user) }));
-  const firstBatch = await postShelf(validators);
-  let batch: { payloadBytes: number; unchangedBytes: number; latency: ReturnType<typeof summarize> } | undefined;
-  if (firstBatch.status === 200) {
-    const projection = JSON.parse(firstBatch.body.toString()) as { results: { etag: string; state: string }[] };
-    assert.equal(projection.results.length, 24);
-    const hits = await postShelf(validators.map((item, i) => ({ ...item, etag: projection.results[i]!.etag })));
-    assert.equal(hits.status, 200);
-    assert.ok((JSON.parse(hits.body.toString()) as typeof projection).results.every(row => row.state === 'unchanged'));
-    const timing = [firstBatch.ms];
-    for (let sample = 1; sample < 12; sample++) timing.push((await postShelf(validators)).ms);
-    batch = { payloadBytes: firstBatch.body.length, unchangedBytes: hits.body.length, latency: summarize(timing) };
-  } else assert.ok([401, 404].includes(firstBatch.status));
+  const limit = Number(process.env.COVER_ENGINE_BENCH_BATCH_LIMIT ?? (process.env.COVER_ENGINE_BENCH_CODE ? 24 : 100));
+  if (limit !== 24 && limit !== 100) throw new Error('Benchmark batch limit must match CE-18 (24) or CE-19 (100)');
+  const batches = [];
+  for (const count of [12, 24, 48, 100]) {
+    const items = ids.slice(0, count).map(id => ({ mediaId: id, grant: issueArtworkGrant(key, id, user) }));
+    const grouped = (batch: BatchItem[]): BatchItem[][] => Array.from({ length: Math.ceil(batch.length / limit) },
+      (_, i) => batch.slice(i * limit, (i + 1) * limit));
+    const run = async (batch: BatchItem[], freshConnection = false) => {
+      const groups = grouped(batch);
+      const started = performance.now();
+      const responses = [];
+      for (let i = 0; i < groups.length; i += 4) {
+        responses.push(...await Promise.all(groups.slice(i, i + 4).map(slice => postShelf(slice, freshConnection))));
+      }
+      return { ms: performance.now() - started, bytes: responses.reduce((sum, row) => sum + row.payload.length, 0),
+        timing: responses[0]?.timing, results: responses.flatMap(row => (JSON.parse(row.payload.toString()) as { results: { state: string; etag: string }[] }).results) };
+    };
+    const first = await run(items);
+    assert.equal(first.results.length, count);
+    const validator = items.map((item, index) => ({ ...item, etag: first.results[index]!.etag }));
+    const warm = [], unchanged = [], reconnect = [];
+    let unchangedBytes = 0;
+    for (let i = 0; i < 12; i++) {
+      warm.push((await run(items)).ms);
+      const response = await run(validator);
+      unchanged.push(response.ms);
+      unchangedBytes = response.bytes;
+      assert.ok(response.results.every(item => item.state === 'unchanged'));
+      reconnect.push((await run(validator, true)).ms);
+    }
+    batches.push({ titles: count, requests: grouped(items).length, bytes: first.bytes, unchangedBytes,
+      firstMs: Number(first.ms.toFixed(2)), warm: summarize(warm), unchanged: summarize(unchanged),
+      reconnect: summarize(reconnect), serverTiming: first.timing });
+  }
   const io = process.resourceUsage();
-  console.log(JSON.stringify({ restartMs, batch: batch ?? null, fileSystem: { reads: io.fsRead, writes: io.fsWrite }, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
+  console.log(JSON.stringify({ restartMs, batches, contention, fileSystem: { reads: io.fsRead, writes: io.fsWrite }, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
     coldManifest: summarize(coldManifest), coldTexture: summarize(coldTexture), warmManifest: summarize(warmManifest),
     warmTexture: summarize(warmTexture), conditional: summarize(checks), concurrentShelf: summarize(concurrent),
     concurrentOpenDuringGeneration: summarize(opens), shelfRequests, shelfBytes, requests, downloadBytes, conditionalHits,

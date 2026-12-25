@@ -196,3 +196,8 @@ The v1 manifest keeps independently selected front, spine, back, disc, and optio
 - `POST /v1/artwork/shelf-manifests` accepts one existing item grant per requested title and returns ordered shelf or hover receipts. It is limited to 24 title/edition pairs and supports per-item validators. See the [CE-18 shelf contract](CE-18-SHELVES.md).
 - `GET /v1/admin/shelf` returns bounded preparation state, manifest-cache counters and tracked derivative bytes. Adding up to 24 `id` query parameters checks the current title's default front and spine and reports their source and rendition state.
 - `POST /v1/admin/shelf` uses the normal administrator authentication and origin checks. Send `{ "action": "prepare", "mediaIds": [...] }` for up to 24 authorized titles, or `pause`, `resume` or `cancel` as the action. The worker creates only missing 400-edge local front and spine derivatives for already approved artwork.
+
+### CE-19 delivery additions
+
+- The existing `POST /v1/artwork/shelf-manifests` accepts up to 100 items with at most 96 KiB of JSON and returns CE-18 receipts unchanged. `Server-Timing` reports aggregate grants, index and projection stages.
+- The `case` profile may add `wrapGeometry` when the front, spine and back share one cropped wrap. It reports corrected image width, height and seam positions as pixel counts. Plastic shell faces have no artwork references. See the [CE-19 contract](CE-19-DELIVERY.md).

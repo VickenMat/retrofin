@@ -20,6 +20,7 @@ export interface ImportRequest {
   pinned?: boolean;
   crop?: Crop;
   caseFormat?: 'dvd' | 'bluray';
+  beforeEncode?: () => Promise<void>;
 }
 const sizes = [192, 400, 640, 1280];
 const derivativeVersion = 'raster-pyramid-v1'; // longest edge, pixels
@@ -36,7 +37,7 @@ function wrapWarnings(width: number, height: number, crop: Crop, confidence: num
   return warnings;
 }
 async function writePreviews(store: ArtworkStore, hash: string, part: string, data: Buffer,
-  outputs: ArtworkRecord['derivatives'], maxPixels: number, source: { width: number; height: number }) {
+  outputs: ArtworkRecord['derivatives'], maxPixels: number, source: { width: number; height: number }, beforeEncode?: () => Promise<void>) {
   const write = async (edge: number, optimized: Buffer, width: number, height: number) => {
     const name = `${part}_${edge}`;
     const path = await store.putFile(hash, `${name}.webp`, optimized);
@@ -54,6 +55,7 @@ async function writePreviews(store: ArtworkStore, hash: string, part: string, da
     }
   } else {
     for (const edge of required) {
+      if (beforeEncode) await beforeEncode();
       const { data: optimized, info } = await derivativeInfo(data, edge);
       await write(edge, optimized, info.width, info.height);
     }
@@ -112,10 +114,10 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
       for (const part of ['back', 'spine', 'front'] as const) {
         await add(part, await wrapPart(request.data, part, crop!, meta, limits.maxPixels));
       }
-      await writePreviews(store, outputHash, 'wrap', request.data, outputs, limits.maxPixels, meta);
+      await writePreviews(store, outputHash, 'wrap', request.data, outputs, limits.maxPixels, meta, request.beforeEncode);
     }
   } else if (!reused) {
-    await writePreviews(store, outputHash, request.kind, request.data, outputs, limits.maxPixels, meta);
+    await writePreviews(store, outputHash, request.kind, request.data, outputs, limits.maxPixels, meta, request.beforeEncode);
   }
   const originalPath = reused?.original.path ?? await store.putFile(meta.hash, `original.${meta.format === 'jpeg' ? 'jpg' : meta.format}`, request.data);
   const record: ArtworkRecord = {

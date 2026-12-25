@@ -645,7 +645,7 @@ const textureFacts = texture => texture
   ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
   : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -725,7 +725,7 @@ function packagingCards(data, changedKind) {
   if (!changedKind) host.replaceChildren();
   for (const kind of changedKind ? [changedKind] : reviewParts) {
     const choices = data.records.filter(record => !record.approved && record.kind === kind);
-    const old = data.records.find(record => record.kind === kind && [7,8,9].includes(record.generation?.templateVersion));
+    const old = data.records.find(record => record.kind === kind && [8,9,10].includes(record.generation?.templateVersion));
     const current = data.current.textures[kind];
     const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
     const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
@@ -754,6 +754,7 @@ function packagingCards(data, changedKind) {
           $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus();
         });
         control.disabled = !target;
+        control.setAttribute('aria-label', `${text} ${surfaceLabel(kind).toLowerCase()} candidate`);
       }
       candidateControls.append(nav);
     }
@@ -851,6 +852,7 @@ async function packagingLoad() {
   $('packaging-delivery-surfaces').replaceChildren();
   $('packaging-layer').disabled = false;
   const delivered = reviewParts.filter(kind => data.current.textures[kind]).map(surfaceLabel);
+  $('packaging-delivery').title = data.current.revision ?? '';
   $('packaging-delivery').textContent = [
     data.delivery.grantsConfigured ? 'Viewer bridge ready for Project A' : 'Viewer bridge requires server configuration',
     delivered.length ? `Approved delivery: ${delivered.join(', ')}` : 'No approved textures',

@@ -34,6 +34,7 @@ export interface ArtworkManifest {
   surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc' | 'interior', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number; selection?: 'edition' | 'default' }>>;
   presentation?: 'artwork' | 'basic';
   profile?: DeliveryProfile;
+  wrapGeometry?: { width: number; height: number; backEnd: number; spineEnd: number };
   readiness?: Record<DeliverySurface, 'stored' | 'catalog' | 'missing' | 'deferred'>;
   catalog?: JellyfinDetails & {
     source: 'jellyfin';
@@ -106,13 +107,18 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     const row = store.db.prepare('SELECT j.status,r.request FROM jobs j JOIN generation_requests r ON r.job_id=j.id WHERE j.media_id=? ORDER BY j.rowid DESC LIMIT 1').get(media.itemId);
     if (row) generation = { status: String(row.status), template: (JSON.parse(String(row.request)) as { template: string }).template };
   }
+  // The geometry describes the corrected outside print, left to right.
+  // Mixed-source faces retain their individual pixel dimensions only.
+  const wrapGeometry = profile === 'case' && wrap?.crop && resolved.back?.id === wrap.id &&
+    resolved.spine?.id === wrap.id && resolved.front?.id === wrap.id && effective.back && effective.spine && effective.front
+    ? { width: wrap.correctedWidth ?? wrap.width, height: wrap.correctedHeight ?? wrap.height, ...wrap.crop } : undefined;
   const hasArtwork = selections.length || all.length || (compact && store.hasArtwork(media.itemId));
   return {
     version: 1, revision, mediaId: media.itemId, suggestedCase: displayCase === 'uhd' ? 'bluray' : displayCase, displayCase, editionId,
     availability: selections.length ? 'ready' : hasArtwork ? 'pending_review' : 'missing',
     acquisitionStatus: hasArtwork ? 'local_imported' : 'not_started',
     textures,
-    profile, readiness, selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
+    profile, readiness, wrapGeometry, selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
     provenance: !compact && selected ? { provider: selected.provider, sourceUrl: selected.sourceUrl, provenanceNote: selected.provenanceNote, rightsNotes: selected.rightsNotes, release: selected.release, acquiredAt: selected.acquiredAt, hash: selected.hash } : null,
     crop: !profile && wrap?.crop ? { ...wrap.crop, confidence: wrap.cropConfidence ?? 0, method: wrap.cropMethod ?? 'unknown' } : null,
     alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned, template: x.generation?.template, discNumber: x.generation?.discNumber })), surfaceProvenance, generation, presentation
