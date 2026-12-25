@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest, artworkSizes, textureRevision, type ArtworkSize } from './manifest.ts';
+import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
 import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
@@ -92,7 +92,7 @@ const importFormat = (format: ReturnType<typeof physicalFormat>) => format ? {
   release: { physicalFormat: format }, caseFormat: format === 'dvd' ? 'dvd' as const : 'bluray' as const
 } : {};
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
-  variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
+  variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes, format: extname(output.path).slice(1), revision: textureRevision(output.path) }])) });
 
 export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[]; buildRevision?: string }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
@@ -123,8 +123,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
   const viewerManifests = new ViewerManifests();
-  const manifest = (media: typeof identities[string], editionId?: string, size?: ArtworkSize, delegated = false) =>
-    artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary, size, delegated);
+  const manifest = (media: typeof identities[string], editionId?: string, size?: ArtworkSize, delegated = false, profile?: DeliveryProfile) =>
+    artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary, size, delegated, profile);
   const selectedEdition = (mediaId: string, value: unknown) => {
     if (value === null || value === undefined || value === '') return undefined;
     if (typeof value !== 'string' || !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === value)) {
@@ -394,6 +394,28 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         await serialize(() => generation.saveWordmark(mediaId, data));
         return json(res, 201, { stored: true });
       }
+      const reviewDelivery = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})\/delivery$/);
+      if (method === 'GET' && reviewDelivery) {
+        const media = identities[reviewDelivery[1]!];
+        if (!media) throw new HttpError(404, 'Media item not found');
+        const editionId = selectedEdition(media.itemId, url.searchParams.get('editionId'));
+        const projected = manifest(media, editionId, undefined, false, 'case');
+        const parts = ['front', 'back', 'spine', 'disc', 'interior'] as const;
+        const checks = await Promise.all(parts.map(async kind => {
+          const ref = projected.textures[kind];
+          const variant = ref?.url.split('/').at(-1);
+          if (!ref || !variant) return { kind, status: projected.readiness?.[kind] ?? 'missing' };
+          const row = store.texturePath(ref.artworkId, variant);
+          if (typeof row?.path !== 'string') return { kind, status: 'unavailable' };
+          try {
+            const file = await store.openFile(row.path);
+            await file.handle.close();
+            return { kind, status: file.size === ref.bytes ? 'readable' : 'size_mismatch',
+              width: ref.width, height: ref.height, bytes: file.size, format: ref.format, revision: ref.revision };
+          } catch { return { kind, status: 'unavailable' }; }
+        }));
+        return json(res, 200, { revision: projected.revision, checks });
+      }
       const reviewRoute = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})$/);
       if (reviewRoute) {
         const mediaId = reviewRoute[1]!;
@@ -518,10 +540,13 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           selectedEdition(media.itemId, url.searchParams.get('editionId'))));
         if (method === 'GET') {
           const editionId = selectedEdition(media.itemId, url.searchParams.get('editionId'));
-          const size = artworkSizes.find(edge => String(edge) === url.searchParams.get('size')) ?? 1280;
-          const syncStatus = sync?.configured ? sync.manifestStatus() : undefined;
+          const requestedProfile = url.searchParams.get('profile') ?? '';
+          if (requestedProfile && !Object.hasOwn(deliveryProfiles, requestedProfile)) throw new HttpError(400, 'Choose shelf, hover or case artwork.');
+          const profile = requestedProfile ? requestedProfile as DeliveryProfile : undefined;
+          const size = profile ? undefined : artworkSizes.find(edge => String(edge) === url.searchParams.get('size')) ?? 1280;
+          const syncStatus = !profile && sync?.configured ? sync.manifestStatus() : undefined;
           const build = () => {
-            const result = manifest(media, editionId, size, Boolean(grant));
+            const result = manifest(media, editionId, size, Boolean(grant), profile);
             if (syncStatus) {
               const entry = catalog.entries.get(media.itemId);
               result.catalog = {
@@ -533,7 +558,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
             }
             return result;
           };
-          const response = grant ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size]),
+          const response = grant ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size, profile]),
             JSON.stringify([store.deliveryRevision(media.itemId), catalog.revision, syncStatus]), build) : manifestResponse(build());
           return manifestJson(req, res, response);
         }
@@ -561,19 +586,31 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
           if (typeof texture.path !== 'string') throw new HttpError(404, 'Variant not found');
           const file = await store.openFile(texture.path);
-          if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) {
-            await file.handle.close();
-            throw new HttpError(403, 'Media access denied');
-          }
           const cacheControl = grant ? 'private, no-store' : 'private, no-cache';
           const etag = `"${textureRevision(texture.path)}"`;
-          if (matchesEtag(req, etag)) {
+          const unchanged = matchesEtag(req, etag);
+          let small: Buffer | undefined;
+          try {
+            if (file.size !== texture.bytes) throw new HttpError(409, 'Stored texture size does not match its artwork record');
+            // Keep small shelf responses out of stream setup. There is no image
+            // cache or encoding work in this path, and each request is authorized.
+            if (!unchanged && file.size <= 64 * 1024) {
+              small = await file.handle.readFile();
+              if (small.length !== file.size) throw new HttpError(409, 'Texture changed during delivery');
+            }
+            if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) throw new HttpError(403, 'Media access denied');
+          } catch (error) {
             await file.handle.close();
+            throw error;
+          }
+          if (unchanged || small) await file.handle.close();
+          if (unchanged) {
             res.writeHead(304, { etag, 'cache-control': cacheControl });
             return res.end();
           }
           res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream', 'content-length': file.size,
             etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
+          if (small) return res.end(small);
           return await pipeline(file.handle.createReadStream(), res);
         }
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkId);

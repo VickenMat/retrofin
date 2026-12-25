@@ -20,6 +20,7 @@ const user = '00000000000000000000000000000001';
 const ids = Array.from({ length: 774 }, (_, n) => `fictional-bench-${n}`);
 const shelf = ids.slice(0, 36);
 const workload = ids.slice(0, 5);
+const databaseSize = (store: import('./store.ts').ArtworkStore) => Number(store.db.prepare('PRAGMA page_count').get()?.page_count) * Number(store.db.prepare('PRAGMA page_size').get()?.page_size);
 const catalog = createCoverCatalog({ version: 1, items: ids.map((itemId, n) => ({
   metadata: { schemaVersion: 1, identity: { itemId, title: `The Synthetic Archive ${n + 1}`, kind: 'movie', year: 2006 },
     synopsis: 'A courier follows a trail of film fragments through an abandoned mountaintop observatory.',
@@ -47,11 +48,16 @@ try {
     if (workload.includes(id)) {
       const data = await importArtwork(service.store, { mediaItemId: id, kind: 'disc', data: disc });
       service.store.select(id, data.id);
+      const insert = await importArtwork(service.store, { mediaItemId: id, kind: 'interior', data: scan });
+      service.store.select(id, insert.id);
     }
   }
   const seedMs = Math.round(performance.now() - seedStart);
   await service.close();
+  const restartStarted = performance.now();
   service = await startCoverServer(options);
+  const restartMs = Number((performance.now() - restartStarted).toFixed(2));
+  const databaseBefore = databaseSize(service.store);
   const app = service;
   const base = app.url;
   const grant = (id: string) => ({ Authorization: issueArtworkGrant(key, id, user) });
@@ -115,7 +121,7 @@ try {
     for (;;) {
       opens.push(...await Promise.all(workload.map(async id => {
         const row = await manifest(id, 1280);
-        const targets = [row.value.textures.back!, row.value.textures.spine!, row.value.textures.disc!];
+        const targets = ['front', 'back', 'spine', 'disc', 'interior'].map(kind => row.value.textures[kind]!);
         return row.ms + Math.max(...await Promise.all(targets.map(async target => (await wire(target.url, id)).ms)));
       })));
       const rows = await fetch(base + '/v1/admin/generation/jobs', { headers }).then(res => res.json()) as Array<{ status: string }>;
@@ -127,11 +133,24 @@ try {
     generationMs = performance.now() - start;
   } finally { clearInterval(sampler); }
   const usage = process.cpuUsage(cpu);
+  const databaseAfter = databaseSize(app.store);
   const overview = await fetch(base + '/v1/admin/overview', { headers }).then(res => res.json()) as { viewerManifestCache?: { hits: number; misses: number; entries: number; bytes: number } };
   const storage = app.store.db.prepare(`SELECT CASE WHEN d.key='original' THEN 'original' ELSE 'derivative' END AS kind,
     d.value ->> '$.path' AS path, d.value ->> '$.bytes' AS bytes FROM artwork a,json_each(a.record,'$.derivatives') d
     WHERE json_extract(a.record,'$.generation') IS NOT NULL GROUP BY d.value ->> '$.path'`).all();
-  console.log(JSON.stringify({ platform: platform(), arch: arch(), node: process.version, seedMs,
+  const profileBench = [];
+  for (const profile of ['shelf','hover','case']) {
+    const samples = [];
+    for (const id of workload) {
+      const response = await wire(`/v1/media/${id}/manifest?profile=${profile}`, id);
+      const view = JSON.parse(Buffer.from(response.bytes).toString()) as WireManifest & { profile?: string };
+      samples.push({ ms: response.ms, manifestBytes: response.bytes.byteLength,
+        textureBytes: Object.values(view.textures).reduce((n, texture) => n + (texture ? Number((texture as { bytes?: number }).bytes ?? 0) : 0), 0) });
+    }
+    profileBench.push({ profile, manifestBytes: Math.round(samples.reduce((n, sample) => n + sample.manifestBytes, 0) / samples.length),
+      textureBytes: Math.round(samples.reduce((n, sample) => n + sample.textureBytes, 0) / samples.length) });
+  }
+  console.log(JSON.stringify({ restartMs, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
     coldManifest: summarize(coldManifest), coldTexture: summarize(coldTexture), warmManifest: summarize(warmManifest),
     warmTexture: summarize(warmTexture), conditional: summarize(checks), concurrentShelf: summarize(concurrent),
     concurrentOpenDuringGeneration: summarize(opens), shelfRequests, shelfBytes, requests, downloadBytes, conditionalHits,

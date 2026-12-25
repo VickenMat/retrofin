@@ -1,3 +1,4 @@
+import type { StatementSync } from 'node:sqlite';
 import { setImmediate as yieldToQueue } from 'node:timers/promises';
 import type { ArtworkStore } from './store.ts';
 import type { CatalogEntryV1, CoverCatalog } from './catalog.ts';
@@ -34,6 +35,7 @@ export class JellyfinSync {
   private closed = false;
   private lastError?: string;
   private readonly store: ArtworkStore;
+  private readonly latestCompleted: StatementSync;
   private client?: JellyfinClient;
   onPublished?: (changed: boolean) => void;
 
@@ -64,6 +66,7 @@ export class JellyfinSync {
     if (!store.db.prepare('PRAGMA table_info(jf_runs)').all().some(row => row.name === 'diagnostics')) {
       store.db.exec('ALTER TABLE jf_runs ADD COLUMN diagnostics TEXT');
     }
+    this.latestCompleted = store.db.prepare("SELECT finished FROM jf_runs WHERE state='completed' ORDER BY id DESC LIMIT 1");
     const row = store.db.prepare('SELECT settings FROM jf_settings WHERE id=1').get();
     this.settings = row ? JSON.parse(String(row.settings)) as Settings : { ...defaults };
     if (this.settings.automatic && !this.settings.reviewedRunId) {
@@ -259,7 +262,7 @@ export class JellyfinSync {
   }
 
   manifestStatus() {
-    const row = this.store.db.prepare("SELECT finished FROM jf_runs WHERE state='completed' ORDER BY id DESC LIMIT 1").get();
+    const row = this.latestCompleted.get();
     return { lastSuccessfulAt: row ? Number(row.finished) : null, syncing: this.syncing };
   }
 

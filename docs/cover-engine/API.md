@@ -184,3 +184,9 @@ The v1 manifest keeps independently selected front, spine, back, disc, and optio
 - Delegated manifests omit originals, alternates and private provenance. The server reuses only the redacted representation, keyed by title, edition, size and current revision. Entry and byte limits bound memory use. Authorization precedes reuse and conditional response evaluation.
 - `GET /v1/admin/overview` reports the server-local viewer manifest cache's hits, misses, entries and payload bytes. `GET /v1/admin/review/:mediaId` provides effective selection metadata for pinned indicators and authentic wrap geometry.
 - Cache maintenance removes only unreferenced recognized derivatives, including unused wrap previews. Referenced objects and originals remain available to current selections and review history.
+
+### CE-17 readiness and integrity
+
+- The optional single-title manifest `profile` projects shelf, hover or complete case surfaces and adds `readiness`. The earlier numeric tiers and default v1 fields remain available. Profiles are compact representations and still require normal item authorization.
+- The admin-only `GET /v1/admin/review/:mediaId/delivery` accepts the existing optional `editionId`. It returns the selection revision, status, dimensions, format and byte count for the case renditions. Status is `readable`, `unavailable`, `size_mismatch`, `catalog` or `missing`. No filesystem path is returned.
+- Texture reads check saved byte length before returning content or 304. A mismatch yields HTTP 409. The engine does not silently select a different candidate.

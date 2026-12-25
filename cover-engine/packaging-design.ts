@@ -176,8 +176,8 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   const mark = collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
   const margin = Math.max(5, Math.round(w * .055));
   const panelWidth = w - margin * 2;
-  const upper = mark ? Math.round(h * .15) : Math.round(h * .065);
-  const heel = Math.round(h * .048);
+  const upper = mark ? Math.round(h * .13) : Math.round(h * .065);
+  const heel = Math.round(h * (d.wordmark && !spineWordmark ? .09 : .048));
   const y = upper + 10;
   const track = h - y - heel - 13;
   const images: Layer[] = [];
@@ -192,6 +192,12 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   if (!logo) {
     const lettering = nameplate(d, track, panelWidth, 0, 0, letters, variant);
     marks.push({ input: await sharp(svg(track, panelWidth, lettering)).rotate(90).png(png).toBuffer(), left: margin, top: y });
+    if (d.wordmark) {
+      const panel = d.logoLight ? d.dark : d.paper;
+      print += rect(margin, h - heel + 7, panelWidth, heel - 18, panel);
+      const imprint = await wordmarkLayer(d, margin + 7, h - heel + 10, panelWidth - 14, heel - 24);
+      if (imprint) marks.push(imprint);
+    }
   }
   return compose(w, h, field, images, print, marks);
 }
@@ -231,11 +237,11 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const hero = d.images[0] ?? art.poster ?? art.season;
   const stills = d.images.slice(1, 3);
   const images: Layer[] = [];
-  const artBottom = Math.round(h * (collector ? .56 : d.classic ? .69 : .77));
+  const artBottom = Math.round(h * (collector ? .57 : d.classic ? .67 : .74));
   if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
     collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
   else warnings.push('No authorized hero artwork was available.');
-  const titleTop = Math.round(h * (collector ? .397 : d.classic ? .272 : .304));
+  const titleTop = Math.round(h * (collector ? .395 : d.classic ? .248 : .284));
   const titleHeight = Math.round(h * .112);
   let lettering = '';
   if (collector) {
@@ -249,7 +255,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   }
   const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
   if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
-  let bodyTop = Math.round(h * (collector ? .557 : d.classic ? .455 : .482));
+  let bodyTop = Math.round(h * (collector ? .568 : d.classic ? .42 : .447));
   const tagline = meta.tagline?.trim();
   if (tagline) {
     const size = displaySize(tagline, width - 30, 35);
@@ -259,30 +265,33 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   lettering += rule(margin, bodyTop, width, accent, 3);
   bodyTop += 48;
   const footerTop = Math.round(h * .893);
-  const creditTop = Math.round(h * .75);
+  const creditTop = Math.round(h * .749);
   const inset = collector && art.poster && art.poster !== hero ? art.poster : stills[0];
   const insetWidth = Math.round(w * (collector ? .245 : .27));
   if (inset) {
     const at = creditTop - bodyTop;
     if (at > 110) images.push(await imageLayer(inset, w - margin - insetWidth, bodyTop - 26, insetWidth, at, 'attention'));
   }
-  const textWidth = width - (inset ? insetWidth + 35 : 0);
+  const textWidth = width - (inset ? insetWidth + 35 : collector ? 15 : 50);
   const synopsis = meta.seasonSynopsis ?? meta.synopsis;
   if (synopsis) {
     const bodyFace = collector || d.classic ? serif : d.bodyFace;
     const available = creditTop - bodyTop - 16;
-    let size = collector || d.classic ? 37 : 36;
+    let size = collector || d.classic ? 39 : 38;
     let output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.26)) + 1, fg, bodyFace, 1.26);
     if (output.shortened) {
-      size = 32;
+      size = 34;
       output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.24)) + 1, fg, bodyFace, 1.24);
     }
     lettering += output.svg;
     if (output.shortened) warnings.push('Synopsis excerpt fitted to the printable back panel.');
   } else warnings.push('No verified synopsis was available.');
-  lettering += rule(margin, creditTop + 16, width, accent);
-  lettering += rule(margin + width * .34, creditTop + 20, width * .32, accent, 2);
-  for (const [i, line] of credits(meta).entries()) {
+  const lines = credits(meta);
+  if (lines.length) {
+    lettering += rule(margin, creditTop + 16, width, accent);
+    lettering += rule(margin + width * .34, creditTop + 20, width * .32, accent, 2);
+  }
+  for (const [i, line] of lines.entries()) {
     const size = displaySize(line, width - 16, i ? 27 : 35);
     lettering += type(line, w / 2, creditTop + 55 + i * 42, size, fg, condensed, `${centered} ${i ? '' : bold}`);
   }
@@ -290,8 +299,11 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   if (facts.titleFacts || facts.specs.length) {
     lettering += rule(margin, footerTop, width, accent, 3);
     if (facts.titleFacts) lettering += type(facts.titleFacts, margin + 2, footerTop + 39, 28, fg, condensed, bold);
-    if (facts.specs.length) lettering += paragraph(`File: ${facts.specs.join('  •  ')}`, margin + 2,
-      footerTop + (facts.titleFacts ? 82 : 39), width - 4, 24, 2, fg, condensed).svg;
+    if (facts.specs.length) {
+      const detailsTop = footerTop + (facts.titleFacts ? 81 : 39);
+      lettering += type('SOURCE FILE', margin + 2, detailsTop, 21, accent, condensed, bold);
+      lettering += paragraph(facts.specs.join('  •  '), margin + 184, detailsTop, width - 188, 24, 2, fg, condensed).svg;
+    }
   }
   return compose(w, h, paper, images, lettering, logo ? [logo] : []);
 }

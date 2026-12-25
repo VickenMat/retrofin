@@ -640,8 +640,12 @@ const reviewPicks = new Map();
 const reviewChecks = new Set();
 const surfaceLabel = kind => kind === 'interior' ? 'Paper insert' : label(kind);
 const variantUrl = (record, kind) => record?.variants?.[`${kind}_640`]?.url ?? record?.variants?.[kind]?.url;
+const reviewRendition = (record, kind, edge = 640) => record?.variants?.[`${kind}_${edge}`] ?? record?.variants?.[kind];
+const textureFacts = texture => texture
+  ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
+  : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -651,7 +655,8 @@ function reviewImage(url, alt, kind = '', lazy = false) {
   image.alt = alt;
   image.decoding = 'async';
   if (lazy) image.loading = 'lazy';
-  image.addEventListener('error', () => image.replaceWith(missing()), { once: true });
+  image.addEventListener('error', () => image.replaceWith(element('div',
+    `${surfaceLabel(kind)} preview unavailable`, 'packaging-placeholder')), { once: true });
   image.src = url;
   return image;
 }
@@ -714,13 +719,13 @@ function packagingStage(data, proposed) {
   $('packaging-stage').replaceChildren(containers);
 }
 
-function packagingCards(data) {
+function packagingCards(data, changedKind) {
   const host = $('packaging-surfaces');
-  const proposed = new Map();
-  host.replaceChildren();
-  for (const kind of reviewParts) {
+  const proposed = changedKind ? data.proposed : new Map();
+  if (!changedKind) host.replaceChildren();
+  for (const kind of changedKind ? [changedKind] : reviewParts) {
     const choices = data.records.filter(record => !record.approved && record.kind === kind);
-    const old = data.records.find(record => record.kind === kind && record.generation?.templateVersion === 5);
+    const old = data.records.find(record => record.kind === kind && [6,7,8].includes(record.generation?.templateVersion));
     const current = data.current.textures[kind];
     const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
     const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
@@ -733,7 +738,7 @@ function packagingCards(data) {
     const select = element('select');
     select.disabled = !choices.length;
     select.replaceChildren(...(choices.length ? choices.map((row, index) => new Option(`${reviewCandidateLabel(row)} · ${index + 1}`, row.id, false, row.id === pick?.id)) : [new Option('No proposed artwork', '')]));
-    select.addEventListener('change', () => { reviewPicks.set(kind, select.value); packagingCards(data); $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus(); });
+    select.addEventListener('change', () => { reviewPicks.set(kind, select.value); packagingCards(data, kind); $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus(); });
     select.dataset.picker = kind;
     choicesLabel.append(select);
     const candidateControls = element('div');
@@ -745,7 +750,7 @@ function packagingCards(data) {
         const target = choices[index + step];
         const control = button(nav, text, () => {
           reviewPicks.set(kind, target.id);
-          packagingCards(data);
+          packagingCards(data, kind);
           $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus();
         });
         control.disabled = !target;
@@ -763,20 +768,33 @@ function packagingCards(data) {
     });
     checkLabel.prepend(check);
     const compare = element('div', undefined, 'packaging-compare');
-    const tile = (url, labelText) => {
+    const tile = (url, labelText, texture) => {
       const figure = element('figure');
-      figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind, true), element('figcaption', labelText));
+      const caption = element('figcaption', labelText);
+      if (texture) caption.append(element('small', textureFacts(texture), 'texture-facts'));
+      figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind, true), caption);
       return figure;
     };
     const pinned = data.selected?.some(record => record.id === current?.artworkId && record.pinned);
     const currentLabel = current ? `Approved${pinned ? ' · Pinned' : ''} · ${label(current.authenticity)} · ${data.current.surfaceProvenance?.[kind]?.selection ?? 'default'}`
       : baseline ? 'Current · Jellyfin poster' : 'Current';
-    compare.append(tile(baseline, currentLabel));
-    if (old && kind !== 'front' && old.id !== pick?.id && old.id !== current?.artworkId) {
-      compare.append(tile(variantUrl(old, kind), 'Previous · CE-14'));
+    compare.append(tile(baseline, currentLabel, current));
+    if (pick) {
+      const rendition = reviewRendition(pick, kind);
+      compare.append(tile(variantUrl(pick, kind), reviewCandidateLabel(pick), rendition && { ...rendition, format: rendition.format ?? 'WebP' }));
     }
-    if (pick) compare.append(tile(variantUrl(pick, kind), reviewCandidateLabel(pick)));
     article.append(heading, compare, candidateControls, checkLabel);
+    if (old && kind !== 'front' && old.id !== pick?.id && old.id !== current?.artworkId) {
+      const history = element('details');
+      history.append(element('summary', 'Earlier design'));
+      history.addEventListener('toggle', () => {
+        if (history.open && !history.querySelector('figure')) {
+          const rendition = reviewRendition(old, kind, 400);
+          history.append(tile(rendition?.url, reviewCandidateLabel(old), rendition));
+        }
+      });
+      article.append(history);
+    }
     if (pick) {
       const provenance = element('p', [label(pick.provider), `${pick.width} × ${pick.height}`, ...new Set((pick.generation?.sources ?? []).map(source => `${label(source.provider)} ${source.role}`))].join(' · '), 'muted');
       article.append(provenance);
@@ -790,7 +808,8 @@ function packagingCards(data) {
       }
       button(article, 'Inspect source', action(() => inspect(pick.id, reviewEdition)));
     }
-    host.append(article);
+    if (changedKind) host.querySelector(`.packaging-panel-${kind}`)?.replaceWith(article);
+    else host.append(article);
   }
   data.proposed = proposed;
   packagingStage(data, proposed);
@@ -813,6 +832,7 @@ async function packagingLoad() {
     $('packaging-summary').textContent = 'Import artwork or generate candidates to review a title.';
     $('packaging-actions').hidden = true;
     $('packaging-delivery').textContent = '';
+    $('packaging-delivery-check').hidden = true;
     $('packaging-layer').disabled = true;
     $('packaging-wrap-control').hidden = true;
     for (const id of ['packaging-stage', 'packaging-surfaces', 'packaging-wraps']) $(id).replaceChildren();
@@ -824,6 +844,11 @@ async function packagingLoad() {
   const data = await get(reviewEdition ? `${route}?editionId=${encodeURIComponent(reviewEdition)}` : route);
   if (version !== reviewLoad) return;
   reviewModel = data;
+  const deliveryCheck = $('packaging-delivery-check');
+  deliveryCheck.hidden = false;
+  deliveryCheck.open = false;
+  $('packaging-delivery-result').textContent = '';
+  $('packaging-delivery-surfaces').replaceChildren();
   $('packaging-layer').disabled = false;
   const delivered = reviewParts.filter(kind => data.current.textures[kind]).map(surfaceLabel);
   $('packaging-delivery').textContent = [
@@ -883,6 +908,24 @@ async function selectPackaging(id) {
   await packagingLoad();
 }
 
+$('packaging-delivery-check').addEventListener('toggle', action(async () => {
+  if (!$('packaging-delivery-check').open || !reviewModel) return;
+  const currentLoad = reviewLoad;
+  $('packaging-delivery-result').textContent = 'Checking the selected case textures…';
+  $('packaging-delivery-surfaces').replaceChildren();
+  const suffix = reviewEdition ? `?editionId=${encodeURIComponent(reviewEdition)}` : '';
+  try {
+    const state = await get(`/v1/admin/review/${encodeURIComponent(reviewMedia)}/delivery${suffix}`);
+    if (currentLoad !== reviewLoad) return;
+    $('packaging-delivery-result').textContent = `Delivered revision ${state.revision.slice(0, 12)}`;
+    const statusLabels = { readable: 'Readable', catalog: 'Jellyfin Primary', unavailable: 'Preview file unavailable',
+      size_mismatch: 'Preview file length differs from the saved record', missing: 'No approved texture' };
+    $('packaging-delivery-surfaces').replaceChildren(...state.checks.map(check => element('li',
+      [surfaceLabel(check.kind), statusLabels[check.status] ?? label(check.status), check.bytes === undefined ? '' : textureFacts(check)].filter(Boolean).join(' · '))));
+  } catch (error) {
+    if (currentLoad === reviewLoad) $('packaging-delivery-result').textContent = error.message;
+  }
+}));
 $('packaging-media').addEventListener('change', action(() => selectPackaging($('packaging-media').value)));
 for (const [id, step] of [['packaging-prev', -1], ['packaging-next', 1]]) {
   $(id).addEventListener('click', action(() => {

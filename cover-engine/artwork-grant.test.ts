@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -36,6 +36,22 @@ test('Project A grant authenticates only its approved item textures and expires'
     assert.equal((await conditional(`/v1/media/${title}/manifest`, etag)).status, 304);
     assert.equal((await conditional(`/v1/media/${title}/manifest`, etag, issueArtworkGrant(secret, title, user, Date.now() - 46_000))).status, 401);
     assert.deepEqual(manifest.alternates, []);
+    const shelf = await read(`/v1/media/${title}/manifest?profile=shelf`);
+    assert.equal(shelf.status, 200);
+    const shelfManifest = await shelf.json() as { profile: string; revision: string; readiness: Record<string, string>; textures: Record<string, { url: string } | null> };
+    assert.equal(shelfManifest.profile, 'shelf');
+    assert.equal(shelfManifest.readiness.front, 'stored');
+    assert.equal(shelfManifest.readiness.interior, 'deferred');
+    assert.equal(shelfManifest.readiness.spine, 'missing');
+    assert.match(shelfManifest.textures.front!.url, /front_400$/);
+    assert.equal(shelfManifest.textures.interior, null);
+    const caseResponse = await read(`/v1/media/${title}/manifest?profile=case`);
+    const caseManifest = await caseResponse.json() as typeof shelfManifest;
+    assert.equal(caseManifest.revision, shelfManifest.revision);
+    assert.match(caseManifest.textures.interior!.url, /interior_1280$/);
+    assert.equal((await read(`/v1/media/${other}/manifest?profile=case`)).status, 403);
+    assert.equal((await read(`/v1/media/${title}/manifest?profile=all`)).status, 400);
+    assert.equal((await read(`/v1/admin/review/${title}/delivery`)).status, 403);
     for (const texture of [manifest.textures.front, manifest.textures.interior]) {
       const response = await read(texture.url);
       assert.equal(response.status, 200);
@@ -53,6 +69,11 @@ test('Project A grant authenticates only its approved item textures and expires'
     assert.equal((await read(`/v1/media/${other}/manifest`, authorization.replace(title, other))).status, 401);
     assert.equal((await fetch(service.url + `/v1/artwork/${front.id}/confirm`, { method: 'POST', headers: { Authorization: authorization } })).status, 401);
     assert.equal(readArtworkGrant(secret, issueArtworkGrant(secret, title, user, 1000), 46_000), undefined);
+    const frontResponse = await read(caseManifest.textures.front!.url);
+    const textureEtag = frontResponse.headers.get('etag')!;
+    await frontResponse.arrayBuffer();
+    await truncate(front.derivatives.front_1280!.path, 1);
+    assert.equal((await conditional(caseManifest.textures.front!.url, textureEtag)).status, 409);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });
 

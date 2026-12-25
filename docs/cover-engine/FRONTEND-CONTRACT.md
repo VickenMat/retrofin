@@ -39,3 +39,7 @@ Manifest responses use `Cache-Control: no-store` and provide an ETag for the exa
 ## Stable CE-16 connection and size tiers
 
 See [CE-16 Project A integration](CE-16-INTEGRATION.md) for the three server settings, the 24-character hexadecimal selection revision, tier selection, and tested Live Zeta refresh behavior. Keep the texture URL opaque when using the optional manifest `size` argument. A casing or tier change updates the representation ETag as needed. Current item authorization remains a prerequisite for all manifest and texture reads.
+
+## CE-17 surface delivery profiles
+
+Use one optional `profile=shelf|hover|case` manifest for the requested item and edition, then use the actual texture URLs in it. For tier details, readiness states and the Live Eta rear-face diagnosis, see [CE-17 frontend artwork delivery](CE-17-DELIVERY.md).

@@ -78,8 +78,8 @@ export class ArtworkStore {
       }
     }
     this.readDeliveryRevision = this.db.prepare('SELECT version FROM delivery_revision WHERE media_id=?');
-    this.readTexturePath = this.db.prepare('SELECT media_id, record ->> ? AS path FROM artwork WHERE id=?');
-    this.readApprovedTexturePath = this.db.prepare(`SELECT media_id, record ->> ? AS path FROM artwork WHERE id=? AND media_id=?
+    this.readTexturePath = this.db.prepare('SELECT media_id, record ->> ? AS path, record ->> ? AS bytes FROM artwork WHERE id=?');
+    this.readApprovedTexturePath = this.db.prepare(`SELECT media_id, record ->> ? AS path, record ->> ? AS bytes FROM artwork WHERE id=? AND media_id=?
       AND (EXISTS(SELECT 1 FROM selections WHERE artwork_id=artwork.id)
         OR EXISTS(SELECT 1 FROM edition_selections WHERE artwork_id=artwork.id))`);
     this.checkApproval = this.db.prepare(`SELECT 1 FROM selections WHERE artwork_id=?
@@ -107,8 +107,10 @@ export class ArtworkStore {
   close() { this.db.close(); }
   deliveryRevision(mediaId: string) { return Number(this.readDeliveryRevision.get(mediaId)?.version ?? 0); }
   texturePath(id: string, variant: string, mediaId?: string) {
-    const path = '$.derivatives.' + variant + '.path';
-    return mediaId ? this.readApprovedTexturePath.get(path, id, mediaId) : this.readTexturePath.get(path, id);
+    const property = '$.derivatives.' + variant;
+    const key = property + '.path';
+    const length = property + '.bytes';
+    return mediaId ? this.readApprovedTexturePath.get(key, length, id, mediaId) : this.readTexturePath.get(key, length, id);
   }
   hasArtwork(mediaId: string) {
     return Boolean(this.db.prepare('SELECT 1 FROM artwork WHERE media_id=? LIMIT 1').get(mediaId));
@@ -259,8 +261,9 @@ export class ArtworkStore {
   async openFile(path: string) {
     const full = resolve(path);
     const objects = join(this.root, 'objects');
-    const canonical = await realpath(full).catch(() => undefined);
-    if (!full.startsWith(objects + '/') || canonical !== join(await realpath(this.root), full.slice(this.root.length + 1))) {
+    if (!full.startsWith(objects + '/')) throw new Error('Invalid storage path');
+    const [canonical, canonicalRoot] = await Promise.all([realpath(full).catch(() => undefined), realpath(this.root)]);
+    if (canonical !== join(canonicalRoot, full.slice(this.root.length + 1))) {
       throw new Error('Invalid storage path');
     }
     const handle = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
