@@ -43,3 +43,7 @@ See [CE-16 Project A integration](CE-16-INTEGRATION.md) for the three server set
 ## CE-17 surface delivery profiles
 
 Use one optional `profile=shelf|hover|case` manifest for the requested item and edition, then use the actual texture URLs in it. For tier details, readiness states and the Live Eta rear-face diagnosis, see [CE-17 frontend artwork delivery](CE-17-DELIVERY.md).
+
+## Optional CE-18 shelf batches
+
+The [CE-18 shelf delivery contract](CE-18-SHELVES.md) adds a bounded batch of individually authorized shelf or hover receipts. Existing v1 clients and case views are unchanged. Project A owns the viewer-side Jellyfin Primary cache. Cover Engine owns managed packaging and its derivatives.

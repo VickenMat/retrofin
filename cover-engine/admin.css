@@ -248,3 +248,12 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 @media (min-width: 1750px) {
   .packaging-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
+
+#shelf-cache-metrics { grid-template-columns:repeat(auto-fit,minmax(min(8.5rem,100%),1fr)); margin:.75rem 0; }
+#shelf-cache-metrics > div,.shelf-surface { border:1px solid var(--line); border-radius:.45rem; padding:.6rem; }
+#shelf-cache-metrics dd { margin-top:.25rem; text-align:left; }
+#shelf-title { width:100%; }
+.shelf-surface-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr)); gap:.65rem; }
+.shelf-surface h4,.shelf-surface p { margin:0 0 .45rem; }
+.shelf-surface p { color:var(--muted); }
+.shelf-surface dd { overflow-wrap:anywhere; }

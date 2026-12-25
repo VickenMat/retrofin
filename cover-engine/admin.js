@@ -645,7 +645,7 @@ const textureFacts = texture => texture
   ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
   : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -725,7 +725,7 @@ function packagingCards(data, changedKind) {
   if (!changedKind) host.replaceChildren();
   for (const kind of changedKind ? [changedKind] : reviewParts) {
     const choices = data.records.filter(record => !record.approved && record.kind === kind);
-    const old = data.records.find(record => record.kind === kind && [6,7,8].includes(record.generation?.templateVersion));
+    const old = data.records.find(record => record.kind === kind && [7,8,9].includes(record.generation?.templateVersion));
     const current = data.current.textures[kind];
     const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
     const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
@@ -1324,6 +1324,71 @@ $('jellyfin-case-form').addEventListener('submit', event => {
   })();
 });
 
+const shelfMessages = {
+  ready: 'Ready', prepared: 'Prepared', missing_derivative: 'Thumbnail missing',
+  missing_source: 'No approved source', catalog: 'Jellyfin Primary via viewer gateway',
+  failed: 'File unavailable or preparation failed', unavailable: 'Access or selection changed'
+};
+const shelfSelected = () => Array.from($('shelf-title').selectedOptions).map(option => option.value).filter(Boolean);
+const shelfBytes = bytes => bytes < 1024 ** 2 ? `${(bytes / 1024).toFixed(1)} KiB` : size(bytes);
+const shelfMessage = status => shelfMessages[status] ?? label(status);
+async function renderShelfCache(ids = []) {
+  const params = new URLSearchParams(ids.map(id => ['id', id]));
+  const data = await get(`/v1/admin/shelf?${params}`);
+  const work = data.preparation;
+  $('storage-budget').textContent = `${size(data.derivativeBytes)} tracked derivative files of ${size(data.derivativeLimitBytes)} configured limit`;
+  $('catalog-settings').textContent = `${numeric(data.catalogSize)} titles in the current catalog.`;
+  const last = work.lastSuccessfulAt ? date(work.lastSuccessfulAt) : 'None recorded';
+  $('shelf-cache-metrics').replaceChildren(...[
+    ['Manifest hits', numeric(data.manifestCache.hits)], ['Manifest misses', numeric(data.manifestCache.misses)],
+    ['Cached manifests', `${numeric(data.manifestCache.entries)} · ${shelfBytes(data.manifestCache.bytes)}`],
+    ['Tracked derivatives', size(data.derivativeBytes)], ['Last preparation', last]
+  ].map(([title, value]) => {
+    const row = element('div');
+    row.append(element('dt', title), element('dd', value));
+    return row;
+  }));
+  $('shelf-progress').textContent = work.state === 'idle' ? 'No preparation requested.' : `${label(work.state)} · ${work.completed} of ${work.total} titles checked`;
+  $('shelf-prepare').disabled = work.state === 'paused' || work.state === 'running';
+  $('shelf-pause').disabled = work.state !== 'running';
+  $('shelf-resume').disabled = work.state !== 'paused';
+  $('shelf-cancel').disabled = !['running','paused'].includes(work.state);
+  const name = id => Array.from($('shelf-title').options).find(option => option.value === id)?.textContent ?? 'Catalog title';
+  table('shelf-results', ['Prepared title', 'Front', 'Spine'], work.results.map(row => ({
+    values: [row.title ?? name(row.mediaId), shelfMessage(row.front), shelfMessage(row.spine)]
+  })), '');
+  $('shelf-status').replaceChildren(...data.items.map(item => {
+    const title = element('section', undefined, 'shelf-diagnostic');
+    const cards = element('div', undefined, 'shelf-surface-list');
+    for (const surface of item.surfaces) {
+      const card = element('article', undefined, 'shelf-surface');
+      const details = element('dl', undefined, 'resource-list');
+      const rows = [
+        ['Original', surface.original ? shelfBytes(surface.originalBytes) : '—'],
+        ['Shelf derivative', surface.derivativeBytes ? `${surface.width} × ${surface.height} · ${shelfBytes(surface.derivativeBytes)}` : '—'],
+        ['Artwork revision', surface.revision?.slice(0, 12) ?? '—']
+      ];
+      for (const [name, value] of rows) details.append(element('dt', name), element('dd', value));
+      card.append(element('h4', label(surface.kind)), element('p', shelfMessage(surface.status)), details);
+      cards.append(card);
+    }
+    title.append(element('h3', item.title), cards);
+    return title;
+  }));
+}
+for (const command of ['inspect','refresh','prepare','pause','resume','cancel']) {
+  $(`shelf-${command}`).addEventListener('click', action(async () => {
+    const mediaIds = shelfSelected();
+    if (mediaIds.length > 24) throw new Error('Choose up to 24 titles.');
+    if (command === 'prepare') {
+      if (!mediaIds.length) throw new Error('Select titles to prepare.');
+      if (!await confirmAction(`Prepare missing shelf thumbnails for ${mediaIds.length} selected titles?`)) return;
+      await post('/v1/admin/shelf', { action: command, mediaIds });
+    } else if (command !== 'inspect' && command !== 'refresh') await post('/v1/admin/shelf', { action: command });
+    await renderShelfCache(mediaIds);
+  }));
+}
+
 let pendingRefresh = 0;
 const refresh = action(async () => {
   pendingRefresh++;
@@ -1344,12 +1409,7 @@ const refresh = action(async () => {
       break;
     }
     case 'jellyfin': await renderJellyfin(); break;
-    case 'settings': {
-      const [catalog, overview] = await Promise.all([get('/v1/admin/catalog?pageSize=1'), get('/v1/admin/overview')]);
-      $('storage-budget').textContent = `${size(overview.cacheBytes)} tracked derivative files of ${size(overview.derivativeLimitBytes)} configured limit`;
-      $('catalog-settings').textContent = `${catalog.total} titles in the current catalog. Import a version 1 snapshot at launch.`;
-      break;
-    }
+    case 'settings': await Promise.all([renderShelfCache(), searchPicker('shelf-title')]); break;
   }
   } finally {
     pendingRefresh--;
@@ -1366,6 +1426,8 @@ function debounced(input, handler) {
   let timer;
   input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(handler, 180); });
 }
+
+debounced($('shelf-title-search'), action(() => searchPicker('shelf-title')));
 
 for (const [control, remove] of [['cache-preview', false], ['cache-prune', true]]) {
   $(control).addEventListener('click', action(async () => {

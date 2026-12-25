@@ -11,6 +11,10 @@ export class ArtworkStore {
   readonly root: string;
   private readonly derivativeLimit?: number;
   private readonly readDeliveryRevision: StatementSync;
+  private readonly readDeliveryRevisions: StatementSync;
+  private readonly readHasArtwork: StatementSync;
+  private readonly readDefaultPresentation: StatementSync;
+  private readonly readEditionPresentation: StatementSync;
   private readonly readTexturePath: StatementSync;
   private readonly readApprovedTexturePath: StatementSync;
   private readonly checkApproval: StatementSync;
@@ -78,6 +82,11 @@ export class ArtworkStore {
       }
     }
     this.readDeliveryRevision = this.db.prepare('SELECT version FROM delivery_revision WHERE media_id=?');
+    this.readDeliveryRevisions = this.db.prepare('SELECT media_id, version FROM delivery_revision WHERE media_id IN (SELECT value FROM json_each(?))');
+    this.readHasArtwork = this.db.prepare('SELECT 1 FROM artwork WHERE media_id=? LIMIT 1');
+    this.readDefaultPresentation = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=?');
+    this.readEditionPresentation = this.db.prepare(`SELECT a.record FROM edition_selections s JOIN artwork a ON a.id=s.artwork_id
+      WHERE s.media_id=? AND s.edition_id=?`);
     this.readTexturePath = this.db.prepare('SELECT media_id, record ->> ? AS path, record ->> ? AS bytes FROM artwork WHERE id=?');
     this.readApprovedTexturePath = this.db.prepare(`SELECT media_id, record ->> ? AS path, record ->> ? AS bytes FROM artwork WHERE id=? AND media_id=?
       AND (EXISTS(SELECT 1 FROM selections WHERE artwork_id=artwork.id)
@@ -112,9 +121,10 @@ export class ArtworkStore {
     const length = property + '.bytes';
     return mediaId ? this.readApprovedTexturePath.get(key, length, id, mediaId) : this.readTexturePath.get(key, length, id);
   }
-  hasArtwork(mediaId: string) {
-    return Boolean(this.db.prepare('SELECT 1 FROM artwork WHERE media_id=? LIMIT 1').get(mediaId));
+  deliveryRevisions(mediaIds: string[]) {
+    return new Map(this.readDeliveryRevisions.all(JSON.stringify(mediaIds)).map(row => [String(row.media_id), Number(row.version)]));
   }
+  hasArtwork(mediaId: string) { return Boolean(this.readHasArtwork.get(mediaId)); }
   artworkRevision() { return Number(this.db.prepare('SELECT version FROM artwork_revision WHERE id=1').get()?.version); }
   list(mediaId: string): ArtworkRecord[] {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
@@ -133,9 +143,8 @@ export class ArtworkStore {
     return this.presentationRecords(mediaId, editionId).records;
   }
   presentationRecords(mediaId: string, editionId?: string) {
-    const base = this.db.prepare('SELECT a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id WHERE s.media_id=?').all(mediaId);
-    const edition = editionId ? this.db.prepare(`SELECT a.record FROM edition_selections s JOIN artwork a ON a.id=s.artwork_id
-      WHERE s.media_id=? AND s.edition_id=?`).all(mediaId, editionId) : [];
+    const base = this.readDefaultPresentation.all(mediaId);
+    const edition = editionId ? this.readEditionPresentation.all(mediaId, editionId) : [];
     const specific = edition.map(row => JSON.parse(String(row.record)) as ArtworkRecord);
     return { records: [...specific, ...base.map(row => JSON.parse(String(row.record)) as ArtworkRecord)],
       edition: new Set(specific.map(record => record.id)) };
@@ -211,9 +220,12 @@ export class ArtworkStore {
     this.db.prepare('INSERT OR REPLACE INTO reviews VALUES(?,?,?,?)').run(mediaId, candidateId, score, reason);
   }
   reviews(mediaId: string) { return this.db.prepare('SELECT * FROM reviews WHERE media_id=?').all(mediaId); }
-  async putFile(hash: string, name: string, data: Buffer) {
+  objectPath(hash: string, name: string) {
     if (!/^[a-f0-9]{64}$/.test(hash) || !/^[a-z0-9_-]+\.(png|webp|jpg|jpeg|avif|tiff)$/.test(name)) throw new Error('Invalid storage key');
-    const key = join(this.root, 'objects', hash.slice(0, 2), hash, name);
+    return join(this.root, 'objects', hash.slice(0, 2), hash, name);
+  }
+  async putFile(hash: string, name: string, data: Buffer) {
+    const key = this.objectPath(hash, name);
     const existing = this.writing.get(key);
     if (existing) return existing;
     const task = this.writeObject(key, hash, name, data).finally(() => this.writing.delete(key));

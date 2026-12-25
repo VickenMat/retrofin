@@ -73,7 +73,7 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     const key = (tier: ArtworkSize) => `${part}_${tier}`;
     const above = artworkSizes.find(tier => tier >= edge && artwork.derivatives[key(tier)]);
     const below = [...artworkSizes].reverse().find(tier => tier < edge && artwork.derivatives[key(tier)]);
-    const variant = artwork.derivatives[key(edge)] ? key(edge) : above ? key(above) : below ? key(below) : part;
+    const variant = artwork.derivatives[key(edge)] ? key(edge) : above ? key(above) : artwork.derivatives[part] ? part : below ? key(below) : part;
     const output = artwork.derivatives[variant];
     if (!output) return null;
     return { url: `/v1/artwork/${encodeURIComponent(artwork.id)}/file/${variant}`, width: output.width, height: output.height,

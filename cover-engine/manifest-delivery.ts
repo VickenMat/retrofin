@@ -7,7 +7,7 @@ export function manifestResponse(value: unknown) {
 }
 
 type ManifestResponse = ReturnType<typeof manifestResponse>;
-const maxEntries = 512;
+const maxEntries = 1024;
 const maxBytes = 4 * 1024 * 1024;
 
 // Only the redacted viewer representation enters this server-side cache.

@@ -160,6 +160,24 @@
       <a href="#queue">Open Queue</a><a href="#review">Open Review</a></div>
       <p id="redesign-status" class="muted" role="status"></p><button id="redesign-start" type="button" hidden>Queue pilot redesign</button>
     </section>
+    <section id="shelf-cache" data-view="settings" class="panel" aria-labelledby="shelf-cache-title">
+      <h2 id="shelf-cache-title">Shelf artwork cache</h2>
+      <p>Prepare missing front and spine thumbnails from approved local artwork. Jellyfin posters are supplied through the viewer gateway.</p>
+      <dl id="shelf-cache-metrics" class="resource-list"></dl>
+      <div class="grid"><div><label for="shelf-title-search">Find titles</label><input id="shelf-title-search" type="search"></div>
+      <div><label for="shelf-title">Titles to inspect or prepare</label><select id="shelf-title" multiple size="5"></select></div></div>
+      <div class="toolbar">
+        <button id="shelf-inspect" type="button">Inspect selected titles</button>
+        <button id="shelf-prepare" class="primary" type="button">Prepare selected thumbnails</button>
+        <button id="shelf-refresh" type="button">Refresh status</button>
+        <button id="shelf-pause" type="button">Pause</button>
+        <button id="shelf-resume" type="button">Resume</button>
+        <button id="shelf-cancel" type="button">Cancel remaining</button>
+      </div>
+      <p id="shelf-progress" role="status"></p>
+      <div id="shelf-status" class="scroll"></div>
+      <div id="shelf-results" class="scroll"></div>
+    </section>
     <section id="settings" data-view="settings" class="panel"><h2>Artwork policy</h2><p>Existing posters supply basic covers. Approved authentic and pinned artwork have priority. Generation starts from an administrator request.</p><h2>Catalog</h2><p id="catalog-settings"></p><h2>Storage</h2>
       <p id="storage-budget"></p><div class="toolbar"><button id="cache-preview" type="button">Check reclaimable space</button><button id="cache-prune" type="button">Remove unused derivatives</button></div></section>
     <section id="library" data-view="library" class="panel" aria-label="Artwork library">

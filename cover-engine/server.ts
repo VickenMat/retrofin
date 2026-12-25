@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
+import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile, type ArtworkManifest } from './manifest.ts';
 import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
@@ -19,6 +19,7 @@ import { JellyfinSync } from './jellyfin-sync.ts';
 import { activityReader, coverageReader } from './operations.ts';
 import { installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
 import { pruneDerivatives } from './cache-maintenance.ts';
+import { ShelfPreparation } from './shelf-preparation.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkRecord } from './types.ts';
@@ -132,6 +133,74 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     }
     return value;
   };
+  const deliverManifest = (media: typeof identities[string], editionId: string | undefined, size: ArtworkSize | undefined,
+    delegated: boolean, profile?: DeliveryProfile, knownVersion?: number) => {
+    const syncStatus = !profile && sync?.configured ? sync.manifestStatus() : undefined;
+    const build = () => {
+      const result = manifest(media, editionId, size, delegated, profile);
+      if (syncStatus) {
+        const entry = catalog.entries.get(media.itemId);
+        result.catalog = {
+          source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
+          versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [],
+          episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
+          caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: syncStatus
+        };
+      }
+      return result;
+    };
+    return delegated ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size, profile]),
+      JSON.stringify([knownVersion ?? store.deliveryRevision(media.itemId), catalog.revision, syncStatus]), build) : manifestResponse(build());
+  };
+  let shelfBatches = 0;
+  const shelfBatch = async (req: IncomingMessage, res: ServerResponse) => {
+    const secret = options.artworkGrantSecret;
+    if (!secret) throw new HttpError(401, 'Authentication required');
+    if (req.headers.origin !== undefined) throw new HttpError(403, 'Shelf batches require a server-to-server request');
+    if (shelfBatches >= 4) throw new HttpError(429, 'Shelf delivery is busy; retry or use single manifests');
+    shelfBatches++;
+    try {
+      const input = await jsonBody(req, 16 * 1024);
+      const profile = input.profile ?? 'shelf';
+      if ((profile !== 'shelf' && profile !== 'hover') || !Array.isArray(input.items) || !input.items.length || input.items.length > 24) {
+        throw new HttpError(400, 'Send 1 to 24 authorized items for shelf or hover');
+      }
+      const seen = new Set<string>();
+      let viewer: string | undefined;
+      const items = input.items.map((value: unknown) => {
+        if (!value || typeof value !== 'object') throw new HttpError(400, 'Invalid shelf item');
+        const { mediaId, editionId, grant, etag } = value as Record<string, unknown>;
+        if (typeof mediaId !== 'string' || !/^[a-z0-9_-]{1,200}$/.test(mediaId) ||
+          (editionId !== undefined && (typeof editionId !== 'string' || editionId.length > 200)) ||
+          (etag !== undefined && (typeof etag !== 'string' || !/^"[A-Za-z0-9_-]{43}"$/.test(etag)))) {
+          throw new HttpError(400, 'Invalid shelf item');
+        }
+        const key = JSON.stringify([mediaId, editionId ?? '']);
+        if (seen.has(key)) throw new HttpError(400, 'Duplicate shelf item');
+        seen.add(key);
+        const claims = typeof grant === 'string' ? readArtworkGrant(secret, grant) : undefined;
+        if (!claims) throw new HttpError(401, 'A current artwork grant is required for every item');
+        if (claims.mediaId !== mediaId || (viewer && viewer !== claims.userId)) throw new HttpError(403, 'Shelf grant scope does not match');
+        viewer = claims.userId;
+        return { mediaId, editionId: editionId || undefined, etag };
+      });
+      const versions = store.deliveryRevisions(items.map(item => item.mediaId));
+      const results = items.map(item => {
+        const { mediaId, editionId } = item;
+        const media = identities[mediaId];
+        const identity = { mediaId, editionId };
+        if (!media || (editionId && !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === editionId))) {
+          return { ...identity, state: 'unavailable' };
+        }
+        const response = deliverManifest(media, editionId, undefined, true, profile, versions.get(mediaId) ?? 0);
+        if (item.etag === response.etag) return { ...identity, etag: response.etag, state: 'unchanged' };
+        const { textures, revision, readiness } = JSON.parse(response.body) as ArtworkManifest;
+        return { ...identity, etag: response.etag, state: 'ready', revision, front: textures.front, spine: textures.spine,
+          readiness: { front: readiness?.front, spine: readiness?.spine } };
+      });
+      return json(res, 200, { version: 1, profile, results });
+    } finally { shelfBatches--; }
+  };
   const watched = new WatchedArtwork(store, identities, {}, budget, options.container ? '/imports' : undefined);
   const generation = new GenerationService(store, undefined, budget.workers, catalog, budget);
   generation.catalogPoster = (id, signal) => sync?.poster(id, 640, signal) ?? Promise.resolve(undefined);
@@ -164,6 +233,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       databaseBytes: pageBytes * Number(pages.get()?.page_count ?? 0), profile: budget.profile, workers: budget.workers };
   };
   const wanted = new WantedArtwork(store, catalog);
+  const shelfPreparation = new ShelfPreparation(store, catalog, budget);
   if (sync) sync.onPublished = changed => {
     if (changed) void watched.catalogUpdated().catch(() => {});
     void generation.drain();
@@ -231,6 +301,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 200, { authenticated: true, mode: 'local-development' });
       }
       if (!url.pathname.startsWith('/v1/')) throw new HttpError(404, 'Not found');
+      if (method === 'POST' && url.pathname === '/v1/artwork/shelf-manifests') return await shelfBatch(req, res);
       const mode = sessions.read(req);
       const grant = options.artworkGrantSecret && method === 'GET' && !mode
         ? readArtworkGrant(options.artworkGrantSecret, req.headers.authorization) : undefined;
@@ -282,6 +353,29 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (method === 'PUT' && caseRoute) {
           sync.setCase(caseRoute[1]!, (await jsonBody(req)).caseType);
           return json(res, 200, { updated: true });
+        }
+      }
+      if (url.pathname === '/v1/admin/shelf') {
+        if (method === 'GET') {
+          const ids = url.searchParams.getAll('id');
+          if (ids.length > 24 || ids.some(id => !visible(id))) throw new HttpError(400, 'Choose up to 24 accessible titles');
+          return json(res, 200, { preparation: shelfPreparation.status(), manifestCache: viewerManifests.stats(),
+            derivativeBytes: store.cacheBytes(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, catalogSize: catalog.entries.size,
+            items: await Promise.all([...new Set(ids)].map(id => shelfPreparation.inspect(id))) });
+        }
+        if (method === 'POST') {
+          const input = await jsonBody(req, 8192);
+          if (input.action === 'prepare') {
+            if (!Array.isArray(input.mediaIds) || !input.mediaIds.length || input.mediaIds.length > 24 ||
+              input.mediaIds.some(id => !visible(id))) throw new HttpError(400, 'Choose up to 24 accessible titles');
+            if (!shelfPreparation.start([...new Set<string>(input.mediaIds)])) throw new HttpError(409, 'Finish or cancel the active shelf preparation first');
+          } else if (input.action === 'pause' || input.action === 'resume' || input.action === 'cancel') {
+            if (input.action === 'resume' && sync?.configured && !sync.catalogIdle) {
+              throw new HttpError(409, 'Restore the saved catalog before resuming shelf preparation');
+            }
+            if (!shelfPreparation.control(input.action)) throw new HttpError(409, 'That shelf preparation action is unavailable');
+          } else throw new HttpError(400, 'Choose a shelf preparation action');
+          return json(res, 202, shelfPreparation.status());
         }
       }
       if (method === 'GET' && url.pathname === '/v1/admin/overview') {
@@ -544,23 +638,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (requestedProfile && !Object.hasOwn(deliveryProfiles, requestedProfile)) throw new HttpError(400, 'Choose shelf, hover or case artwork.');
           const profile = requestedProfile ? requestedProfile as DeliveryProfile : undefined;
           const size = profile ? undefined : artworkSizes.find(edge => String(edge) === url.searchParams.get('size')) ?? 1280;
-          const syncStatus = !profile && sync?.configured ? sync.manifestStatus() : undefined;
-          const build = () => {
-            const result = manifest(media, editionId, size, Boolean(grant), profile);
-            if (syncStatus) {
-              const entry = catalog.entries.get(media.itemId);
-              result.catalog = {
-                source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
-                versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [],
-                episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
-                caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: syncStatus
-              };
-            }
-            return result;
-          };
-          const response = grant ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size, profile]),
-            JSON.stringify([store.deliveryRevision(media.itemId), catalog.revision, syncStatus]), build) : manifestResponse(build());
-          return manifestJson(req, res, response);
+          return manifestJson(req, res, deliverManifest(media, editionId, size, Boolean(grant), profile));
         }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
@@ -680,9 +758,10 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       clearInterval(maintenance);
       const imports = watched.close();
       const catalogClosing = sync?.close();
+      const shelfClosing = shelfPreparation.close();
       generation.close();
       await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      await Promise.all([imports, generation.drain(), catalogClosing]);
+      await Promise.all([imports, generation.drain(), catalogClosing, shelfClosing]);
       store.close();
     }
   };

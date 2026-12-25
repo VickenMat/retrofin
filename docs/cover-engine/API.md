@@ -190,3 +190,9 @@ The v1 manifest keeps independently selected front, spine, back, disc, and optio
 - The optional single-title manifest `profile` projects shelf, hover or complete case surfaces and adds `readiness`. The earlier numeric tiers and default v1 fields remain available. Profiles are compact representations and still require normal item authorization.
 - The admin-only `GET /v1/admin/review/:mediaId/delivery` accepts the existing optional `editionId`. It returns the selection revision, status, dimensions, format and byte count for the case renditions. Status is `readable`, `unavailable`, `size_mismatch`, `catalog` or `missing`. No filesystem path is returned.
 - Texture reads check saved byte length before returning content or 304. A mismatch yields HTTP 409. The engine does not silently select a different candidate.
+
+### CE-18 bounded shelf delivery and preparation
+
+- `POST /v1/artwork/shelf-manifests` accepts one existing item grant per requested title and returns ordered shelf or hover receipts. It is limited to 24 title/edition pairs and supports per-item validators. See the [CE-18 shelf contract](CE-18-SHELVES.md).
+- `GET /v1/admin/shelf` returns bounded preparation state, manifest-cache counters and tracked derivative bytes. Adding up to 24 `id` query parameters checks the current title's default front and spine and reports their source and rendition state.
+- `POST /v1/admin/shelf` uses the normal administrator authentication and origin checks. Send `{ "action": "prepare", "mediaIds": [...] }` for up to 24 authorized titles, or `pause`, `resume` or `cancel` as the action. The worker creates only missing 400-edge local front and spine derivatives for already approved artwork.

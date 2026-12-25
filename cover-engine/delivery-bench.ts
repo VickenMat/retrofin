@@ -36,6 +36,20 @@ const summarize = (values: number[]) => {
 };
 try {
   service = await startCoverServer(options);
+  const fixture = service;
+  assert.equal(fixture.store.root, root, 'The benchmark must use its disposable directory');
+  assert.notEqual(new URL(fixture.url).port, '3210', 'The benchmark must not use the preview listener');
+  const loginHeaders = { Origin: fixture.url, 'content-type': 'application/json', 'x-cover-admin': '1' };
+  const fixtureLogin = await fetch(fixture.url + '/v1/session', {
+    method: 'POST', headers: loginHeaders, body: JSON.stringify({ token })
+  });
+  assert.equal(fixtureLogin.status, 200);
+  const approveFixture = async (id: string, pin = false) => {
+    const response = await fetch(fixture.url + '/v1/artwork/' + id + '/confirm', { method: 'POST',
+      headers: { ...loginHeaders, Cookie: fixtureLogin.headers.get('set-cookie')!.split(';')[0]! }, body: JSON.stringify({ pin }) });
+    await response.arrayBuffer();
+    assert.equal(response.status, 200);
+  };
   // Identical fixture images across multiple catalog items test cross-title object reuse.
   const scan = await sharp({ create: { width: 1850, height: 1280, channels: 3, background: '#342c36' } })
     .composite([{ input: Buffer.from('<svg width="1850" height="1280"><defs><linearGradient id="g"><stop stop-color="#623139"/><stop offset="1" stop-color="#263656"/></linearGradient></defs><rect width="1850" height="1280" fill="url(#g)"/><circle cx="1400" cy="420" r="350" fill="#e4b676" opacity=".7"/><path d="M0 1140L560 475l360 650 420-410 510 450v115H0Z" fill="#181b36"/></svg>') }])
@@ -44,12 +58,12 @@ try {
   const seedStart = performance.now();
   for (const id of shelf) {
     const wrap = await importArtwork(service.store, { mediaItemId: id, kind: 'full_wrap', data: scan, crop: { backEnd: 870, spineEnd: 980 } });
-    service.store.select(id, wrap.id, true);
+    await approveFixture(wrap.id, true);
     if (workload.includes(id)) {
       const data = await importArtwork(service.store, { mediaItemId: id, kind: 'disc', data: disc });
-      service.store.select(id, data.id);
+      await approveFixture(data.id);
       const insert = await importArtwork(service.store, { mediaItemId: id, kind: 'interior', data: scan });
-      service.store.select(id, insert.id);
+      await approveFixture(insert.id);
     }
   }
   const seedMs = Math.round(performance.now() - seedStart);
@@ -150,7 +164,29 @@ try {
     profileBench.push({ profile, manifestBytes: Math.round(samples.reduce((n, sample) => n + sample.manifestBytes, 0) / samples.length),
       textureBytes: Math.round(samples.reduce((n, sample) => n + sample.textureBytes, 0) / samples.length) });
   }
-  console.log(JSON.stringify({ restartMs, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
+  const shelfItems = shelf.slice(0, 24);
+  const postShelf = async (items: Array<{ mediaId: string; grant: string; etag?: string }>) => {
+    const start = performance.now();
+    const response = await fetch(base + '/v1/artwork/shelf-manifests', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ profile: 'shelf', items }) });
+    const body = Buffer.from(await response.arrayBuffer());
+    return { ms: performance.now() - start, body, status: response.status };
+  };
+  const validators = shelfItems.map(id => ({ mediaId: id, grant: issueArtworkGrant(key, id, user) }));
+  const firstBatch = await postShelf(validators);
+  let batch: { payloadBytes: number; unchangedBytes: number; latency: ReturnType<typeof summarize> } | undefined;
+  if (firstBatch.status === 200) {
+    const projection = JSON.parse(firstBatch.body.toString()) as { results: { etag: string; state: string }[] };
+    assert.equal(projection.results.length, 24);
+    const hits = await postShelf(validators.map((item, i) => ({ ...item, etag: projection.results[i]!.etag })));
+    assert.equal(hits.status, 200);
+    assert.ok((JSON.parse(hits.body.toString()) as typeof projection).results.every(row => row.state === 'unchanged'));
+    const timing = [firstBatch.ms];
+    for (let sample = 1; sample < 12; sample++) timing.push((await postShelf(validators)).ms);
+    batch = { payloadBytes: firstBatch.body.length, unchangedBytes: hits.body.length, latency: summarize(timing) };
+  } else assert.ok([401, 404].includes(firstBatch.status));
+  const io = process.resourceUsage();
+  console.log(JSON.stringify({ restartMs, batch: batch ?? null, fileSystem: { reads: io.fsRead, writes: io.fsWrite }, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
     coldManifest: summarize(coldManifest), coldTexture: summarize(coldTexture), warmManifest: summarize(warmManifest),
     warmTexture: summarize(warmTexture), conditional: summarize(checks), concurrentShelf: summarize(concurrent),
     concurrentOpenDuringGeneration: summarize(opens), shelfRequests, shelfBytes, requests, downloadBytes, conditionalHits,

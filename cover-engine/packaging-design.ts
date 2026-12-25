@@ -178,14 +178,15 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   const panelWidth = w - margin * 2;
   const upper = mark ? Math.round(h * .13) : Math.round(h * .065);
   const heel = Math.round(h * (d.wordmark && !spineWordmark ? .09 : .048));
-  const y = upper + 10;
-  const track = h - y - heel - 13;
+  const y = upper + 8;
+  const track = h - y - heel - 9;
   const images: Layer[] = [];
   if (mark) images.push(await imageLayer(mark, margin, margin, panelWidth, upper - margin, 'attention'));
   const tint = field === d.paper ? d.muted : d.accent;
   let print = `<defs><linearGradient id="spineInk" x2="0%" y2="100%"><stop stop-color="${tint}" stop-opacity=".15"/><stop offset="48%" stop-color="${field}" stop-opacity="0"/><stop offset="100%" stop-color="${tint}" stop-opacity=".21"/></linearGradient></defs>`;
   print += rect(0, 0, margin, h, d.dark) + rect(w - margin, 0, margin, h, d.dark);
   print += rect(margin, upper, panelWidth, h - upper, 'url(#spineInk)');
+  print += rect(margin, upper, 2, h - upper, tint, 'opacity=".38"');
   print += rule(margin, upper, panelWidth, tint, 4) + rule(margin * 2, h - heel, w - 4 * margin, tint, 4);
   const logo = spineWordmark ? await wordmarkLayer(d, margin + 1, y, panelWidth - 2, track, true) : undefined;
   const marks = logo ? [logo] : [];
@@ -237,12 +238,12 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const hero = d.images[0] ?? art.poster ?? art.season;
   const stills = d.images.slice(1, 3);
   const images: Layer[] = [];
-  const artBottom = Math.round(h * (collector ? .57 : d.classic ? .67 : .74));
+  const artBottom = Math.round(h * (collector ? .57 : d.classic ? .69 : .76));
   if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
     collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
   else warnings.push('No authorized hero artwork was available.');
-  const titleTop = Math.round(h * (collector ? .395 : d.classic ? .248 : .284));
-  const titleHeight = Math.round(h * .112);
+  const titleTop = Math.round(h * (collector ? .395 : d.classic ? .258 : .295));
+  const titleHeight = Math.round(h * .116);
   let lettering = '';
   if (collector) {
     lettering += rect(27, 27, w - 54, h - 54, 'none', `stroke="${accent}" stroke-width="2"`);
@@ -255,7 +256,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   }
   const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
   if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
-  let bodyTop = Math.round(h * (collector ? .568 : d.classic ? .42 : .447));
+  let bodyTop = Math.round(h * (collector ? .568 : d.classic ? .438 : .459));
   const tagline = meta.tagline?.trim();
   if (tagline) {
     const size = displaySize(tagline, width - 30, 35);
@@ -293,7 +294,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   }
   for (const [i, line] of lines.entries()) {
     const size = displaySize(line, width - 16, i ? 27 : 35);
-    lettering += type(line, w / 2, creditTop + 55 + i * 42, size, fg, condensed, `${centered} ${i ? '' : bold}`);
+    lettering += type(line, w / 2, creditTop + 53 + i * 44, size, fg, condensed, `${centered} ${i ? '' : bold}`);
   }
   const facts = technical(meta);
   if (facts.titleFacts || facts.specs.length) {

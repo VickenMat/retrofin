@@ -53,6 +53,24 @@ test('the realistic catalog preserves approved editions, groups episodes and enf
     const get = (path: string, headers = grant()) => fetch(service.url + path, { headers });
     const route = `/v1/media/${firstMovie}/manifest`;
     const selected = `${route}?editionId=${restorableEdition}`;
+    const shelf = (items: object[], headers: Record<string, string> = {}) => fetch(service.url + '/v1/artwork/shelf-manifests', {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ items })
+    });
+    const request = { mediaId: firstMovie, editionId: restorableEdition, grant: grant().Authorization };
+    const batch = await shelf([request]);
+    assert.equal(batch.status, 200);
+    assert.equal(batch.headers.get('cache-control'), 'no-store');
+    type Receipt = { results: Array<{ state: string; etag?: string; front?: { artworkId: string } }> };
+    const projection = await batch.json() as Receipt;
+    assert.equal(projection.results[0]?.front?.artworkId, candidate.id);
+    const validator = { ...request, etag: projection.results[0]?.etag };
+    assert.equal(((await (await shelf([validator])).json()) as Receipt).results[0]?.state, 'unchanged');
+    assert.equal((await shelf([{ ...validator, grant: grant(firstMovie, Date.now() - 46_000).Authorization }])).status, 401);
+    assert.equal((await shelf([request, { mediaId: restrictedMovie, grant: request.grant }])).status, 403);
+    assert.equal((await shelf([request, { mediaId: restrictedMovie, grant: issueArtworkGrant(key, restrictedMovie, '8'.repeat(32)) }])).status, 403);
+    assert.equal((await shelf([request, request])).status, 400);
+    assert.equal((await shelf([request], { Origin: service.url })).status, 403);
+
     const reply = await get(selected);
     assert.equal(reply.status, 200);
     const manifest = await reply.json() as ArtworkManifest;
@@ -97,6 +115,7 @@ test('the realistic catalog preserves approved editions, groups episodes and enf
     fixture.state.libraries = [collectionLibrary];
     await assert.rejects(sync.testConnection(), /no longer accessible/);
     assert.equal((await get(selected)).status, 404);
+    assert.equal(((await (await shelf([validator])).json()) as Receipt).results[0]?.state, 'unavailable');
     assert.equal((await get(manifest.textures.front!.url)).status, 403);
     assert.equal(service.store.selected(firstMovie, 'front', restorableEdition)?.id, candidate.id);
     await service.close();

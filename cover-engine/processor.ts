@@ -194,3 +194,48 @@ export async function correctOrientation(store: ArtworkStore, id: string, rotati
   if (typeof rotation !== 'number' || ![0, 90, 180, 270].includes(rotation) || typeof mirror !== 'boolean') throw new Error('Choose a valid orientation');
   return updateDerivatives(store, recordById(store, id), { rotation, mirror });
 }
+
+/** Build only the negotiated shelf tier of an already selected local surface. */
+export async function prepareShelfTier(store: ArtworkStore, record: ArtworkRecord, kind: 'front' | 'spine', canPublish: () => boolean) {
+  const variant = `${kind}_400`;
+  const hash = createHash('sha256').update(JSON.stringify(['shelf-webp-v1', record.hash, record.kind, kind, record.orientation, record.crop])).digest('hex');
+  const name = `${variant}.webp`;
+  let path = store.objectPath(hash, name);
+  let result: ArtworkRecord['derivatives'][string] | undefined;
+  try {
+    const file = await store.openFile(path);
+    let existing: Buffer;
+    try {
+      if (file.size > 4 * 1024 * 1024) throw new Error('Shelf object exceeds the image limit');
+      existing = await file.handle.readFile();
+    } finally { await file.handle.close(); }
+    const meta = await sharp(existing).metadata();
+    if (meta.format === 'webp' && meta.width && meta.height && Math.max(meta.width, meta.height) <= 400) {
+      result = { path, bytes: existing.length, width: meta.width, height: meta.height };
+    }
+  } catch { /* This immutable rendition has not been written. */ }
+  if (!result) {
+    const original = await store.openFile(record.derivatives.original.path);
+    let input: Buffer;
+    try {
+      if (original.size > defaultLimits.maxBytes) throw new Error('Original exceeds the image limit');
+      input = await original.handle.readFile();
+    } finally { await original.handle.close(); }
+    if (!canPublish()) return false;
+    if (input.length !== record.derivatives.original.bytes || createHash('sha256').update(input).digest('hex') !== record.hash) {
+      throw new Error('The original artwork does not match its stored integrity metadata');
+    }
+    const corrected = await correctedImage(input, record, record.orientation);
+    const source = record.kind === 'full_wrap'
+      ? await wrapPart(corrected.data, kind, validateCrop(record.crop!, corrected.width), corrected) : corrected.data;
+    const { data, info } = await derivativeInfo(source, 400);
+    if (!canPublish()) return false;
+    path = await store.putFile(hash, name, data);
+    result = { path, bytes: data.length, width: info.width, height: info.height };
+  }
+  if (!canPublish()) return false;
+  const latest = recordById(store, record.id);
+  latest.derivatives[variant] = result;
+  store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(latest), record.id);
+  return true;
+}
