@@ -189,7 +189,7 @@ try{
     const tag=mode==='lambda-css'?css:'';
     await context.route('**/*',async route=>{
       const url=new URL(route.request().url());
-      if(!originSet.has(url.origin)||/\/(Videos|Audio|Sessions\/Playing)\//i.test(url.pathname)){await route.abort();return;}
+      if(!originSet.has(url.origin)||/\/(Videos|Audio|Sessions\/Playing)(?:\/|$)/i.test(url.pathname)){await route.abort();return;}
       if(official&&/\/branding\/configuration$/i.test(url.pathname)){
         const response=await route.fetch();
         const original=await response.json();
