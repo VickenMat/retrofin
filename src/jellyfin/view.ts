@@ -8,8 +8,8 @@ import type {View} from '../data/media.ts';
 import type {Facets} from './client.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 
-export interface CatalogControls {sort:string;direction:string;group:string;genreId:string;year:string;rating:string;tag:string;audio:string;subtitle:string;state:string;}
-export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',group:'',genreId:'',year:'',rating:'',tag:'',audio:'',subtitle:'',state:''});
+export interface CatalogControls {sort:string;direction:string;group:string;genreId:string;year:string;rating:string;tag:string;audio:string;subtitle:string;state:string;community:string;critic:string;resolution:string;}
+export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',group:'',genreId:'',year:'',rating:'',tag:'',audio:'',subtitle:'',state:'',community:'',critic:'',resolution:''});
 export function connectionView(session:CatalogSession|null,expired:boolean):string {
   if(session)return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
     <p>Connected as <strong>${e(session.account)}</strong> · Jellyfin ${e(session.version)} · read-only browsing</p>
@@ -61,48 +61,79 @@ export function catalogHome(session:CatalogSession,data:CatalogHome|undefined,or
     return `<section data-row="${index}" data-shelf="${e(id)}" class="browse-row shelf-section ${id==='continue'?'resume-shelf':''}">${shelfHeader(homeSectionLabels[id],action)}
       ${catalogRack(items,id,view,focus,features)}</section>`;
   }).join('');
-  return frame(rows+(data?'':'<p role="status" class="catalog-notice">Loading Jellyfin catalog…</p>'));
+  return frame(rows+(data?'':'<p role="status" class="catalog-notice">Loading Jellyfin catalog…</p>')).replace('<main ','<main data-catalog-home ');
 }
 function options(label:string,name:keyof CatalogControls,value:string,items:readonly [string,string][]){
   return `<label>${e(label)} <select data-catalog-control="${name}">${items.map(([id,label])=>`<option value="${e(id)}" ${value===id?'selected':''}>${e(label)}</option>`).join('')}</select></label>`;
 }
+const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}).compare;
+export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,controls:CatalogControls){
+  if(controls.group!=='genre')return [];
+  const groups=new Map<string,{label:string;items:CatalogCard[]}>();
+  for(const item of items){
+    const label=item.media?.genres?.find(genre=>genre.trim())?.trim()||item.media?.genre.trim()||'Uncategorized';
+    const key=label.toLocaleLowerCase();
+    if(!groups.has(key))groups.set(key,{label,items:[]});
+    groups.get(key)!.items.push(item);
+  }
+  const size=view==='cover'?12:24;
+  return [...groups.entries()].sort(([,a],[,b])=>byName(a.label,b.label)).flatMap(([key,group])=>{
+    if(controls.sort==='name')group.items.sort((a,b)=>byName(a.title,b.title)||byName(a.id,b.id));
+    return Array.from({length:Math.ceil(group.items.length/size)},(_,index)=>({
+      id:'genre:'+key+':'+index,label:index===0?group.label:'',items:group.items.slice(index*size,(index+1)*size)
+    }));
+  });
+}
 export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
-    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean}):string{
+    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls}):string{
   const {name,library,page,facets,controls,view,focus,features,capacity,capacityLimit,start,pending,panel,rail,search}=args;
+  const draft=args.draft??controls;
   const isLive=library?.kind==='live';
   const rowKey=rail==='continue'?'continue':'catalog-wall';
   const sorts: [string,string][]=[['name','Name'],['added','Date added'],['premiere','Release date'],['rating','Community rating'],['critic','Critic rating'],['played','Date played'],['runtime','Runtime'],['parental','Parental rating']];
   if(library?.kind==='series'||library?.mixed)sorts.push(['episodeAdded','Date episode added']);
-  const filter=(name:keyof CatalogControls,label:string,values:(string|number)[]=[])=>
-    values.length?options(label,name,controls[name],[['','All'],...values.map(value=>[String(value),String(value)] as [string,string])]):'';
+  const filter=(name:keyof CatalogControls,label:string,values:(string|number)[]=[]) =>
+    values.length?options(label,name,draft[name],[['','Any'],...values.map(value=>[String(value),String(value)] as [string,string])]):'';
+  const applied=Object.entries(controls).filter(([key,value])=>value&&key!=='group'&&!(key==='sort'&&value==='name')&&!(key==='direction'&&value==='asc'));
+  const labels:Partial<Record<keyof CatalogControls,string>>={year:'Year',rating:'Parental rating',tag:'Tag',audio:'Audio',subtitle:'Subtitles',state:'Status',community:'Community rating ≥',critic:'Critic rating ≥',resolution:'Resolution ≥',sort:'Order',direction:'Direction',genreId:'Genre'};
+  const statuses: [string,string][]=[['','Any'],['watched','Watched'],['unwatched','Unwatched'],['favorite','Favorites'],['resume','In progress']];
+  const appliedValue=(key:string,value:string)=>key==='genreId'?facets?.genres?.find(genre=>genre.id===value)?.name??'Selected':
+    key==='sort'?sorts.find(([id])=>id===value)?.[1]??value:key==='state'?statuses.find(([id])=>id===value)?.[1]??value:key==='direction'?'Descending':value;
   const filtersMarkup=panel==='filters'&&!isLive?`<div class="catalog-filter-options">
-    ${options('Status','state',controls.state,[['','All'],['watched','Watched'],['unwatched','Unwatched'],['favorite','Favorites'],['resume','In progress']])}
-    ${options('Genre','genreId',controls.genreId,[['','All'],...(facets?.genres??[]).map(genre=>[genre.id,genre.name] as [string,string])])}
-    ${filter('year','Year',facets?.years)}${filter('rating','Parental rating',facets?.ratings)}${filter('tag','Tags',facets?.tags)}
-    ${filter('audio','Audio language',facets?.audio)}${filter('subtitle','Subtitle language',facets?.subtitle)}</div>`:'';
-  const grouped=!search&&controls.group==='genre'&&!controls.genreId&&!controls.state&&!controls.year&&!controls.rating&&!controls.tag&&!controls.audio&&!controls.subtitle&&facets?.genres?.length;
+    ${options('Order','sort',draft.sort,sorts)}
+    ${options('Direction','direction',draft.direction,[['asc','Ascending'],['desc','Descending']])}
+    ${options('Status','state',draft.state,statuses)}
+    ${options('Genre','genreId',draft.genreId,[['','Any'],...(facets?.genres??[]).map(genre=>[genre.id,genre.name] as [string,string])])}
+    ${filter('year','Release year',facets?.years)}${filter('community','Minimum community rating',[5,6,7,8,9])}
+    ${filter('critic','Minimum critic rating',[40,50,60,70,80,90])}
+    ${library?.kind==='movies'&&!library.mixed?filter('resolution','Minimum resolution (lines)',[720,1080,2160]):''}
+    ${filter('rating','Parental rating',facets?.ratings)}${filter('tag','Tags',facets?.tags)}
+    ${filter('audio','Audio language',facets?.audio)}${filter('subtitle','Subtitle language',facets?.subtitle)}
+    </div><div class="filter-actions"><button data-reset-filter-draft>Reset</button><button data-cancel-filters>Cancel</button><button data-apply-filters>Apply filters</button></div>`:'';
+  const blocks=catalogGroupBlocks(page?.items??[],view,controls);
+  const grouped=blocks.length>0;
   const rating=ratingMark(controls.sort);
-  const content=grouped?facets!.genres!.map((genre,index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-genre="${e(genre.id)}">
-    ${shelfHeader(genre.name,`<button data-catalog-genre-view="${e(genre.id)}">View all</button>`)}<div data-genre-items class="catalog-genre-placeholder"></div></section>`).join(''):
+  const content=grouped?blocks.map(({id,label,items},index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-genre="${e(id)}">
+    ${label?shelfHeader(label):''}<div data-genre-items class="catalog-genre-placeholder">${index<2||focus?.startsWith(id+':')?catalogRack(items,id,view,focus,features,rating):''}</div></section>`).join(''):
     page?.items.length?(view==='showcase'?feature(page.items,rowKey,focus,features,rating):
       renderWall(page.items,0,page.items.length,capacity,view,item=>catalogCard(item,rowKey,view,focus===(rowKey+':'+item.id)||!focus&&item===page.items[0]?0:-1,rating))):'';
-  const order=sorts.find(([key])=>key===controls.sort)?.[1]??'Name';
   const sortMenu=panel==='sort'?`${options('Sort','sort',controls.sort,sorts)}
     <button data-catalog-order aria-label="${controls.direction==='asc'?'Ascending':'Descending'} order">${controls.direction==='asc'?'Ascending':'Descending'}</button>`:'';
-  const groupMenu=panel==='more'?`${!rail&&!search?options('Shelves','group',controls.group,[['','All titles'],['genre','Genres']]):''}
+  const groupMenu=panel==='more'?`${library&&['movies','series'].includes(library.kind)?'<button data-edit-category>Edit category</button>':''}
     <label>Cases per shelf <select data-shelf-capacity>${[0,2,3,4,5,6,7,8].map(value=>`<option value="${value}" ${value===capacityLimit?'selected':''}>${value||'Auto'}</option>`).join('')}</select></label>`:'';
   const panelBody=sortMenu||filtersMarkup||groupMenu;
   const panelTitle=panel==='sort'?'Sort':panel==='filters'?'Filters':'Library options';
   const dialog=panelBody?`<dialog class="library-panel catalog-library-panel" aria-labelledby="library-panel-title"><header><h2 id="library-panel-title">${panelTitle}</h2><button data-close-library aria-label="Close ${panelTitle}">×</button></header><div class="library-panel-content">${panelBody}</div></dialog>`:'';
   return frame(`<div class="collection-head ${search?'catalog-search-results':''}"><h1 tabindex="-1">${e(name)}${page?` <span class="count">${page.total.toLocaleString()} ${page.total===1?"title":"titles"}</span>`:""}</h1>
-    ${!isLive?`<div class="library-controls" role="group" aria-label="Library controls"><button data-library-panel="sort" aria-haspopup="dialog" aria-label="Sort: ${e(order)}">Sort <small>${e(order==='Name'?(controls.direction==='asc'?'A–Z':'Z–A'):order)}</small></button>
-      <button data-library-panel="filters" aria-haspopup="dialog">Filters</button>
-      <button data-library-panel="more" aria-haspopup="dialog" aria-label="More library actions">⋯</button></div>`:''}</div>${dialog}
+    ${!isLive?`<div class="library-controls" role="group" aria-label="Library controls"><button data-toggle-az aria-pressed="${controls.group!=='genre'}" aria-label="Alphabetical A-Z">A-Z</button>
+      <button data-library-panel="filters" aria-haspopup="dialog">Filters${applied.length?' <b>'+applied.length+'</b>':''}</button>
+      <button data-library-panel="more" aria-haspopup="dialog" aria-label="More library actions">⋯</button></div>`:''}</div>
+    ${applied.length?`<p class="filter-summary">${applied.map(([key,value])=>e((labels[key as keyof CatalogControls]??key)+' '+appliedValue(key,value))).join(' · ')}</p>`:''}${dialog}
     ${isLive&&page?.items.length?'<details class="live-guide" data-connected-guide><summary>Program guide</summary>'+
       '<label>Channel <select data-guide-channel>'+page.items.map(item=>'<option value="'+e(item.id)+'">'+
       (item.channelNumber?e(item.channelNumber)+' · ':'')+e(item.title)+'</option>').join('')+
       '</select></label><button data-catalog-guide>Show schedule</button><div aria-live="polite" data-guide-schedule></div></details>':''}
+    ${start?'<div data-catalog-sentinel data-page-edge="previous" aria-hidden="true"></div>':''}
     ${content||`<p class="catalog-notice" role="status">${pending?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`}
-    ${!grouped&&page&&(start||page.next!==null)?`<div class="catalog-actions catalog-pagination">${start?`<button data-catalog-page="${Math.max(0,start-48)}" data-page-edge="previous">Previous cases</button>`:''}
-      <span>${start+1}–${start+page.items.length} of ${page.total}</span>${page.next!==null?`<button data-catalog-page="${page.next}" data-page-edge="next">More cases</button>`:''}</div>`:''}` ,!grouped&&view!=='showcase');
+    ${page&&page.next!==null?'<div data-catalog-sentinel data-page-edge="next" aria-hidden="true"></div>':''}` ,!grouped&&view!=='showcase');
 }

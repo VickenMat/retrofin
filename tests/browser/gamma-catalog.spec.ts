@@ -1,3 +1,4 @@
+import {reachCatalogEdge} from './library-controls';
 import {expect,test,type Page} from '@playwright/test';
 import {startJellyfinFixture} from '../../integration/jellyfin-fixture';
 
@@ -38,10 +39,10 @@ test('connects to the 12.1 fixture, paginates scoped titles, searches and signs 
     await transition.getByRole('button',{name:'Cancel',exact:true}).click();
     await expect(resume).toBeFocused();
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
-    await expect(page.locator('.wall-track .media-card')).toHaveCount(48);
-    await expect(page.getByRole('button',{name:'More cases'})).toBeVisible();
-    await page.getByRole('button',{name:'More cases'}).click();
-    await expect(page.getByText('49–96 of 100')).toBeVisible();
+    await expect(page.locator('[data-catalog-genre]').first()).toBeAttached();
+    await reachCatalogEdge(page);
+    await expect.poll(()=>fixture.calls.some(call=>call.query.get('startIndex')==='24')).toBeTruthy();
+    await expect(page.getByRole('button',{name:'More cases'})).toHaveCount(0);
     await page.getByRole('button',{name:'Search',exact:true}).click();
     await page.getByRole('searchbox').fill('paper');
     await page.getByRole('searchbox').press('Enter');

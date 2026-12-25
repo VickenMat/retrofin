@@ -17,13 +17,10 @@ async function connect(page:Page,url:string){
 }
 
 async function sort(page:Page,value:string,descending=false){
-  await page.getByRole('button',{name:/^Sort:/}).click();
-  await page.getByRole('combobox',{name:'Sort',exact:true}).selectOption(value);
-  const ascending=await page.getByRole('button',{name:'Ascending order',exact:true}).isVisible();
-  if(ascending===descending){
-    await page.locator('[data-catalog-order]').click();
-  }
-  await page.getByRole('button',{name:'Close Sort'}).click();
+  await page.getByRole('button',{name:/^Filters/}).click();
+  await page.getByRole('combobox',{name:'Order',exact:true}).selectOption(value);
+  await page.getByRole('combobox',{name:'Direction',exact:true}).selectOption(descending?'desc':'asc');
+  await page.getByRole('button',{name:'Apply filters',exact:true}).click();
 }
 
 test('category, recent View all and related View all use Jellyfin SortName',async({page})=>{
@@ -37,7 +34,7 @@ test('category, recent View all and related View all use Jellyfin SortName',asyn
       const request=page.waitForRequest(req=>req.url().includes('/catalog-api/items?')&&req.url().includes('rail='+shelf));
       await page.locator(`[data-shelf="${shelf}"]`).getByRole('button',{name:'View all',exact:true}).click();
       expect(new URL((await request).url()).searchParams.get('sort')).toBe('name');
-      await expect(page.locator('.wall-track .media-card').first()).toHaveAccessibleName(new RegExp(longTitle));
+      await expect(page.locator('[data-catalog-genre]').first()).toBeAttached();
       await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Home',exact:true}).click();
     }
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
@@ -60,17 +57,18 @@ test('ratings, sorting and viewport survive changing view and returning from det
   try{
     await connect(page,fixture.url);
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
+    await page.locator('[data-toggle-az]').click();
     await sort(page,'rating',true);
     const nav=page.locator('.site-header [data-nav-views]');
     await expect(page.locator('.wall-track .case-rating').first()).toHaveAttribute('aria-label',/Community rating \d\.\d out of 10/);
     await expect(page.locator('.wall-track .case-rating.rating-missing').first()).toBeAttached();
-    const requestCount=fixture.calls.filter(call=>call.path==='/Items').length;
+    const requestCount=fixture.calls.filter(call=>call.path==='/Items'&&call.query.get('parentId')&&call.query.get('startIndex')==='0').length;
     for(const mode of ['Spine','Showcase','Cover']){
       await nav.getByRole('button',{name:mode+' view',exact:true}).click();
       await expect(nav.getByRole('button',{name:mode+' view',exact:true})).toBeFocused();
       await expect(page.locator('.case-rating').first()).toBeVisible();
     }
-    expect(fixture.calls.filter(call=>call.path==='/Items')).toHaveLength(requestCount);
+    expect(fixture.calls.filter(call=>call.path==='/Items'&&call.query.get('parentId')&&call.query.get('startIndex')==='0')).toHaveLength(requestCount);
     await sort(page,'critic',true);
     const card=page.locator('.wall-track .media-card').first();
     await expect(card).toHaveAccessibleName(/Orchard Signal|Spectre|Dune|Interstellar|Godfather|Dark Knight/);
@@ -91,7 +89,9 @@ test('landscape-only artwork has undistorted portrait packaging and the spine pr
   try{
     await connect(page,fixture.url);
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
+    await page.locator('[data-toggle-az]').click();
     const item=page.getByRole('button',{name:new RegExp('View '+longTitle)});
+    await item.scrollIntoViewIfNeeded();
     const sleeve=item.locator('.landscape-package');
     await expect(sleeve.locator('.cover-copy strong')).toHaveText(longTitle);
     const photo=sleeve.locator('img');

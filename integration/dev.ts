@@ -18,8 +18,8 @@ if(grantPath&&(grantPath===process.cwd()||grantPath.startsWith(process.cwd()+sep
 }
 const connectedArtwork=await configuredArtwork(artworkEnv);
 
-const enginePort = Number(process.env.COVER_ENGINE_PORT ?? 3210);
-const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? 5174);
+const enginePort = Number(process.env.COVER_ENGINE_PORT ?? (connectedArtwork?3212:3210));
+const frontendPort = Number(process.env.RETROFIN_INTEGRATION_PORT ?? (connectedArtwork?5175:5174));
 const entries = new Map(fixtureCatalog.entries);
 for(const item of titles)entries.set(item.id,{metadata:{
   identity:{itemId:item.id,kind:item.kind,title:item.name,year:item.year,videoHeight:item.resolution},
@@ -27,7 +27,7 @@ for(const item of titles)entries.set(item.id,{metadata:{
   subtitleLanguages:item.subtitleLanguages
 }});
 const engine = await startCoverServer({
-  dataDirectory:resolve(process.env.RETROFIN_COVER_DATA ?? '.cover-engine-data'),
+  dataDirectory:resolve(process.env.RETROFIN_COVER_DATA ?? (connectedArtwork?'.cover-engine-data/live-zeta-review':'.cover-engine-data')),
   port:enginePort,catalog:createCoverCatalog({version:1,items:[...entries.values()]}),localDevelopment:true
 });
 const getCoverCookie = coverSession(engine.url, engine.token);

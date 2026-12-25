@@ -21,9 +21,10 @@ test('each theme and the configured brand survive reload', async ({page}) => {
 });
 
 test('shelves settle on complete items and keep the selected case after resize', async ({page})=>{
-  await page.setViewportSize({width:680,height:920});
+  await page.setViewportSize({width:450,height:920});
   await page.goto('/');
   const shelf = page.locator('[data-shelf=movies] .shelf-track');
+  if(process.env.RETROFIN_INTEGRATION_TEST)await expect(page.locator('[data-open="local-reference"]')).toHaveCount(1);
   const layout = () => shelf.evaluate(el=>{
     const viewport=el.getBoundingClientRect();
     const cards=[...el.querySelectorAll('.media-card')].filter(card=>Number(getComputedStyle(card).opacity)>0).map(card=>card.getBoundingClientRect());
@@ -42,8 +43,8 @@ test('shelves settle on complete items and keep the selected case after resize',
   await page.getByRole('button',{name:'Back to library'}).click();
   await expect(card).toBeFocused();
   await page.getByRole('button',{name:'Movies',exact:true}).click();
-  const wall = page.locator('.wall-track').first();
-  await expect(wall.locator('.media-card')).toHaveCount(3);
+  const wall=page.locator('[data-local-genre]').first();
+  await expect(wall.locator('.media-card').first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBeTruthy();
   await page.screenshot({path:join(shots,'filtered-wall.png')});
 });

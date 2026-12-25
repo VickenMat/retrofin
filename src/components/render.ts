@@ -17,20 +17,20 @@ export function artPosition(item: Title): string {
 }
 const mediaArtIds = ['night-drive','moon-garden','glass-ocean','last-broadcast','silverline','paper-stars','atlas-house','signal-83','evergreen','after-hours','borrowed-time','red-earth','northbound','small-hours','sunward'];
 
-export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster), viewer=false): string {
+export function cover(item: Title, authentic = artworkUrl(item.id,'front') ?? mediaImage(item.poster), viewer=false,deferred=false): string {
   const approved=Boolean(authentic?.startsWith('/catalog-api/cover/')||authentic?.startsWith('/cover-api/'));
   const fallback=approved?mediaImage(item.poster):null;
   const composed=item.connected&&!approved&&item.posterRatio!==undefined&&item.posterRatio>1.08;
   const fit=item.name.length>55?.62:item.name.length>35?.76:item.name.length>22?.9:1;
   const style=artPosition(item)+(item.connected?';'+spineDesign(item.name).style+';--sleeve-fit:'+fit:'');
-  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''} ${composed?'landscape-package':''}" style="${style}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>${item.connected?item.year||'':'RETROFIN · '+item.year}</i></span>${viewer&&fallback?`<img class="front-fallback" draggable="false" src="${escapeHtml(fallback)}"${responsivePoster(fallback,false)} alt="" decoding="async"/>`:''}${authentic ? `<img class="authentic-front" ${approved?'data-approved-front':''} draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} src="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer)} alt="" loading="${viewer?'eager':'lazy'}" ${viewer?'fetchpriority="high"':''} decoding="async"/>` : ''}</span>`;
+  return `<span class="cover-art ${!mediaArtIds.includes(item.id) ? 'basic-art' : ''} ${composed?'landscape-package':''}" style="${style}" aria-hidden="true"><span class="cover-image"></span><span class="cover-vignette"></span><span class="cover-copy"><small>${escapeHtml(item.kicker)}</small><strong>${escapeHtml(item.name)}</strong><i>${item.connected?item.year||'':'RETROFIN · '+item.year}</i></span>${viewer&&fallback?`<img class="front-fallback" draggable="false" src="${escapeHtml(fallback)}"${responsivePoster(fallback,false)} alt="" decoding="async"/>`:''}${authentic ? `<img class="authentic-front" ${approved?'data-approved-front':''} draggable="false" ${fallback?`data-artwork-fallback="${escapeHtml(fallback)}"`:''} ${deferred?'data-poster-src':'src'}="${escapeHtml(authentic)}"${responsivePoster(authentic,viewer,deferred)} alt="" loading="${viewer?'eager':'lazy'}" ${viewer?'fetchpriority="high"':''} decoding="async"/>` : ''}</span>`;
 }
 
-function responsivePoster(url:string,viewer:boolean):string{
+function responsivePoster(url:string,viewer:boolean,deferred=false):string{
   if(!/^\/catalog-api\/art\/[a-f0-9-]{36}$/.test(url))return '';
   const widths=viewer?[192,320,640]:[192,320];
   const candidates=widths.map(width=>url+'?w='+width+' '+width+'w').join(', ');
-  return ' srcset="'+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'auto, (max-width: 580px) 115px, 190px')+'"';
+  return (deferred?' data-poster-srcset="':' srcset="')+candidates+'" sizes="'+(viewer?'(max-width: 680px) 215px, 290px':'auto, (max-width: 580px) 115px, 190px')+'"';
 }
 
 export function displayFormat(item: Title, override?: Format, suggested=getArtwork(item.id)?.displayCase??(item.connected?undefined:getArtwork(item.id)?.suggestedCase)): Format {
@@ -121,10 +121,10 @@ export function mediaCard(item: Title, size = '', override?: Format, tabIndex = 
   const fragmentURL=mediaImage(item.spinePoster??item.poster);
   const fragment=fragmentURL?.startsWith('/catalog-api/art/')?fragmentURL+'?w=192':fragmentURL;
   const spineImage=spine ? `<img class="authentic-spine" src="${escapeHtml(spine)}" alt="" draggable="false" loading="lazy" decoding="async">` :
-    view==='spine'&&fragment?`<img class="spine-fragment" src="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
+    view==='spine'&&fragment?`<img class="spine-fragment" ${item.connected?'data-poster-src':'src'}="${escapeHtml(fragment)}" alt="" draggable="false" loading="lazy" decoding="async">`:
     view==='spine'&&mediaArtIds.includes(item.id)?`<span class="spine-fragment spine-demo-fragment" style="${artPosition(item)}"></span>`:'';
   return shelfCase({id:item.id,key:focusKey,label,tabIndex,action:resume?'data-resume':'data-open',size:size+(resume?' continue-card':''),
-    format,header:caseLabel(format),art:view==='spine'?'':cover(item),spine:spineImage+(view==='spine'?spinePrint(item,format):'<b>'+name+'</b>'),
+    format,header:caseLabel(format),art:view==='spine'?'':cover(item,undefined,false,item.connected===true),spine:spineImage+(view==='spine'?spinePrint(item,format):'<b>'+name+'</b>'),
     meta:meta+caseRating(item,rating),overlay:resume?'<span class="case-resume-overlay" aria-hidden="true">▶ Resume'+(item.connected?'':' demo')+'</span>':''});
 }
 

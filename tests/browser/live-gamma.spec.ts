@@ -12,7 +12,7 @@ async function connect(page:Page,url:string){
   await page.getByLabel('Password',{exact:true}).fill('fixture-password');
   await page.getByRole('button',{name:'Connect',exact:true}).click();
   await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
-  await expect(page.locator('.wall-track .media-card').first()).toBeVisible();
+  await expect(page.locator('[data-catalog-genre] .media-card').first()).toBeVisible();
 }
 async function search(page:Page,value:string){
   await page.getByRole('button',{name:'Search',exact:true}).click();

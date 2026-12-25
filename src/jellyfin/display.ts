@@ -1,12 +1,12 @@
 import {CatalogClient, ConnectionError, type Facets} from './client.ts';
-import {catalogRack,defaultControls, type CatalogControls} from './view.ts';
+import {catalogRack,catalogGroupBlocks,defaultControls, type CatalogControls} from './view.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 import type {FeatureShelf} from '../components/featureShelf.ts';
 import {ratingMark} from '../components/render.ts';
 import type {Format,View} from '../data/media.ts';
 import type {HomeSection} from '../data/home.ts';
 
-export interface BrowseScope {library?:string;collection?:string; related?:string;search?:string;rail?:string;favorite?:boolean;home:boolean;homeSections?:HomeSection[]}
+export interface BrowseScope {library?:string;collection?:string; related?:string;search?:string;rail?:string;favorite?:boolean;home:boolean;organize?:boolean;homeSections?:HomeSection[]}
 export class ConnectedDisplay {
   readonly client=new CatalogClient();
   session:CatalogSession|null=null;
@@ -25,7 +25,8 @@ export class ConnectedDisplay {
   private paging?:AbortController;
   private facetRequest?:AbortSignal;
   private observer?:IntersectionObserver;
-  private readonly mounted=new Map<Element,AbortController>();
+  private edges?:IntersectionObserver;
+  private renderGenre?: (slot:HTMLElement)=>boolean;
   private readonly visible=new Map<string,CatalogCard>();
   constructor(private update:()=>void,private expire:()=>void){}
   private readonly formats=new Map<string,Format>();
@@ -61,7 +62,7 @@ export class ConnectedDisplay {
     this.start=0;
   }
   failure(error:unknown):void{
-    if(error instanceof ConnectionError&&error.status===401){
+    if(error instanceof ConnectionError&&[401,403].includes(error.status)){
       this.clear();
       this.engaged=true;
       this.expired=true;
@@ -86,7 +87,7 @@ export class ConnectedDisplay {
     this.paging=undefined;
     this.resetGenres();
     if(reset){
-      this.controls={...defaultControls(),sort:defaultSort};this.start=0;this.filters=false;
+      this.controls={...defaultControls(),sort:scope.organize?'name':defaultSort,group:scope.organize?'genre':''};this.start=0;this.filters=false;
       this.page=undefined;this.facets=undefined;
     }
     this.scope=scope;
@@ -94,8 +95,8 @@ export class ConnectedDisplay {
     this.nav=request;
     this.pending=true;
     this.error='';
-    this.update();
     if(scope.home){
+      this.update();
       void this.client.home(request.signal,scope.homeSections??[]).then(home=>{
         if(request.signal.aborted)return;
         this.home=home;
@@ -107,16 +108,29 @@ export class ConnectedDisplay {
       return;
     }
     const params=this.params();
-    void this.client.items(params,request.signal).then(page=>{
-      if(request.signal.aborted)return;
+    const cached=this.client.cachedItems(params);
+    const present=(page:CatalogPage)=>{
       this.page=page;
-      this.visible.clear();
       this.track(page.items);
       this.pending=false;
       this.update();
+    };
+    if(cached)present(cached);
+    else {
+      this.page=undefined;
+      this.update();
+    }
+    void this.client.items(params,request.signal,Boolean(cached)).then(page=>{
+      if(request.signal.aborted)return;
+      if(!cached||cached.total!==page.total||cached.next!==page.next||JSON.stringify(cached.items)!==JSON.stringify(page.items)){
+        this.paging?.abort();
+        this.visible.clear();
+        present(page);
+      }
     }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
-    if(this.filters||this.controls.group==='genre')this.loadFacets();
+    if(this.filters)this.loadFacets();
   }
+
   loadFacets():void{
     const signal=this.nav?.signal;
     if(!signal||signal.aborted||this.facets||this.facetRequest===signal||this.scope.library==='live')return;
@@ -138,12 +152,14 @@ export class ConnectedDisplay {
     try{
       const page=await this.client.items(this.params({start:String(start)}),request.signal);
       if(request.signal.aborted||!this.page||!page.items.length)return;
-      const joined=forward?[...this.page.items,...page.items]:[...page.items,...this.page.items];
-      const trim=forward?Math.max(0,joined.length-144):0;
+      const merged=forward?[...this.page.items,...page.items]:[...page.items,...this.page.items];
+      const joined=[...new Map(merged.map(item=>[item.id,item])).values()];
+      const limit=this.controls.group==='genre'?1536:144;
+      const trim=forward?Math.max(0,joined.length-limit):0;
       this.start=forward?this.start+trim:start;
-      const items=joined.slice(trim,trim+144);
+      const items=joined.slice(trim,trim+limit);
       const end=this.start+items.length;
-      this.page={items,total:page.total,next:end<page.total?end:null};
+      this.page={items,total:page.total,next:forward?page.next:end<page.total?end:null};
       this.track(items);
       this.update();
       restore();
@@ -159,12 +175,10 @@ export class ConnectedDisplay {
     this.load(this.scope,false);
   }
   change(control:keyof CatalogControls,value:string):void{
-    this.controls[control]=value;
-    if(control==='group'){
-      this.update();
-      if(value==='genre')this.loadFacets();
-      return;
-    }
+    this.apply({...this.controls,[control]:value});
+  }
+  apply(controls:CatalogControls):void{
+    this.controls=controls;
     this.start=0;
     this.load(this.scope,false);
   }
@@ -173,50 +187,51 @@ export class ConnectedDisplay {
       const format=this.format(card.id);
       if(format&&card.media)card.media.format=format;
       this.visible.set(card.id,card);
-      if(this.visible.size>500)this.visible.delete(this.visible.keys().next().value!);
+      if(this.visible.size>2000)this.visible.delete(this.visible.keys().next().value!);
     }
   }
   resetGenres():void{
     this.observer?.disconnect();
-    this.observer=undefined;
-    for(const request of this.mounted.values())request.abort();
-    this.mounted.clear();
+    this.edges?.disconnect();
+    this.observer=this.edges=undefined;
+    this.renderGenre=undefined;
   }
-  observeGenres(root:HTMLElement,view:View,features:FeatureShelf,layout:()=>void):void{
+  ensureGenre(slot:HTMLElement):void{this.renderGenre?.(slot);}
+  observeGenres(root:HTMLElement,view:View,features:FeatureShelf,layout:()=>void,hold:()=>()=>void):void{
     this.resetGenres();
     const slots=root.querySelectorAll<HTMLElement>('[data-catalog-genre]');
-    if(!slots.length)return;
-    let frame=0;
+    const blocks=new Map(catalogGroupBlocks(this.page?.items??[],view,this.controls).map(block=>[block.id,block]));
+    this.renderGenre=slot=>{
+      const surface=slot.querySelector<HTMLElement>('[data-genre-items]')!;
+      const block=blocks.get(slot.dataset.catalogGenre!);
+      if(!slot.isConnected||!block||surface.childElementCount)return false;
+      surface.innerHTML=catalogRack(block.items,block.id,view,null,features,ratingMark(this.controls.sort));
+      return true;
+    };
     this.observer=new IntersectionObserver(entries=>{
-      for(const {isIntersecting,target} of entries){
+      let changed=false;
+      for(const {target,isIntersecting} of entries){
         const slot=target as HTMLElement;
         const surface=slot.querySelector<HTMLElement>('[data-genre-items]')!;
-        const existing=this.mounted.get(slot);
-        if(!isIntersecting){
-          if(existing&&!slot.contains(document.activeElement)){
-            existing.abort();this.mounted.delete(slot);
-            features.forget('genre:'+slot.dataset.catalogGenre);
-            surface.style.minHeight=`${surface.offsetHeight}px`;
-            surface.replaceChildren();
-          }
-          continue;
+        if(isIntersecting)changed=this.renderGenre?.(slot)||changed;
+        else if(surface.childElementCount&&!slot.contains(document.activeElement)){
+          features.forget(slot.dataset.catalogGenre!);
+          surface.style.minHeight=surface.offsetHeight+'px';
+          surface.replaceChildren();
         }
-        if(existing||surface.childElementCount)continue;
-        const request=new AbortController();
-        this.mounted.set(slot,request);
-        const genreId=slot.dataset.catalogGenre!;
-        void this.client.items(this.params({genreId,rail:'1',start:'0'}),this.nav?.signal??request.signal).then(page=>{
-          if(!slot.isConnected||request.signal.aborted)return;
-          this.track(page.items);
-          surface.innerHTML=catalogRack(page.items,'genre:'+genreId,view,null,features,ratingMark(this.controls.sort));
-          if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(slot.isConnected)layout();});
-        }).catch(error=>{
-          if(request.signal.aborted)return;
-          if(error instanceof ConnectionError&&error.status===401)this.failure(error);
-          else surface.textContent='This shelf is unavailable.';
-        });
       }
-    },{rootMargin:'500px 0px'});
-    for(const slot of slots)this.observer.observe(slot);
+      if(changed)layout();
+    },{rootMargin:'280px 0px'});
+    slots.forEach(slot=>this.observer!.observe(slot));
+    let initial=true;
+    if(view==='showcase'&&!slots.length)return;
+    this.edges=new IntersectionObserver(entries=>{
+      for(const {target,isIntersecting} of entries){
+        const forward=(target as HTMLElement).dataset.pageEdge==='next';
+        if(isIntersecting&&(forward||!initial&&scrollY>0))void this.extend(forward,hold());
+      }
+      initial=false;
+    },{rootMargin:'160px 0px'});
+    root.querySelectorAll('[data-catalog-sentinel]').forEach(edge=>this.edges!.observe(edge));
   }
 }

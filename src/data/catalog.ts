@@ -110,8 +110,14 @@ export function bucketCatalog(items:readonly Title[],groupBy:GroupBy,context:Que
   const groups=new Map<string,Title[]>();
   const primaryOnly=groupBy==='genre'&&!context.allGenres&&!context.genreOverrides;
   for(const item of items){
-    const keys=primaryOnly?[item.genre.trim()||item.genres?.find(value=>value.trim())?.trim()||'Unknown']:groupValues(item,groupBy,context);
-    for(const key of keys){
+    if(primaryOnly){
+      const key=item.genre.trim()||item.genres?.find(value=>value.trim())?.trim()||'Unknown';
+      const group=groups.get(key);
+      if(group)group.push(item);
+      else groups.set(key,[item]);
+      continue;
+    }
+    for(const key of groupValues(item,groupBy,context)){
       const group=groups.get(key);
       if(group)group.push(item);
       else groups.set(key,[item]);

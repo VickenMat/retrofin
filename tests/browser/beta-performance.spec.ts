@@ -80,12 +80,10 @@ for(const [theme,count] of [['store',100],['store',1000],['store',10000],['store
       const input=document.querySelector<HTMLSelectElement>(selector)!;
       input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    select('[data-library-panel="sort"]').click();
-    measure('sort',()=>change('[data-library-sort]','releaseDate'));
-    select('[data-close-library]').click();
+    select('[data-library-panel="filters"]').click();
+    measure('sort',()=>{change('[data-library-sort]','releaseDate');select('[data-apply-filters]').click();});
     measure('openFilters',()=>select('[data-library-panel="filters"]').click());
-    measure('filter',()=>select('[data-library-filter="genre"][value="Drama"]').click());
-    select('[data-close-library]').click();
+    measure('filter',()=>{select('[data-library-filter="genre"][value="Drama"]').click();select('[data-apply-filters]').click();});
     measure('showcase',()=>select('[data-view="showcase"]').click());
     select('[data-feature-position="0"] .browse-target').focus();
     const feature=await sample(48,i=>{

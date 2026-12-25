@@ -27,7 +27,7 @@ async function openDune(page:Page){
 test('Dune approves independent surfaces, revises an open case and matches its shelf, edition and launch',async({page})=>{
   const fixture=await startJellyfinFixture({reviewTitles:true,moviesOnly:true,imageDelay:55});
   const temp=await mkdtemp(join(tmpdir(),'retrofin-epsilon-fixture-'));
-  const external=process.env.RETROFIN_CE14_TEST_ARCHIVE;
+  const external=process.env.RETROFIN_CE_CONTRACT_ARCHIVE??process.env.RETROFIN_CE14_TEST_ARCHIVE;
   const engineServer:typeof startCoverServer=external?(await import(pathToFileURL(join(external,'cover-engine/server.ts')).href)).startCoverServer:startCoverServer;
   const importer:typeof importArtwork=external?(await import(pathToFileURL(join(external,'cover-engine/processor.ts')).href)).importArtwork:importArtwork;
   const catalog=createCoverCatalog({version:1,items:[{metadata:{identity:{itemId:movie,kind:'movie',title:'Dune: Part Two'}}}]});

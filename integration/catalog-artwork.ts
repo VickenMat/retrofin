@@ -83,7 +83,7 @@ export class CatalogArtwork {
     }
     textures.insert=textures.interior;
     const revision=versionOf([
-      manifest.availability,manifest.suggestedCase,manifest.displayCase,manifest.acquisitionStatus,manifest.authenticity,
+      manifest.revision,manifest.availability,manifest.suggestedCase,manifest.displayCase,manifest.acquisitionStatus,manifest.authenticity,
       ...surfaces.map(surface=>textures[surface]?.url.split('&v=')[1]??null)
     ]);
     return {version:1,revision,mediaId:id,suggestedCase:manifest.suggestedCase,displayCase:manifest.displayCase,

@@ -83,7 +83,9 @@ export class ArtworkClient {
     const abort = () => controller.abort(signal?.reason);
     if(signal?.aborted)abort();
     else signal?.addEventListener('abort',abort,{once:true});
-    const timeout = setTimeout(() => controller.abort(new Error('Artwork request timed out')),this.timeoutMs);
+    // Connected details also wait for the remote Jellyfin permission check.
+    const timeoutMs=scoped&&size>=640?Math.max(this.timeoutMs,12000):this.timeoutMs;
+    const timeout = setTimeout(() => controller.abort(new Error('Artwork request timed out')),timeoutMs);
     try {
       const endpoint=scoped?`/catalog-api/cover/${mediaId}/manifest`:`/cover-api/v1/media/${mediaId}/manifest`;
       const response = await this.fetcher(`${endpoint}?size=${size}${edition?'&edition='+encodeURIComponent(edition):''}`,

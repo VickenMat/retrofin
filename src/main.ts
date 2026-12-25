@@ -12,6 +12,7 @@ import './styles/collectionWall.css';
 import './styles/gamma.css';
 import './styles/delta.css';
 import './styles/epsilon.css';
+import './styles/zeta.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -29,7 +30,10 @@ import { bindShelfGestures } from './components/shelfGestures.ts';
 import {SearchOverlay,type SearchHit} from './components/searchOverlay.ts';
 import {mediaThumbnail} from './artwork/caseArt.ts';
 import { shelfHeader } from './components/shelfHeader.ts';
+import {ShelfPosters} from './artwork/shelfPosters.ts';
+import {navigationMetrics} from './navigation/navigationMetrics.ts';
 import { ShelfArtwork } from './artwork/shelfArtwork.ts';
+import {categoryEditor,customizeLibraries} from './components/categoryEditor.ts';
 import { SpinePreview } from './components/spinePreview.ts';
 import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
@@ -37,7 +41,7 @@ import { ArtworkClient, ArtworkRequestError, decodeTexture, publicTextureUrl, ty
 import { approvedSurface, caseArt, mediaBackdrops, mediaImage } from './artwork/caseArt.ts';
 import {ConnectionError} from './jellyfin/client.ts';
 import { ConnectedDisplay } from './jellyfin/display.ts';
-import { catalogHome, catalogLibrary, catalogRack, connectionView, type CatalogControls } from './jellyfin/view.ts';
+import { catalogHome, catalogLibrary, catalogRack, connectionView, defaultControls, type CatalogControls } from './jellyfin/view.ts';
 import type { CatalogCard, CatalogDetails, CatalogSession } from './jellyfin/types.ts';
 import { getArtwork, setArtwork, clearArtwork } from './artwork/state.ts';
 import { defaultLibraryPrefs, normalizePrefs, sortNames, type SortBy, type FilterKey, type LibraryPrefs } from './data/catalog.ts';
@@ -49,6 +53,7 @@ type Section = BrowseSection | 'settings';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const artworkClient = new ArtworkClient();
 const protectedShelves=new ShelfArtwork(artworkClient);
+const shelfPosters=new ShelfPosters();
 let artworkStatus='';
 let lastArtworkCheck=0;
 const configuredServerName = String(import.meta.env.VITE_JELLYFIN_SERVER_NAME ?? 'Jellyfin');
@@ -56,7 +61,7 @@ let caseMotion: CaseMotion | undefined;
 const shelfArtwork = new Map<string,ArtworkManifest>();
 let wallCapacity = 6;
 let syntheticCatalog=false;
-let libraries=accessibleLibraries(demoLibraries);
+let libraries=accessibleLibraries(customizeLibraries(demoLibraries));
 let shelfPositions: number[] = [];
 let savedBrowse: HTMLElement | undefined;
 const initialPose = (): CasePose => ({angle:0,open:false,manual:false,remaining:360,revealed:false});
@@ -109,7 +114,10 @@ app.addEventListener('load',event=>{
   if(image.matches('.authentic-front'))decoratePoster(image);
   if(image.matches('.shelf-approved-front'))image.closest('.cover-art')?.classList.add('shelf-front-loaded');
   if(image.hasAttribute('data-insert-art'))image.closest('.case-insert')?.classList.add('insert-loaded');
-  if(image.closest('.viewer-case'))refreshArtworkStatus();
+  if(image.closest('.viewer-case')){
+    if(image.getAttribute('src')?.startsWith('/catalog-api/cover/'))navigationMetrics.mark('texture');
+    refreshArtworkStatus();
+  }
   const spine=image.matches('.spine-fragment')?image.closest<HTMLElement>('.case-spine'):null;
   if(spine)paintArtworkTone(image,spine);
   if(image.classList?.contains('authentic-spine'))image.closest('.case-spine')?.classList.add('spine-loaded');
@@ -196,6 +204,7 @@ async function loadDetailArtwork(id: string): Promise<void> {
     if(!scoped&&manifest.availability!=='ready')return;
     const decoded=scoped?manifest:await decodedManifest(manifest,undefined,controller.signal);
     await caseMotion?.afterPointer();
+    if(scoped)navigationMetrics.mark('manifest');
     const {front,back,spine,disc,interior,insert}=decoded.textures;
     if(controller.signal.aborted||scoped!==connected.engaged||state.selected!==id||!scoped&&!(front||back||spine||disc||interior||insert))return;
     const previous=getArtwork(id);
@@ -259,7 +268,7 @@ const settings = {
   customCategoryArtwork:saved.customCategoryArtwork===true,
   material: ['theme','walnut','oak','black','metal'].includes(String(saved.material)) ? String(saved.material) : 'theme',
   light: clamp(saved.light, 0, 100, 60), accent: /^#[0-9a-fA-F]{6}$/.test(String(saved.accent)) ? String(saved.accent) : '',
-  caseSize: clamp(saved.caseSize, 80, 120, 100), density: clamp(saved.density, 80, 120, 100), animation: clamp(saved.animation, 0, 100, 100),
+  caseSize: clamp(saved.caseSize, 80, 120, 100), caseDensity: saved.caseDensity==='compact'||saved.caseDensity==='large'?saved.caseDensity:'comfortable', density: clamp(saved.density, 80, 120, 100), animation: clamp(saved.animation, 0, 100, 100),
   launchMode: launchPreference(saved.launchMode),
   mode: saved.mode === 'tenfoot' ? 'tenfoot' : 'desktop',
   backEnd: clamp(saved.backEnd,30,60,47.36), spineEnd: clamp(saved.spineEnd,32,70,52.64),
@@ -305,7 +314,7 @@ function diagnosticSnapshot(){
     catalogSize:connected.engaged?(current?.total??null):titles.length,
     loadedRecords:connected.engaged?(current?.items.length??0):lastBrowseCases,
     lastBrowseCases,connection:connected.session?'connected':connected.expired?'expired':connected.engaged?'unavailable':'demo',
-    cache:connected.client.cacheInfo(),artworkCache:artworkClient.scopedStats(),
+    cache:connected.client.cacheInfo(),artworkCache:artworkClient.scopedStats(),navigation:navigationMetrics.snapshot(),
     artworkBridge:connected.session?.coverArtworkState??'unknown'
   });
 }
@@ -320,9 +329,12 @@ async function updateDiagnostics(enabled:boolean){
     const {startDiagnostics}=await import('./diagnostics.ts');
     if(generation!==diagnosticGeneration)return;
     diagnostics=startDiagnostics(location.origin);
+    navigationMetrics.enabled=true;
   }else if(!enabled){
     diagnostics?.stop();
     diagnostics=undefined;
+    navigationMetrics.enabled=false;
+    navigationMetrics.clear();
   }
   renderControlChange('[data-diagnostics]');
 }
@@ -340,6 +352,8 @@ let connectedRequest:AbortController|undefined;
 let episodeRequest:AbortController|undefined;
 let episodeNext:number|null=null;
 let collectionName='';
+let catalogDraft:CatalogControls|undefined;
+let demoDraft:LibraryPrefs|undefined;
 let connectedRail='';
 let relatedFrom:string|undefined;
 let connectionWorking=false;
@@ -392,7 +406,7 @@ function currentPrefs():LibraryPrefs {
   let prefs=libraryPrefs.get(id);
   if(!prefs){
     const stored=storedLibraries[id];
-    prefs=stored?normalizePrefs(stored):{...defaultLibraryPrefs(),view:settings.defaultView,sortBy:settings.defaultSort};
+    prefs=stored?normalizePrefs(stored):{...defaultLibraryPrefs(),view:settings.defaultView,groupBy:['movies','series'].includes(state.section)?'genre':'none',sortBy:settings.defaultSort};
     libraryPrefs.set(id,prefs);
   }
   prefs.view=state.view;
@@ -432,6 +446,7 @@ function closeLibraryPanel():boolean {
   const previous=state.libraryPanel;
   if(!previous)return false;
   state.libraryPanel=null;
+  catalogDraft=demoDraft=undefined;
   renderContent();
   app.querySelector<HTMLElement>(`[data-library-panel="${previous}"]`)?.focus({preventScroll:true});
   return true;
@@ -454,7 +469,9 @@ function applySettings(): void {
   if (settings.accent) app.style.setProperty('--accent', settings.accent);
   else app.style.removeProperty('--accent');
   app.style.setProperty('--light-strength', String(settings.light / 100));
-  app.style.setProperty('--case-scale', String(settings.caseSize / 100));
+  const density={compact:1,comfortable:1.24,large:1.40}[settings.caseDensity]??1.24;
+  app.dataset.caseDensity=settings.caseDensity;
+  app.style.setProperty('--case-scale',String(density*settings.caseSize/100));
   app.style.setProperty('--density', String(settings.density / 100));
   app.style.setProperty('--animation-intensity', String(settings.animation / 100));
   app.style.setProperty('--motion-duration', `${Math.round(settings.animation * 2)}ms`);
@@ -473,28 +490,50 @@ function shell():string {
 }
 function connectedScope(){
   return {home:state.section==='home'&&!state.query&&!connectedRail&&!relatedFrom,related:relatedFrom,library:state.libraryId??undefined,
-    collection:state.collectionId??undefined,search:state.query||undefined,rail:connectedRail||(state.section==='continue'?'continue':undefined),favorite:state.section==='favorites',homeSections:state.homeOrder};
+    collection:state.collectionId??undefined,search:state.query||undefined,rail:connectedRail||(state.section==='continue'?'continue':undefined),favorite:state.section==='favorites',organize:!state.query&&!state.collectionId&&!relatedFrom&&['movies','series'].includes(state.section),homeSections:state.homeOrder};
 }
 function catalogDefaultSort():string{
   return ({communityRating:'rating',criticRating:'critic',dateAdded:'added',dateShowAdded:'added',dateEpisodeAdded:'episodeAdded',
     datePlayed:'played',parentalRating:'parental',releaseDate:'premiere',runtime:'runtime'} as Partial<Record<SortBy,string>>)[settings.defaultSort]??'name';
 }
-function loadConnected(reset=true):void{guideRequest?.abort();connected.load(connectedScope(),reset,catalogDefaultSort());}
+function loadConnected(reset=true):void{guideRequest?.abort();navigationMetrics.mark('route');connected.load(connectedScope(),reset,catalogDefaultSort());}
 function observeConnectedGenres():void{
   if(state.selected||state.section==='settings')return;
-  if(connected.engaged)connected.observeGenres(app,currentPrefs().view,features,layoutShelves);
+  if(connected.engaged)connected.observeGenres(app,currentPrefs().view,features,layoutShelves,holdWallPosition);
   else demoGenres.observe(app,layoutShelves,id=>features.forget(id));
 }
 function updateConnected():void{
   if(state.section==='settings'||state.selected)return;
+  const existingHome=connectedScope().home&&app.querySelector('[data-catalog-home] .room-wall');
+  if(existingHome&&connected.home&&!connected.error){
+    const template=document.createElement('template');
+    template.innerHTML=connectedMarkup();
+    const incoming=template.content.querySelector('.room-wall')!;
+    const destination=existingHome.querySelector('.library-destinations');
+    // Keep the user's category button mounted while supplementary Home rows arrive.
+    for(const row of [...existingHome.children])if(row!==destination)row.remove();
+    const replacement=incoming.querySelector('.library-destinations');
+    for(const row of [...incoming.children]){
+      if(row===replacement&&destination)continue;
+      if(destination&&replacement&&row.compareDocumentPosition(replacement)&Node.DOCUMENT_POSITION_FOLLOWING)destination.before(row);
+      else existingHome.append(row);
+    }
+    layoutShelves();
+    observeConnectedGenres();
+    return;
+  }
   const current=document.activeElement as HTMLElement;
   const control=current.dataset.catalogControl;
   const key=current.dataset.focusKey;
+  const id=current.dataset.open??current.dataset.resume;
   const button=current.hasAttribute('data-catalog-order')?'[data-catalog-order]':null;
   renderContent();
   if(current.matches('#main h1'))app.querySelector<HTMLElement>('#main h1')?.focus({preventScroll:true});
   else if(control&&Object.hasOwn(connected.controls,control))app.querySelector<HTMLElement>(`[data-catalog-control="${control}"]`)?.focus({preventScroll:true});
-  else if(key)findBrowseTarget(key)?.focus({preventScroll:true});
+  else if(key){
+    const candidate=findBrowseTarget(key)??(id?app.querySelector<HTMLElement>(`[data-open="${CSS.escape(id)}"],[data-resume="${CSS.escape(id)}"]`):null);
+    if(candidate){state.focusedKey=candidate.dataset.focusKey??null;candidate.focus({preventScroll:true});}
+  }
   else if(button)app.querySelector<HTMLElement>(button)?.focus({preventScroll:true});
 }
 function connectedMarkup():string{
@@ -502,9 +541,9 @@ function connectedMarkup():string{
   const library=currentLibrary();
   const title=relatedFrom?'Related titles':state.query?'Search results':collectionName||library?.name||
     ({continue:'Continue Watching',favorites:'Favorites',movies:'Movies',series:'TV Shows','added-movies':'Recently Added (Movies)','added-series':'Recently Added (Shows)'} as Record<string,string>)[connectedRail||state.section]||'Library';
-  const html=connectedScope().home?catalogHome(connected.session,connected.home,state.homeOrder,state.view,state.focusedKey,features,settings.customCategoryArtwork):
+  const html=connectedScope().home?catalogHome({...connected.session,libraries},connected.home,state.homeOrder,state.view,state.focusedKey,features,settings.customCategoryArtwork):
     catalogLibrary({name:title,library,page:connected.page,facets:connected.facets,controls:connected.controls,view:currentPrefs().view,focus:state.focusedKey,
-      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,rail:connectedScope().rail??'',search:Boolean(state.query)});
+      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,draft:catalogDraft,rail:connectedScope().rail??'',search:Boolean(state.query)});
   const status=connected.error?`<div class="catalog-notice" role="alert">${escapeHtml(connected.error)} <button data-catalog-retry>Retry</button></div>`
     :'<p class="catalog-source">Jellyfin · read-only</p>';
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
@@ -527,7 +566,7 @@ function activateConnection(session:CatalogSession):void{
   artworkClient.clearConnected();
   protectedShelves.clear();
   connected.activate(session);
-  libraries=accessibleLibraries(session.libraries);
+  libraries=accessibleLibraries(customizeLibraries(session.libraries));
   const query=new URLSearchParams(location.search).get('q');
   if(query){state.query=query.slice(0,150);state.section='home';state.libraryId=null;render();loadConnected();}
   else chooseSection('home');
@@ -560,7 +599,7 @@ async function disconnectCatalog():Promise<void>{
   connected.clear();
   artworkTones.clear();
   protectedShelves.clear();
-  artworkClient.clearConnected();libraries=accessibleLibraries(demoLibraries);
+  artworkClient.clearConnected();libraries=accessibleLibraries(customizeLibraries(demoLibraries));
   chooseSection('home');
   void loadLocalReference();
   void loadShelfArtwork();
@@ -648,7 +687,7 @@ function connectedAction(button:HTMLElement):boolean{
     state.libraryPanel=null;
     connectedRail=button.dataset.catalogHome;state.libraryId=null;state.collectionId=null;state.query='';
     state.section=connectedRail==='continue'?'continue':connectedRail.includes('movies')?'movies':'series';
-    loadConnected();window.scrollTo(0,0);return true;
+    navigationMetrics.begin('library');loadConnected();window.scrollTo(0,0);return true;
   }
   if(button.dataset.catalogPage){connected.start=Number(button.dataset.catalogPage);loadConnected(false);window.scrollTo(0,0);return true;}
   if(button.dataset.catalogGenreView){state.libraryPanel=null;connected.enterGenre(button.dataset.catalogGenreView,catalogDefaultSort());window.scrollTo(0,0);return true;}
@@ -660,6 +699,8 @@ function connectedAction(button:HTMLElement):boolean{
   return false;
 }
 async function openConnectedTitle(id:string,push=true):Promise<void>{
+  navigationMetrics.begin('details');
+  navigationMetrics.mark('route');
   const brief=connected.get(id);
   const wasViewing=Boolean(state.selected);
   if(!wasViewing){
@@ -703,7 +744,7 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
       clearArtwork(id);
       if(brief?.media)void loadDetailArtwork(id);
     }
-    if(!brief?.media)show(data);
+    if(!brief?.media){show(data);navigationMetrics.mark('hydrated');}
     else {
       const media=data.item.media;
       // Keep the already mounted poster while enrichment updates the surrounding content.
@@ -714,6 +755,7 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
       connectedDetails=data;
       state.season=data.seasons?.[0]?.number??1;
       patchConnectedMetadata(media);
+      navigationMetrics.mark('hydrated');
       refreshArtworkStatus();
       void paintConnectedBackdrop(media,request.signal);
       await caseMotion?.afterPointer();
@@ -966,10 +1008,11 @@ function renderContent(): void {
       ${state.settingsCategory==='Advanced'?`<section class="settings-card diagnostic-card"><h3>Developer diagnostics</h3>
         <label><input type="checkbox" data-diagnostics ${diagnostics?'checked':''}> Collect timing and cache metrics</label>
         ${diagnostics?'<div class="catalog-actions"><button data-diagnostics-refresh>Refresh</button><button data-diagnostics-export>Download JSON</button></div><pre data-diagnostics-output></pre>':''}</section>`: ''}
+      ${state.settingsCategory==='RetroFin appearance'?`<label class="settings-card">Case density<select data-case-density>${[["compact","Compact"],["comfortable","Comfortable"],["large","Large"]].map(([id,label])=>`<option value="${id}" ${settings.caseDensity===id?'selected':''}>${label}</option>`).join('')}</select></label>` :''}
       ${betaSettings(state.settingsCategory,settings,configuredServerName)}
       ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
-    : connected.engaged?connectedMarkup():browseView({features,relatedFrom:titles.find(item=>item.id===relatedFrom),section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,genreShelves:demoGenres,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
+    : connected.engaged?connectedMarkup():browseView({features,relatedFrom:titles.find(item=>item.id===relatedFrom),section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),draft:demoDraft,panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,genreShelves:demoGenres,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
   if (selected) {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
@@ -981,6 +1024,8 @@ function renderContent(): void {
     if(connectedDetails)renderEpisodePager();
   }
   mountLibraryPanel();
+  if(selected)navigationMetrics.mark('detailShell');
+  else if(content.querySelector('.media-card'))navigationMetrics.mark('shelves');
   if(diagnostics)refreshDiagnostics();
   const overrideTitle = app.querySelector<HTMLSelectElement>('[data-override-title]');
   if (overrideTitle) overrideTitle.value = state.overrideTitle;
@@ -1023,7 +1068,9 @@ function layoutShelves(): void {
     const wallTop=wall.getBoundingClientRect().top+window.scrollY;
     const roomy=window.innerWidth>=1000 && window.innerHeight>=680;
     const compactWall=wall.childElementCount<=6&&!wall.closest('.wall-shelf')?.nextElementSibling;
-    const faceWidth=roomy?Math.max(compactWall?160:92,Math.min(450,Math.floor(((window.innerHeight-wallTop-18)/3-75)/caseDisplayRatio))):undefined;
+    const fitted=(window.innerHeight-wallTop-18)/3-55;
+    const target=settings.caseDensity==='compact'?fitted-20:settings.caseDensity==='large'?fitted+24:fitted;
+    const faceWidth=roomy?Math.max(compactWall?160:settings.caseDensity==='large'?126:100,Math.min(450,Math.floor(target/caseDisplayRatio))):undefined;
     const dimension=faceWidth?`${faceWidth}px`:'';
     if(app.style.getPropertyValue('--fitted-wall-face')!==dimension)app.style.setProperty('--fitted-wall-face',dimension);
     const gap = parseFloat(getComputedStyle(wall).columnGap) || 0;
@@ -1043,6 +1090,7 @@ function layoutShelves(): void {
     }
   }
   sizeHorizontalShelves(content);
+  if(connected.engaged)shelfPosters.observe(content);
   protectedShelves.observe(content,Boolean(connected.session?.coverArtwork)&&state.section!=='settings',state.view==='spine'?192:shelfSize());
   if(diagnostics&&state.section!=='settings'&&!state.selected)lastBrowseCases=content.querySelectorAll('.media-card').length;
 }
@@ -1290,6 +1338,12 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
   app.append(dialog);
   try { dialog.showModal(); }
   catch { finish(); return; }
+  const currentArtwork=getArtwork(item.id);
+  if(currentArtwork)paintLaunchArtwork(dialog,item,season,override,currentArtwork,still);
+  const discSurface=dialog.querySelector('.launch-moving-disc')!;
+  discSurface.addEventListener('animationend',event=>{
+    if((event as AnimationEvent).animationName==='zeta-disc'&&launchOverlay===dialog)finish();
+  });
   launchTimer=window.setTimeout(finish,launchDuration[mode]);
   const shelf=shelfArtwork.get(item.id);
   const artworkId=season?.id ?? (shelf && shelf===getArtwork(item.id) ? item.id : undefined);
@@ -1401,6 +1455,7 @@ function moveCast(active:HTMLElement,direction:Direction):boolean {
 }
 
 function chooseSection(section:Section,libraryId?:string):void {
+  if(section!=='settings')navigationMetrics.begin('library');
   if(state.searchOpen)toggleSearch(false,false);
   const library=libraries.find(entry=>libraryId?entry.id===libraryId:entry.kind===section);
   if(libraryId&&!library)return;
@@ -1415,9 +1470,15 @@ function chooseSection(section:Section,libraryId?:string):void {
   const url=new URL(location.href);
   url.searchParams.delete('q');url.hash='';
   history.pushState({},'',url);
-  render();
-  window.scrollTo(0,0);
-  if(connected.engaged&&section!=='settings')loadConnected();
+  if(connected.engaged&&section!=='settings'){
+    applySettings();
+    app.innerHTML=shell();
+    window.scrollTo(0,0);
+    loadConnected();
+  }else{
+    render();
+    window.scrollTo(0,0);
+  }
 }
 function pageDemoWall(forward:boolean,restore?:()=>void):void{
   const focusIndex=forward?state.wallLimit:Math.max(0,state.wallStart-48);
@@ -1430,13 +1491,16 @@ function pageDemoWall(forward:boolean,restore?:()=>void):void{
 }
 
 function holdWallPosition():()=>void{
-  const anchor=[...app.querySelectorAll<HTMLElement>('.wall-track > :first-child')].find(card=>{
+  const anchor=[...app.querySelectorAll<HTMLElement>('.wall-track > :first-child,[data-catalog-genre] .media-card:first-child')].find(card=>{
     const rect=card.getBoundingClientRect();
     return rect.bottom>85&&rect.top<innerHeight;
   });
   const key=anchor?.dataset.focusKey;
   const top=anchor?.getBoundingClientRect().top;
   return ()=>{
+    const slot=key?.slice(0,key.lastIndexOf(':'));
+    const section=slot&&app.querySelector<HTMLElement>(`[data-catalog-genre="${CSS.escape(slot)}"]`);
+    if(section)connected.ensureGenre(section);
     const card=key&&findBrowseTarget(key);
     if(card&&top!==undefined)window.scrollBy({top:card.getBoundingClientRect().top-top,behavior:'instant'});
   };
@@ -1460,10 +1524,9 @@ window.addEventListener('scroll',()=>{
     if(!edge||!app.querySelector('.wall-track'))return;
     const threshold=edge.getBoundingClientRect().top;
     if(forward?threshold>innerHeight+120:threshold<0||threshold>innerHeight*.65)return;
+    if(connected.engaged)return;
     wallScrollIntent=0;
-    const restore=holdWallPosition();
-    if(connected.engaged)void connected.extend(forward,restore);
-    else pageDemoWall(forward,restore);
+    pageDemoWall(forward,holdWallPosition());
   });
 },{passive:true});
 
@@ -1530,13 +1593,63 @@ app.addEventListener('click', event => {
   if(button.dataset.featureStep){features.step(button,Number(button.dataset.featureStep));return;}
   const featureOffset=button.closest<HTMLElement>('[data-feature-position]')?.dataset.featurePosition;
   if(featureOffset&&featureOffset!=='0'&&features.step(button,Number(featureOffset)))return;
+  if(button.hasAttribute('data-edit-category')){
+    const library=(connected.session?.libraries??demoLibraries).find(entry=>entry.id===(state.libraryId??state.section));
+    if(!library)return;
+    closeLibraryPanel();
+    const dialog=categoryEditor(library,()=>{
+      libraries=accessibleLibraries(customizeLibraries(connected.session?.libraries??demoLibraries));
+      render();
+      app.querySelector<HTMLElement>('[data-library-panel="more"]')?.focus({preventScroll:true});
+    });
+    dialog.addEventListener('close',()=>{
+      dialog.remove();
+      app.querySelector<HTMLElement>('[data-library-panel="more"]')?.focus({preventScroll:true});
+    },{once:true});
+    app.append(dialog);
+    dialog.showModal();
+    return;
+  }
+  if(button.hasAttribute('data-toggle-az')){
+    if(connected.engaged){
+      connected.apply({...connected.controls,group:connected.controls.group==='genre'?'':'genre',sort:'name',direction:'asc'});
+      app.querySelector<HTMLElement>('[data-toggle-az]')?.focus({preventScroll:true});
+    }else{
+      const prefs=currentPrefs();
+      prefs.groupBy=prefs.groupBy==='none'?'genre':'none';prefs.sortBy='name';prefs.descending=false;
+      saveSettings();state.wallStart=0;state.wallLimit=48;renderControlChange('[data-toggle-az]');
+    }
+    window.scrollTo(0,0);
+    return;
+  }
+  if(button.hasAttribute('data-apply-filters')){
+    const draft=catalogDraft, local=demoDraft;
+    state.libraryPanel=null;
+    catalogDraft=demoDraft=undefined;
+    if(connected.engaged&&draft)connected.apply(draft);
+    else if(local){Object.assign(currentPrefs(),local);updateLibrary();}
+    app.querySelector<HTMLElement>('[data-library-panel="filters"]')?.focus({preventScroll:true});
+    window.scrollTo(0,0);
+    return;
+  }
+  if(button.hasAttribute('data-reset-filter-draft')){
+    if(catalogDraft)catalogDraft={...defaultControls(),group:catalogDraft.group};
+    if(demoDraft)demoDraft={...demoDraft,filters:{},descending:false,sortBy:'name',genre:'',groupValue:'',alpha:''};
+    renderControlChange('[data-reset-filter-draft]');
+    return;
+  }
   if(button.dataset.libraryPanel){
     state.libraryPanel=button.dataset.libraryPanel as LibraryPanel;
-    if(connected.engaged&&state.libraryPanel==='filters')connected.loadFacets();
+    if(state.libraryPanel==='filters'){
+      if(connected.engaged){
+        catalogDraft={...connected.controls};
+        connected.loadFacets();
+      } else demoDraft=structuredClone(currentPrefs());
+    }
     renderContent();
     return;
   }
-  if(button.hasAttribute('data-close-library')){closeLibraryPanel();return;}
+  if(button.matches('[data-close-library],[data-cancel-filters]')){closeLibraryPanel();return;}
   if (button.dataset.groupValue) { const prefs=currentPrefs();prefs.sortBy=settings.defaultSort;prefs.descending=false;prefs.groupValue=button.dataset.groupValue;updateLibrary();window.scrollTo(0,0);return; }
   if (button.hasAttribute('data-clear-alpha')) { currentPrefs().alpha='';updateLibrary();return; }
   if (button.hasAttribute('data-clear-group')) { currentPrefs().groupValue='';updateLibrary();return; }
@@ -1576,6 +1689,7 @@ function showToast(message: string): void { const toast=document.createElement('
 function focusTarget(target: HTMLElement): void {
   if(!state.selected)state.focusedKey=target.dataset.focusKey || null;
   target.focus({preventScroll:true});
+  if(connected.engaged)shelfPosters.focus(target);
   const track=target.closest<HTMLElement>('.shelf-track:not(.feature-track)');
   if(track) {
     const start=track.firstElementChild instanceof HTMLElement ? track.firstElementChild.offsetLeft : 0;
@@ -1615,6 +1729,10 @@ function moveFocus(direction: Direction): void {
   const rowCards = [...row.querySelectorAll<HTMLElement>('.browse-target')];
   if (direction==='left'||direction==='right') {
     if(features.step(current,direction==='right'?1:-1))return;
+    if(connected.engaged&&state.view==='showcase'&&direction==='right'&&connected.controls.group!=='genre'){
+      void connected.extend(true,holdWallPosition());
+      return;
+    }
     const target = rowCards[rowCards.indexOf(current)+(direction==='left'?-1:1)];
     if(target)focusTarget(target);
     return;
@@ -1623,11 +1741,15 @@ function moveFocus(direction: Direction): void {
   const adjacent = rows[rows.indexOf(row)+(direction==='up'?-1:1)];
   if(!adjacent) {
     if(direction==='up'&&state.selected)moveControlFocus(direction,current);
+    else if(direction==='up'&&state.wallStart>0&&!connected.engaged)pageDemoWall(false);
+    else if(direction==='up'&&connected.engaged&&connected.start>0)void connected.extend(false,holdWallPosition());
     else if(direction==='up') (row.querySelector<HTMLElement>('.shelf-actions .view-all, .shelf-actions button') ?? app.querySelector<HTMLElement>('.top-nav [aria-current="page"], .top-nav [data-section="home"]'))?.focus();
-    else app.querySelector<HTMLElement>('[data-load-more]')?.focus();
+    else if(connected.engaged)void connected.extend(true,holdWallPosition());
+    else if(app.querySelector('[data-load-more]'))pageDemoWall(true);
     return;
   }
   if(adjacent.dataset.localGenre)demoGenres.ensure(adjacent);
+  if(adjacent.dataset.catalogGenre){connected.ensureGenre(adjacent);layoutShelves();}
   const candidates = [current,...adjacent.querySelectorAll<HTMLElement>('.browse-target')];
   const items = candidates.map(target=>{
     const bounds = target.getBoundingClientRect();
@@ -1679,7 +1801,7 @@ app.addEventListener('focusin',event=>{
 app.addEventListener('input', event => {
   const input = event.target as HTMLInputElement;
   if(input.matches('#library-search')){searchOverlay.change();return;}
-  if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const set=new Set(currentPrefs().filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);currentPrefs().filters[key]=[...set];updateLibrary();return; }
+  if (input.matches('[data-library-filter]')) { const key=input.dataset.libraryFilter as FilterKey;const prefs=demoDraft??currentPrefs();const set=new Set(prefs.filters[key]||[]);if(input.checked)set.add(input.value);else set.delete(input.value);prefs.filters[key]=[...set];if(!demoDraft)updateLibrary();return; }
   if (input.matches('[data-static]')) { settings.staticView=input.checked;state.staticView=motionQuery.matches||settings.staticView;saveSettings(); caseMotion?.refresh(); return; }
   if (input.matches('[data-setting]')) { const key = input.dataset.setting as 'light'|'accent'|'caseSize'|'density'|'animation'; (settings as Record<string,unknown>)[key] = key === 'accent' ? input.value : Number(input.value); input.parentElement?.querySelector('output')?.replaceChildren(document.createTextNode(`${input.value}%`)); applySettings(); layoutShelves(); saveSettings(); }
 });
@@ -1702,7 +1824,9 @@ app.addEventListener('change', event => {
     return;
   }
   if(control.hasAttribute('data-nav-view')&&validView(control.value)){changeView(control.value as View);return;}
-  if(control.dataset.catalogControl){connected.change(control.dataset.catalogControl as keyof CatalogControls,control.value);return;}
+  if(control.dataset.catalogControl){const key=control.dataset.catalogControl as keyof CatalogControls;
+    if(catalogDraft)catalogDraft[key]=control.value;
+    else connected.change(key,control.value);return;}
   if (control.matches('[data-beta-theme]')) {
     settings.theme=themePreference(control.value);
     applySettings();
@@ -1735,8 +1859,13 @@ app.addEventListener('change', event => {
     saveSettings();
     return;
   }
+  if(control.matches('[data-case-density]')&&['compact','comfortable','large'].includes(control.value)){
+    settings.caseDensity=control.value;saveSettings();applySettings();layoutShelves();return;
+  }
   if (control.matches('[data-performance-preset]')) { settings.preset=control.value as Preset;void loadLocalReference();void loadShelfArtwork();settings.animation=settings.preset==='performance'?55:100;saveSettings();applySettings();renderContent();return; }
-  if (control.matches('[data-library-sort]')) { currentPrefs().sortBy=control.value as LibraryPrefs['sortBy'];updateLibrary();return; }
+  if(control.matches('[data-filter-letter]')&&demoDraft){demoDraft.alpha=control.value;return;}
+  if(control.matches('[data-demo-filter-direction]')&&demoDraft){demoDraft.descending=control.value==='desc';return;}
+  if (control.matches('[data-library-sort]')) { (demoDraft??currentPrefs()).sortBy=control.value as LibraryPrefs['sortBy'];if(!demoDraft)updateLibrary();return; }
   if (control.matches('[data-library-group]')) { currentPrefs().groupBy=control.value as LibraryPrefs['groupBy'];currentPrefs().genre='';currentPrefs().groupValue='';currentPrefs().alpha='';updateLibrary();return; }
   if (control.matches('[data-shelf-capacity]')) { currentPrefs().casesPerShelf=Number(control.value);updateLibrary();return; }
   if (control.matches('[data-season]')) { selectSeason(Number(control.value)); return; }
@@ -1775,6 +1904,7 @@ document.addEventListener('pointerdown',event=>{
 app.addEventListener('keydown', event => {
   const target=event.target as HTMLElement;
   const back=event.key==='Escape'||event.key==='BrowserBack'||event.key==='GoBack';
+  if(back&&target.closest('dialog.category-editor[open]')){event.preventDefault();target.closest<HTMLDialogElement>('dialog')?.close();return;}
   if(back && activeLaunch){event.preventDefault();activeLaunch();return;}
   if(back && (closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())){event.preventDefault();return;}
   if(state.searchOpen&&searchOverlay.move(event))return;

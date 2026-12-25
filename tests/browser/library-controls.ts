@@ -12,3 +12,13 @@ export async function setGroup(page:Page,group:string) {
   await panel.locator('[data-library-group]').selectOption(group);
   await panel.locator('[data-close-library]').click();
 }
+
+export async function stepDemoWall(page:Page,forward=true){
+  const cards=page.locator('.wall-track .media-card');
+  await (forward?cards.last():cards.first()).focus();
+  await page.keyboard.press(forward?'ArrowDown':'ArrowUp');
+}
+
+export async function reachCatalogEdge(page:Page){
+  await page.locator('[data-catalog-sentinel][data-page-edge="next"]').scrollIntoViewIfNeeded();
+}

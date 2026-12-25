@@ -10,7 +10,7 @@ const browser=await chromium.launch({channel:'chrome'});
 const quantile=(samples,q)=>[...samples].sort((a,b)=>a-b)[Math.ceil(samples.length*q)-1];
 const timings=[];
 try{
-  for(const count of (stress?[100000]:[100,1000,10000,30000,100000])){
+  for(const count of (stress?[100000]:[100,774,1000,10000,30000,100000])){
     const cx=await browser.newContext({viewport:{width:1920,height:1080},baseURL:'http://127.0.0.1:'+port});
     const page=await cx.newPage();
     const landing=async()=>{

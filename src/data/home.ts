@@ -7,6 +7,9 @@ export interface LibraryDestination {
   kind: LibraryKind;
   artwork?: string;
   customArtwork?: string;
+  preferenceKey?:string;
+  categoryArt?:string;
+  categoryPosition?:[number,number];
   mixed?: boolean;
   itemIds?: ReadonlySet<string>;
   allowed?: boolean;

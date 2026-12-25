@@ -54,7 +54,7 @@ export class JellyfinCatalog {
       if(!raw||!name||!kind)continue;
       const id=this.remember(raw,scopeType[kind]??'Movie,Series');
       this.libraryRaw.set(id,raw);
-      libraries.push({id,name,kind,customArtwork:this.image(view,'Primary',id,'cover'),mixed:['mixed','folders','unknown',''].includes(text(view.CollectionType).toLowerCase())});
+      libraries.push({id,name,kind,preferenceKey:createHash('sha256').update([serverId,userId,raw].join(':')).digest('hex').slice(0,32),customArtwork:this.image(view,'Primary',id,'cover'),mixed:['mixed','folders','unknown',''].includes(text(view.CollectionType).toLowerCase())});
     }
     if(capabilities.has('live'))libraries.push({id:'live',name:'Live TV',kind:'live'});
     this.session={version,account,libraries,playback:capabilities.has('plays')};
@@ -160,9 +160,13 @@ export class JellyfinCatalog {
     const total=number(raw.TotalRecordCount)??offset+items.length;
     return {items:cards,total,next:items.length&&offset+items.length<total?offset+items.length:null};
   }
-  private shelf(path:string,query:Record<string,string>,offset:number,signal:AbortSignal,scope?:string){
-    return this.request(path,{...this.fields(),enableTotalRecordCount:'true',...query,startIndex:String(offset)},signal)
-      .then(raw=>this.items(raw,offset,scope));
+  private async shelf(path:string,query:Record<string,string>,offset:number,signal:AbortSignal,scope?:string):Promise<CatalogPage>{
+    const started=performance.now();
+    const data=await this.request(path,{...this.fields(),enableTotalRecordCount:'true',...query,startIndex:String(offset)},signal);
+    const retrieved=performance.now();
+    const page=this.items(data,offset,scope);
+    page.timing={retrievalMs:Math.round(retrieved-started),normalizationMs:Math.round(performance.now()-retrieved)};
+    return page;
   }
   private scoped(query:URLSearchParams):{parentId?:string;type:string;live:boolean}{
     const library=query.get('library')??'';
@@ -190,7 +194,7 @@ export class JellyfinCatalog {
     const collection=query.get('collection');
     if(collection)await this.authorize(collection,signal);
     const search=text(query.get('search'),150);
-    const size=query.get('rail')==='1'?'24':'48';
+    const size=query.get('rail')==='1'||query.get('group')==='genre'&&start===0?'24':'48';
     const rail=query.get('rail');
     const mediaType=rail==='movies'||rail==='added-movies'?'Movie':rail==='series'||rail==='added-series'?'Series':scope.type;
     if(scope.live)return this.shelf('LiveTv/Channels',{limit:size,addCurrentProgram:'true',sortBy:'SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'},start,signal);
@@ -205,6 +209,14 @@ export class JellyfinCatalog {
     ] as const){
       const value=text(query.get(local),140);
       if(value&&valid.test(value)&&(this.session.version.startsWith('12.')||!['audio','subtitle'].includes(local)))final[remote]=value;
+    }
+    for(const [local,remote,levels] of [
+      ['community','minCommunityRating',[5,6,7,8,9]],
+      ['critic','minCriticRating',[40,50,60,70,80,90]],
+      ['resolution','minHeight',[720,1080,2160]]
+    ] as const){
+      const value=Number(query.get(local));
+      if((levels as readonly number[]).includes(value))final[remote]=String(value);
     }
     const genreId=query.get('genreId');
     if(genreId){
@@ -409,7 +421,7 @@ export class JellyfinCatalog {
     }
     if(cached){this.imageCache.delete(variant);this.imageCacheBytes-=cached.data.length;}
     const entry=this.entries.get(image.owner);
-    const thumbnail=width===96&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
+    const thumbnail=width<=320&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
     const read=(active:AbortSignal)=>this.variants.read(variant,active,shared=>this.readImage(image,width,shared));
     let result:RawImage;
     if(thumbnail){

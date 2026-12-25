@@ -29,6 +29,7 @@ export interface CatalogPage {
   items:CatalogCard[];
   next:number|null;
   total:number;
+  timing?:{retrievalMs:number;normalizationMs:number};
 }
 export interface CatalogEdition {id:string;title:string;resolution?:number;audio:string[];subtitles:string[];}
 export interface CatalogDetails {

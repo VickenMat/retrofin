@@ -140,7 +140,7 @@ test('directional remote changes Sort and Back returns to its trigger',async({pa
   await page.addInitScript(()=>localStorage.setItem('retrofin:settings',JSON.stringify({mode:'tenfoot'})));
   await openHome(page);
   await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Movies'}).click();
-  const trigger=page.locator('[data-library-panel="sort"]');
+  const trigger=page.locator('[data-library-panel="filters"]');
   await trigger.click();
   const sort=page.locator('[data-library-sort]');
   await sort.focus();

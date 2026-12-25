@@ -31,7 +31,7 @@ export function parseManifest(value: unknown, mediaId: string, scoped = false, a
       throw new Error(`Invalid ${key} texture`);
     }
   }
-  if(m.revision!==undefined&&(typeof m.revision!=='string'||!(/^[a-f0-9]{24}$/).test(m.revision)))throw new Error('Invalid artwork revision');
+  if(m.revision!==undefined&&(typeof m.revision!=='string'||!(scoped? /^[a-f0-9]{24}$/ : /^[A-Za-z0-9_-]{16,64}$/).test(m.revision)))throw new Error('Invalid artwork revision');
   if (!Array.isArray(m.alternates) || typeof m.suggestedCase !== 'string' || typeof m.acquisitionStatus !== 'string' || (m.authenticity != null && typeof m.authenticity !== 'string')) throw new Error('Incomplete artwork manifest');
   if (m.provenance != null && (typeof m.provenance !== 'object' || typeof (m.provenance as Record<string,unknown>).provider !== 'string' || typeof (m.provenance as Record<string,unknown>).hash !== 'string' || typeof (m.provenance as Record<string,unknown>).acquiredAt !== 'string')) throw new Error('Invalid artwork provenance');
   for(const alternate of m.alternates) {

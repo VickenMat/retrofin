@@ -1,3 +1,4 @@
+import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 import {SharedReads} from '../navigation/sharedReads.ts';
 import { requestLifetime } from '../navigation/requestLifetime.ts';
 import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from './types.ts';
@@ -27,7 +28,13 @@ export class CatalogClient {
       const response=await fetch('/catalog-api'+path,{method:input?'POST':'GET',credentials:'same-origin',cache:'no-store',
         headers:input?{'content-type':'application/json'}:undefined,body:input?JSON.stringify(input):undefined,signal:request.signal});
       if(!response.headers.get('content-type')?.includes('application/json'))throw new ConnectionError(503,'Open the integrated RetroFin preview to connect to Jellyfin.');
+      const tracked=/^\/(items\?|item\/)/.test(path);
+      if(tracked)navigationMetrics.mark('catalog');
       const payload=await response.json();
+      if(tracked){
+        navigationMetrics.mark('normalized');
+        if(payload?.timing)navigationMetrics.server(payload.timing);
+      }
       if(!response.ok)throw new ConnectionError(response.status,typeof payload?.error==='string'?payload.error:'The catalog request failed.');
       return payload as T;
     }catch(error){
@@ -36,9 +43,13 @@ export class CatalogClient {
     }finally{request.dispose();}
   }
 
-  private read<T>(path:string,signal:AbortSignal):Promise<T>{
+  cachedItems(params:URLSearchParams):CatalogPage|undefined{
+    const hit=this.cache.get('/items?'+params);
+    return hit&&hit.expires>Date.now()?hit.value as CatalogPage:undefined;
+  }
+  private read<T>(path:string,signal:AbortSignal,refresh=false):Promise<T>{
     const hit=this.cache.get(path);
-    if(hit&&hit.expires>Date.now()){
+    if(!refresh&&hit&&hit.expires>Date.now()){
       this.hits++;
       this.cache.delete(path);this.cache.set(path,hit);
       return Promise.resolve(hit.value as T);
@@ -48,7 +59,7 @@ export class CatalogClient {
       const value=await this.request<T>(path,active);
       if(!active.aborted){
         this.cache.set(path,{expires:Date.now()+20_000,value});
-        while(this.cache.size>18)this.cache.delete(this.cache.keys().next().value!);
+        while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
       }
       return value;
     }) as Promise<T>;
@@ -66,7 +77,7 @@ export class CatalogClient {
     const entry=this.cache.get(this.suggestionPath(query));
     return entry&&entry.expires>Date.now()?entry.value as CatalogPage:undefined;
   }
-  items(params:URLSearchParams,signal:AbortSignal){return this.read<CatalogPage>('/items?'+params,signal);}
+  items(params:URLSearchParams,signal:AbortSignal,refresh=false){return this.read<CatalogPage>('/items?'+params,signal,refresh);}
   facets(params:URLSearchParams,signal:AbortSignal){return this.read<Facets>('/facets?'+params,signal);}
   detail(id:string,signal:AbortSignal){return this.read<CatalogDetails>('/item/'+encodeURIComponent(id),signal);}
   supplement(id:string,signal:AbortSignal){return this.read<CatalogSupplement>('/supplement/'+encodeURIComponent(id),signal);}

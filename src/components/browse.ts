@@ -21,7 +21,7 @@ export interface BrowseOptions {
   overrides: Record<string, Format>;
   focusedKey: string | null;
   collectionId: string | null;
-  watched: ReadonlySet<string>; homeOrder: HomeSection[]; libraries: LibraryDestination[]; library?:LibraryDestination; prefs:LibraryPrefs; panel:LibraryPanel|null; wallLimit:number; wallStart:number; artwork?:ReadonlyMap<string,string>; allGenres?:boolean; genreOverrides?:Record<string,string>; capacity:number; genreShelves?:GenreShelves;
+  watched: ReadonlySet<string>; homeOrder: HomeSection[]; libraries: LibraryDestination[]; library?:LibraryDestination; prefs:LibraryPrefs; draft?:LibraryPrefs; panel:LibraryPanel|null; wallLimit:number; wallStart:number; artwork?:ReadonlyMap<string,string>; allGenres?:boolean; genreOverrides?:Record<string,string>; capacity:number; genreShelves?:GenreShelves;
 }
 
 function heading(label: string, section: BrowseSection, viewAll = true): string {
@@ -50,9 +50,10 @@ function continueRow(items:Title[], view:View, row:number, tabs:Record<string,nu
   </section>`;
 }
 export function destinationCard(library:LibraryDestination,tabs:Record<string,number>,useCustom=false):string {
-  const key=`libraries:${library.id}`, label=escapeHtml(library.name), artwork=mediaImage((useCustom?library.customArtwork:undefined)??library.artwork??demoLibraries.find(entry=>entry.kind===library.kind)?.artwork);
+  const key=`libraries:${library.id}`, label=escapeHtml(library.name), artwork=library.categoryArt??mediaImage((useCustom?library.customArtwork:undefined)??library.artwork??demoLibraries.find(entry=>entry.kind===library.kind)?.artwork);
+  const position=library.categoryPosition?.map(value=>value+'%').join(' ')??'50% 50%';
   const namedArt=demoLibraries.some(entry=>entry.artwork===artwork && entry.name===library.name);
-  return `<button class="media-card browse-target library-case" data-library="${escapeHtml(library.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${label} library"><span class="case-shell dvd"><span class="library-sleeve library-${library.kind}">${artwork?`<img src="${escapeHtml(artwork)}" alt="" loading="lazy" draggable="false">`:''}${namedArt?'':`<strong>${label}</strong>`}</span></span><span class="card-meta"><strong>${label}</strong></span></button>`;
+  return `<button class="media-card browse-target library-case" data-library="${escapeHtml(library.id)}" data-focus-key="${escapeHtml(key)}" tabindex="${tabs[key]??-1}" aria-label="Open ${label} library"><span class="case-shell dvd"><span class="library-sleeve library-${library.kind}">${artwork?`<img src="${escapeHtml(artwork)}" alt="" loading="lazy" draggable="false" style="object-position:${position}">`:''}${namedArt?'':`<strong>${label}</strong>`}</span></span><span class="card-meta"><strong>${label}</strong></span></button>`;
 }
 function collectionCard(collection:Collection,tabs:Record<string,number>,permitted:(item:Title)=>boolean,view:View='cover'):string {
   const key='collections:'+collection.id;
@@ -75,12 +76,11 @@ function destinationToolbar(prefs:LibraryPrefs,kind:'collections'|'live',entries
 const groupLabels:Record<GroupBy,string>={genre:'Genre',decade:'Decade',year:'Year',studio:'Studio',director:'Director',franchise:'Collection',none:'None'};
 export type LibraryPanel = 'sort'|'filters'|'more';
 
-function libraryControls(items:Title[],prefs:LibraryPrefs,context:QueryContext,panel:LibraryPanel|null,library:'movies'|'series') {
+function libraryControls(items:Title[],prefs:LibraryPrefs,context:QueryContext,panel:LibraryPanel|null,library:'movies'|'series',draft=prefs) {
   const active=Object.entries(prefs.filters).flatMap(([key,values])=>(values||[]).map(value=>({key:key as FilterKey,value})));
   const count=active.length+Number(Boolean(prefs.genre||prefs.groupValue))+Number(Boolean(prefs.alpha));
-  const order=prefs.sortBy==='name'?(prefs.descending?'Z–A':'A–Z'):sortLabels[prefs.sortBy];
   const toolbar=`<div class="library-controls" role="group" aria-label="Library controls">
-    <button data-library-panel="sort" aria-haspopup="dialog" aria-label="Sort: ${order}">Sort <small>${order}</small></button>
+    <button data-toggle-az aria-pressed="${prefs.groupBy==='none'}" aria-label="Alphabetical A-Z">A-Z</button>
     <button data-library-panel="filters" data-filter-toggle aria-haspopup="dialog" class="${count?'active':''}">Filters${count?` <b>${count}</b>`:''}</button>
     <button data-library-panel="more" aria-haspopup="dialog" aria-label="More library actions">⋯</button>
   </div>`;
@@ -94,12 +94,16 @@ function libraryControls(items:Title[],prefs:LibraryPrefs,context:QueryContext,p
       <div class="jump-letters" role="group" aria-label="Jump to letter">${[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(letter=>`<button data-alpha="${letter}" ${letters.has(letter)?'':'disabled'}>${letter}</button>`).join('')}</div>`;
   }else if(panel==='filters'){
     const choices=filterOptions(items,context);
-    content=`<div class="filter-grid">${filterKeys.filter(key=>choices[key]?.length||prefs.filters[key]?.length).map(key=>{
-      const values=[...new Set([...(choices[key]??[]),...(prefs.filters[key]??[])])];
-      return `<fieldset><legend>${filterLabels[key]}</legend>${values.map(value=>`<label><input type="checkbox" data-library-filter="${key}" value="${escapeHtml(value)}" ${(prefs.filters[key]||[]).includes(value)?'checked':''}/> ${escapeHtml(value)}</label>`).join('')}</fieldset>`;
-    }).join('')}</div>${count?'<button data-reset-filters>Clear all</button>':''}`;
+    const letters=new Set(items.map(item=>item.name.replace(/^The /i,'').charAt(0).toUpperCase()));
+    content=`<label>Order <select data-library-sort>${Object.entries(sortLabels).filter(([key])=>library==='series'||!['dateShowAdded','dateEpisodeAdded'].includes(key)).map(([key,label])=>`<option value="${key}" ${draft.sortBy===key?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label>Direction <select data-demo-filter-direction><option value="asc">Ascending</option><option value="desc" ${draft.descending?'selected':''}>Descending</option></select></label>
+      <label>Title starts with <select data-filter-letter><option value="">Any</option>${[...letters].filter(letter=>/^[A-Z]$/.test(letter)).sort().map(letter=>`<option ${draft.alpha===letter?'selected':''}>${letter}</option>`).join('')}</select></label>
+      <div class="filter-grid">${filterKeys.filter(key=>choices[key]?.length||draft.filters[key]?.length).map(key=>{
+      const values=[...new Set([...(choices[key]??[]),...(draft.filters[key]??[])])];
+      return `<fieldset><legend>${filterLabels[key]}</legend>${values.map(value=>`<label><input type="checkbox" data-library-filter="${key}" value="${escapeHtml(value)}" ${(draft.filters[key]||[]).includes(value)?'checked':''}/> ${escapeHtml(value)}</label>`).join('')}</fieldset>`;
+    }).join('')}</div><div class="filter-actions"><button data-reset-filter-draft>Reset</button><button data-cancel-filters>Cancel</button><button data-apply-filters>Apply filters</button></div>`;
   }else if(panel==='more'){
-    content=`<label>Group <select data-library-group>${Object.entries(groupLabels).map(([key,label])=>`<option value="${key}" ${prefs.groupBy===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Cases per shelf <select data-shelf-capacity>${[0,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${prefs.casesPerShelf===n?'selected':''}>${n||'Auto'}</option>`).join('')}</select></label><div class="catalog-actions"><button data-play-all>Play all (demo)</button><button data-shuffle>Shuffle (demo)</button></div>`;
+    content=`<button data-edit-category>Edit category</button><label>Group <select data-library-group>${Object.entries(groupLabels).map(([key,label])=>`<option value="${key}" ${prefs.groupBy===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Cases per shelf <select data-shelf-capacity>${[0,2,3,4,5,6,7,8].map(n=>`<option value="${n}" ${prefs.casesPerShelf===n?'selected':''}>${n||'Auto'}</option>`).join('')}</select></label><div class="catalog-actions"><button data-play-all>Play all (demo)</button><button data-shuffle>Shuffle (demo)</button></div>`;
   }
   const label={sort:'Sort',filters:'Filters',more:'More library actions'}[panel];
   return {toolbar,chips,dialog:`<dialog class="library-panel" data-current-panel="${panel}" aria-labelledby="library-panel-title"><header><h2 id="library-panel-title">${label}</h2><button data-close-library aria-label="Close ${label}">×</button></header><div class="library-panel-content">${content}</div></dialog>`};
@@ -111,7 +115,7 @@ export function renderWall<T>(items:readonly T[],start:number,limit:number,capac
     const chunk=items.slice(index,Math.min(index+capacity,count));
     rows+=`<section class="browse-row wall-shelf shelf-section" data-row="${(index-start)/capacity}" aria-label="Cases ${index+1} to ${index+chunk.length}"><div class="shelf-niche"><div class="wall-track view-${view}" style="--shelf-capacity:${capacity}">${chunk.map(renderCard).join('')}</div><div class="shelf-surface"></div><div class="shelf-edge"></div></div></section>`;
   }
-  return rows?`${start>0?'<button class="load-more" data-wall-previous>Show previous cases</button>':''}<div class="collection-wall">${rows}</div>${count<items.length?`<button class="load-more" data-load-more>Show more cases · ${count} of ${items.length}</button>`:''}`:'';
+  return rows?`${start>0?'<div data-wall-previous aria-hidden="true"></div>':''}<div class="collection-wall">${rows}</div>${count<items.length?'<div data-load-more aria-hidden="true"></div>':''}`:'';
 }
 export function browseView(options: BrowseOptions): string {
   const {section,query,favorites,watched,overrides,focusedKey,collectionId,homeOrder,panel,wallStart,wallLimit,library,libraries,features}=options;
@@ -123,7 +127,7 @@ export function browseView(options: BrowseOptions): string {
   const isLibrary=Boolean(options.relatedFrom||search||section==='movies'||section==='series'||section==='favorites'||collection);
   const prefs=options.prefs;
   const rating=ratingMark(prefs.sortBy);
-  const context:QueryContext={favorites,watched,artwork:options.artwork,overrides,allGenres:options.allGenres,genreOverrides:options.genreOverrides};
+  const context:QueryContext={favorites,watched,artwork:options.artwork,overrides,allGenres:options.allGenres,genreOverrides:options.genreOverrides&&Object.keys(options.genreOverrides).length?options.genreOverrides:undefined};
   const scope=new Map<Title['kind'],readonly LibraryDestination[]>([
     ['movie',libraries.filter(entry=>entry.kind==='movies'||entry.mixed)],
     ['series',libraries.filter(entry=>entry.kind==='series'||entry.mixed)]
@@ -224,7 +228,7 @@ export function browseView(options: BrowseOptions): string {
     if(series.length)rows+=physicalRow('series','TV Shows','series',series.slice(0,60),options.view,1,tabs,overrides,'box-set-card',options.view==='showcase'?featureRow(features,'series',series,overrides,focusedKey):'');
   }
   const count=destination?entries.length:isLibrary?filtered.length:source.length;
-  const libraryUi=isLibrary?libraryControls(source,prefs,context,panel,section==='series'?'series':'movies'):null;
+  const libraryUi=isLibrary?libraryControls(source,prefs,context,panel,section==='series'?'series':'movies',options.draft):null;
   const controls=isLibrary||destination||!home
     ?`<div class="collection-head"><div><h1 tabindex="-1">${escapeHtml(title)} <span class="count">${count} ${count===1?'title':'titles'}</span></h1></div>${libraryUi?.toolbar??''}</div>`:'';
   return `<main id="main" class="home immersive-home ${wall&&prefs.view!=='showcase'?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${controls}${libraryUi?.chips??(destination?destinationToolbar(prefs,destination,entries):'')}${rows||'<div class="empty-state"><h2>No media found</h2><p>Try another view or filter.</p></div>'}</div><div class="room-floor" aria-hidden="true"></div>${libraryUi?.dialog??''}</main>`;

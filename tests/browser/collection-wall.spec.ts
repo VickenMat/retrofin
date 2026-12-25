@@ -1,3 +1,4 @@
+import {stepDemoWall} from './library-controls';
 import { expect, test, type Page } from '@playwright/test';
 import type { LibraryDestination } from '../../src/data/home.ts';
 
@@ -18,8 +19,9 @@ test('the default Home opens full libraries and keeps release and resume shelves
   await expect(page.locator('.library-shortcuts')).toHaveCount(0);
   expect(await page.locator('.view-all').evaluateAll(nodes=>nodes.every(node=>node.textContent?.trim()==='View all'))).toBe(true);
   await page.getByRole('button',{name:'Open Movies library',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Sort: A–Z'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Alphabetical A-Z'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Cover view'})).toBeVisible();
+  await page.getByRole('button',{name:'Alphabetical A-Z'}).click();
   const cases=page.locator('.wall-track [data-open]');
   await expect(cases.first()).toHaveAttribute('data-open','borrowed-time');
 });
@@ -40,6 +42,7 @@ test('custom library labels and restricted access apply to navigation, the wall 
   await expect(page.locator('[data-shelf=live]')).toHaveCount(0);
   await page.getByRole('button',{name:'Open Late Shift library'}).click();
   await expect(page.getByRole('heading',{name:'Late Shift',level:1})).toBeVisible();
+  await page.getByRole('button',{name:'Alphabetical A-Z'}).click();
   expect(await page.locator('.wall-track [data-open]').evaluateAll(cards=>cards.map(card=>card.getAttribute('data-open')))).toEqual(['night-drive','last-broadcast']);
   await page.evaluate(()=>history.pushState({},'','#atlas-house'));
   await page.evaluate(()=>window.dispatchEvent(new PopStateEvent('popstate')));
@@ -83,7 +86,7 @@ for(const {width,height} of [{width:1440,height:900},{width:1920,height:1080},{w
     await expect(rows.first().locator('.media-card').nth(1)).toBeFocused();
     const gap=await rows.first().locator('.case-shell').first().evaluate(shell=>shell.getBoundingClientRect().top-shell.closest('.wall-track')!.getBoundingClientRect().top);
     expect(gap).toBeGreaterThan(0);
-    await page.locator('[data-load-more]').click();
+    await stepDemoWall(page);
     await expect(page.locator('.wall-track .browse-target').nth(48)).toBeFocused();
   });
 }
@@ -145,13 +148,12 @@ test('the wall keeps its sorted order and a bounded window through forward and p
   await page.evaluate(()=>{
     (window as Window&{__retrofinBenchmark:{setSyntheticCount:(count:number)=>void}}).__retrofinBenchmark.setSyntheticCount(320);
   });
-  const more=page.locator('[data-load-more]');
-  for(let i=0;i<4;i++)await more.click();
+  for(let i=0;i<4;i++)await stepDemoWall(page);
   const items=page.locator('.wall-track [data-open]');
   await expect(items).toHaveCount(144);
   await expect(items.first()).toHaveAttribute('data-open','synthetic-96');
   await expect(page.locator('.wall-track :focus')).toHaveAttribute('data-open','synthetic-192');
-  await page.locator('[data-wall-previous]').click();
+  await stepDemoWall(page,false);
   await expect(items.first()).toHaveAttribute('data-open','synthetic-48');
   await expect(page.locator('.wall-track :focus')).toHaveAttribute('data-open','synthetic-48');
 });
