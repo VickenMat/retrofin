@@ -44,3 +44,9 @@ Spines keep the same case geometry with smaller gaps and differentiated plastic 
 The authorized Primary image has priority. If it is missing, the adapter can use an authorized Thumb or backdrop. Landscape-only artwork is contained inside the upper part of a portrait sleeve. The lower part holds the full title and verified year on a background sampled from the decoded image. Crop, tone and text are presentation choices local to RetroFin. The Jellyfin files are untouched.
 
 The room's existing scroll padding, case lift and top-of-shelf clearance remain. The shelf lip sits closer to the case baseline. The viewport still calculates the number of whole cases, with three default complete rows when height permits.
+
+## Live Epsilon approved surfaces
+
+Connected shelves and the selected case resolve approved front, back, spine, disc and paper insert independently from the current item and edition. Shelf images load within the nearby scroll window. The authorized Jellyfin poster remains visible until an approved front decodes. Approved spine images retain their lettering, while the fallback spine and focus preview carry the canonical title. The selected case retains its existing one-turn opening sequence and is retextured in place when approved art changes.
+
+The CSS viewer uses tighter joints at the outer edges, with the paper under the lid clips and the printed disc fitted to the tray. The Jellyfin backdrop remains visible on the left of the desktop view, with a darker gradient behind the details. The renderer keeps the CSS 3D geometry, shelf stance, cast shadows and 200 ms hover lift. The isolated gallery includes the fixture case at eight angles and a silent inspection recording. It uses synthetic art.

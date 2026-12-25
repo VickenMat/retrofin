@@ -140,3 +140,31 @@ CE-13 retains the authorized v1 manifest and texture contract. RetroFin reads in
 The optional provider bridge remains server-side. Every response uses the current viewer's item access, even for cached Jellyfin variants and 304 responses. The 96px Primary thumbnail uses the same single viewer scope for both concurrent upstream reads and publishes no image bytes until the independent item check completes. Pending image jobs are tied to their browser request and viewer session.
 
 The report and screenshots use an isolated 774-record fixture, synthetic artwork and browser-emulated viewports. The owner reported the real 774-title CE-13 synchronization. This assignment could not access an existing authenticated review tab, so live browse performance, current pilot approval delivery and physical-device behavior remain unverified.
+
+## Live Epsilon artwork review
+
+The port 5175 review gateway was running without a delegated Cover Engine connection. A scoped probe on that gateway returned `coverArtwork: false` and a manifest 404 while the separate Cover Engine health endpoint answered. A healthy Cover Engine process alone does not enable the connected-catalog bridge. The real Dune approval, normalized Jellyfin identity and selected edition still need verification in the existing authorized session.
+
+### Operator setup
+
+Use the existing Cover Engine read-grant configuration. Configure the RetroFin process environment or put these three settings in the ignored `.env.artwork.local` in the integration worktree. Replace the example values locally.
+
+```dotenv
+RETROFIN_COVER_ENGINE_URL=http://127.0.0.1:3210
+RETROFIN_COVER_ENGINE_JELLYFIN_SERVER_ID=<same stable server ID as the synchronized Jellyfin catalog>
+RETROFIN_COVER_ENGINE_GRANT_SECRET_FILE=<absolute path to the existing shared read-grant key file>
+```
+
+The secret file must resolve outside the worktree. It must contain the same delegated key Cover Engine reads from `COVER_ENGINE_ARTWORK_GRANT_SECRET_FILE`. Keep that file private and provide only its path to the launcher. Use the authorized Cover Engine operator to provision the delegated key if the deployment does not yet have one. Restart the RetroFin integration preview after configuring it. `/catalog-api/artwork-status` returns only whether the bridge is configured. After sign-in, Profile separately shows whether the current Jellyfin server matches the configured server. Neither check alone confirms that Cover Engine accepts the grant.
+
+### Verify the approved case
+
+1. Open http://127.0.0.1:5175/ and reconnect through **Settings → Profile → Jellyfin connection** using the existing Movies-only account. The gateway keeps its session in memory, so a restart requires reconnecting. Keep credentials in the application's sign-in form.
+2. Confirm Profile shows **delegated bridge configured**. Search for **Dune: Part Two** and open the title.
+3. In **More actions and media info → Case artwork**, choose **Refresh case artwork**. If the approval in Cover Engine belongs to a named edition, select that exact edition in RetroFin. Use the default when the approval belongs to the default case. Check that the spine, back, disc and insert each show **Approved** and display a surface revision. **Selected** means RetroFin received an approved reference and has yet to confirm the displayed image decoded.
+4. Rotate the case to check the back and spine. Open the lid to check the paper under the clips and the printed disc. Compare the displayed surfaces against the authorized Cover Engine preview for the same item and edition. The revision displayed by RetroFin fingerprints the selected CE-14 references and metadata. CE-14 does not publish a matching revision field in the v1 response.
+5. Return to the library and check Cover, Spine and Showcase. Reopen Dune or reload the current page and confirm the approved surfaces and chosen edition. Following an authorized replacement, revisit Dune or use **Refresh case artwork**. Check that the replaced surface revision changes and unchanged surfaces keep their revisions. Do not start playback for this review.
+
+The gateway uses the connected Jellyfin user to check item access and maps edition handles back to that title before requesting CE-14 v1. It revalidates a manifest before returning `304`, and Cover Engine independently authorizes each texture request. Each surface has its own versioned URL. The backend retains a selection for up to five seconds to coalesce texture reads. Browser manifest caching is bounded and held in memory, with no persisted manifests or protected artwork. Logout and session expiry clear the app's artwork caches. An already displayed image can remain visible until the page revalidates. Further protected delivery requires current permission.
+
+The scoped automated test uses the exact CE-14 source at `db3b09454d91cb6997aadb6a9653644c6312a9e8` with synthetic Jellyfin identities and generated fixture artwork. It checks refresh, an open-case replacement, independent insert and disc approval, edition persistence, shelf consistency, Disc Launch texture selection, and permission revocation. The live session and artwork were unavailable to the test browser.

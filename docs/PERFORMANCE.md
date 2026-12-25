@@ -384,3 +384,26 @@ Both builds reproduced the long interval on the first scroll frame immediately a
 The 180-round Delta stress run held at 160 mounted cases. Sampled heap ranged from 31.30 to 32.39 MB, with 20.6 ms p95 for repeated detail round trips. Heap excludes decoded images and GPU memory. Compressed production JavaScript went from 54.31 to 56.98 KB and CSS from 33.14 to 34.33 KB.
 
 Use `scripts/live-gamma-journey.mts` with `RETROFIN_BENCH_PORT` for the matched end-to-end trace, and `scripts/live-beta-profile.mjs` for the large-catalog profile. Neither profiler requires a live server or persists viewer credentials.
+
+## Live Epsilon approved artwork delivery
+
+The first comparison used the same Movies-only loopback fixture, 55 ms metadata delay and 85 ms image delay in both builds. The second enabled the same archived CE-14 instance and approved synthetic Dune textures for both builds. Each cold or warm group has six Chrome samples. Values are p50 / p95 in milliseconds. With six samples, nearest-rank p95 also equals the worst observed value.
+
+| Milestone | Delta cold | Epsilon cold | Delta warm | Epsilon warm |
+| --- | ---: | ---: | ---: | ---: |
+| First search result | 245.8 / 260.4 | 244.5 / 245.7 | 2.4 / 2.6 | 2.6 / 4.2 |
+| First decoded search poster | 335.6 / 340.0 | 327.7 / 335.0 | 5.4 / 5.6 | 5.6 / 8.8 |
+| Details shell, Jellyfin only | 59.1 / 64.6 | 53.1 / 55.2 | 30.5 / 30.9 | 30.3 / 40.4 |
+| Details shell with CE-14 | 51.0 / 59.8 | 47.6 / 55.2 | 42.7 / 43.9 | 42.5 / 44.0 |
+| Decoded back | 76.9 / 80.3 | 75.2 / 76.1 | 59.5 / 61.1 | 42.5 / 44.0 |
+| Decoded spine | 80.7 / 94.9 | 75.2 / 76.1 | 59.5 / 61.1 | 42.5 / 44.1 |
+| Decoded printed disc | 87.3 / 94.9 | 75.3 / 92.3 | 59.5 / 61.1 | 42.5 / 44.1 |
+| Decoded paper insert | 87.3 / 94.9 | 73.8 / 76.1 | 59.5 / 61.1 | 42.5 / 44.1 |
+
+Cold Jellyfin-only medians stayed at six requests and 4,689 bytes. Warm medians were zero, with one additional 353-byte request in the slowest Epsilon sample. Connected Dune details issued one manifest request per visit in both builds. The broader cold connected journey rose from four to eight median texture requests and from 17.6 to 29.2 kB of artwork-route transfer as visible shelves began loading approved fronts. Warm transfer fell from 4.64 to 0.30 kB. All six warm Epsilon visits revalidated conditionally and downloaded no textures. The runtime diagnostic exports aggregate manifest cache hits and revalidations per session.
+
+Median cold connected JS heap rose from 5.61 to 6.43 MB. Warm median heap fell from 6.98 to 6.49 MB. The sampled mounted decoded RGBA estimate stayed at 3.52 MB. This estimate uses decoded image dimensions and excludes GPU allocations and unmounted images. Sampled case frame p95 was 16.7–16.8 ms. The production catalog, real Dune texture sizes, network variability and physical hardware remain unmeasured.
+
+At 100,000 synthetic titles the initial wall was 41.1 ms on Delta and 42.9 ms on Epsilon. Grouping was 43.2 and 44.2 ms respectively, with 160 mounted cases in both runs and 16.8 / 16.7 ms active frame p95. In three isolated immediate scroll trials after three consecutive rebuilds, first-frame intervals were 150.0–150.1 ms on Delta and 150.0–166.6 ms on Epsilon. The scroll calls took 0.4–0.6 ms. Waiting six browser composition frames held every sampled interval to 16.8 ms or lower in both builds. The evidence localizes the delay to the immediate rebuild-to-scroll transition. The exact paint and compositor costs remain open. Epsilon's 180-round stress run kept 160 cases mounted, used 31.21–32.07 MB of sampled JS heap and measured a 22.2 ms navigation p95.
+
+The compressed production entry grew from 56.98 to 59.09 kB of JavaScript and from 34.33 to 34.73 kB of CSS. Diagnostics is a separate 1.03 kB compressed chunk loaded on demand.

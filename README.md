@@ -15,7 +15,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Delta, open the integration preview at http://127.0.0.1:5175/. See the [review guide](docs/INTEGRATION.md#live-delta-review) and [measured performance](docs/PERFORMANCE.md#live-delta-poster-delivery).
+For Live Epsilon, open the integration preview at http://127.0.0.1:5175/. See the [artwork review guide](docs/INTEGRATION.md#live-epsilon-artwork-review) and [measured performance](docs/PERFORMANCE.md#live-epsilon-approved-artwork-delivery).
 
 ## What is here
 
