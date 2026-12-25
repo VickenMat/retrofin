@@ -1,21 +1,23 @@
 # Settings and profiles
 
-Settings are arranged into Profile, Display, Home, Playback, Subtitles, Accessibility, Remote control, Appearance, Browsing, Animations, Performance, TV Mode, Artwork and Advanced. Settings provide a local browser profile. Display and Appearance control case dimensions, density, theme, branding, shelf materials and lighting. Home lets the user add, hide, restore and reorder sections. Browsing defines defaults for new libraries and supports per-library overrides. Advanced provides confirmation before restoring local defaults.
+RetroFin saves display and browsing preferences in the local browser. Use the Settings button in the top bar.
 
-Performance uses 192px initial Cover Engine art and 640px selected art and suppresses room photography. Balanced uses 400px initial and 1280px selected art. Showcase uses 640px initial and 1280px selected art. Animation intensity, hover, automatic rotation, automatic opening and Disc Launch are independent preferences. System reduced motion takes priority. Remote control can reveal focused cases immediately. Artwork offers a poster fallback for title backgrounds.
+| Category | What it controls |
+| --- | --- |
+| Account & server | Read-only Jellyfin sign-in, connection testing, sign-out, and Cover Engine status. After expiration, the server address is available for reconnecting. |
+| Appearance | Theme, branding, shelf material and light, case plastic color, backdrop quality, and poster fallback. Case material leaves the package dimensions and approved print in place. |
+| Browsing | Default Cover, Spine, or Showcase, Genre or A–Z, 100, 200, or 500 titles per page, one to five shelves per genre, case size, and shelf spacing. It also contains Home section order and local category names and photos. |
+| Playback | Off, Quick, or Cinematic Disc Launch. Native Jellyfin handles playback and controls audio tracks, subtitles, and streaming quality. |
+| Performance & storage | Eco, Balanced, and Ultra presets, shelf image quality, nearby prefetch, and the owner-enabled poster cache. |
+| Accessibility & controls | Static cases, automatic rotation and opening, hover lift, focus behavior, desktop or 10-Foot presentation, and motion settings. The operating system’s reduced-motion preference takes priority. |
+| Advanced | Diagnostics, fictional case overrides, session-local wrap inspection, and settings export, import, and reset. |
 
-Profile, Playback, Subtitles and Remote control explain the connection requirements for delegated features. Dashboard, Metadata Manager, Quick Connect and Sign Out are labelled connection-required actions in the current Profile menu. The browser maintains favorites and watched state within the demo session.
+The top bar changes the current view. The default view in Browsing applies on a new load. Existing library page-size selections take precedence over the newly saved default. Local category editing can also be opened from the library controls.
 
-## Jellyfin Web audit
+The versioned settings export contains display and browsing defaults and Home order. Credentials, the server address, automatic preparation consent, viewer-scoped IDs, private category photos, caches and diagnostic traces stay outside the export. Imported values are validated. Resetting preferences leaves the authenticated Jellyfin session in place and stops an active automatic poster job.
 
-Theme, branding, local Home order, layout, hover, case animation and focus motion belong to RetroFin. Jellyfin supplies access to libraries, server administration, credentials and Quick Connect. Dashboard and Metadata Manager need a connected, permitted account. Sign Out needs an authenticated session. [Managing users](https://jellyfin.org/docs/general/server/users/adding-managing-users/) · [Quick Connect](https://jellyfin.org/docs/general/server/quick-connect/)
+The poster job is available when the preview owner enables it. The browser can start it explicitly or opt in to preparation on connection. Pause and Resume retain in-process progress. Cancel stops the current job and keeps existing cached images. An opted-in reconnect can prepare missing or changed posters again. The disk limit applies to cached payload and the engine removes expired and least-recently-used images. Decoded images remain in the browser’s bounded mounted shelf window. See the [integration guide](INTEGRATION.md#live-kappa-review).
 
-The local player remains simulated. Playback quality, audio and subtitle defaults, device profiles and transcoding belong to the future playback adapter and the server. RetroFin currently exposes motion and Disc Launch controls that affect the demo. [Codec support](https://jellyfin.org/docs/general/clients/codec-support/) · [Transcoding](https://jellyfin.org/docs/general/post-install/transcoding/)
+## Jellyfin responsibilities
 
-Jellyfin Web CSS customization can restyle the Web interface. RetroFin's catalog, CSS 3D behavior, interaction state and player handoff need application code. A Fire TV browser review establishes neither native app installation nor the device's media capabilities. [CSS customization](https://jellyfin.org/docs/general/clients/css-customization/) · [Supported clients](https://jellyfin.org/docs/general/clients/index.html)
-
-A saved Server branding selection shows the configured display name with the compact mark. A new profile uses the RetroFin wordmark. A display-name environment value alone does not opt a profile into Server branding.
-
-## Live Beta
-
-**Performance** presents Eco, Balanced and Ultra. Older saved presets keep their behavior under the new labels. **Artwork** can switch the connected Home category sleeves to authorized Jellyfin library artwork. **Advanced** can enable and export developer diagnostics for the current page session. Jellyfin account connection and sign-out remain in **Profile**. Actual playback settings and playback activity belong in native Jellyfin.
+Native Jellyfin owns account permissions, Quick Connect, administration, playback, audio and subtitle selection, streaming quality and playback progress. The current integrated RetroFin preview supports a dedicated non-administrator viewer. The fictional demo keeps its favorites, watched state and playback simulation local. [Jellyfin users](https://jellyfin.org/docs/general/server/users/adding-managing-users/) · [Quick Connect](https://jellyfin.org/docs/general/server/quick-connect/)

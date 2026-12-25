@@ -603,3 +603,42 @@ The matched capacity capture held the DVD face at 198 px on desktop. The horizon
 The final browser screenshot check reached the visible last case on each of the six live Genre/A-Z page-size combinations. The private evidence contains the page ranges and screenshots. CE-18's contract test sends two independently granted items in one shelf request and withholds assets for an unknown item. The CE-10 fixture also exercises the bounded legacy fallback. New filter and sort combinations that rely on Jellyfin semantics still make a scoped listing request. Returning to an existing query and changing the presentation can reuse its prepared index.
 
 The synthetic desktop Chrome Disc Launch frame p95 was 16.7 ms in Eco, Balanced and Ultra, with a 16.8 ms worst frame and no interval over 25 ms in the three Iota runs. Visible duration was about 5.3 s. The separate authorized recordings cover Dune's real textures and the playback boundary. Device testing used browser emulation.
+
+## Live Kappa performance
+
+### Real catalog
+
+The comparison used the same authorized Jellyfin 12.1 Movies-only viewer and a 1,600 × 1,000 desktop Chrome viewport. Each build had one recorded journey with a fresh browser and application cache, ten Home-to-Movies repeats, and a browser reload. The harness forwarded authenticated GETs, blocked upstream writes and withheld native playback. Timings begin at the named action. With ten samples the nearest-rank p95 is also the worst observation. The recordings include the Home preview before the first Movies click, so the first shelf may already be prepared.
+
+| Warm measure | Iota median / p95 / worst | Kappa median / p95 / worst | Budget |
+| --- | ---: | ---: | ---: |
+| Category shelf | 4.7 / 492.6 / 492.6 ms | 3.1 / 36.3 / 36.3 ms | 50 ms, met |
+| First decoded poster | 42.2 / 509.2 / 509.2 ms | 19.8 / 52.9 / 52.9 ms | 50 ms, missed |
+| All visible posters | 389.2 / 1,104.3 / 1,104.3 ms | 36.5 / 722.7 / 722.7 ms | 200 ms, missed |
+| Genre/A-Z switching | 15.4 / 167.8 / 167.8 ms | 12.2 / 16.0 / 16.0 ms | 50 ms, met |
+| Page switching | 15.8 / 189.1 / 189.1 ms | 15.2 / 527.8 / 527.8 ms | 100 ms, missed |
+| Cached suggestions, nine Kappa repeats |  | 5.7 / 10.4 / 10.4 ms | 50 ms, met |
+| Dune details shell, three repeats | 8.2 / 9.4 / 9.4 ms | 8.9 / 15.2 / 15.2 ms | 50 ms, met |
+| All approved Dune surfaces, three repeats | 657.9 / 742.4 / 742.4 ms | 15.2 / 387.7 / 387.7 ms | 150 ms, missed |
+
+The organization, page and Dune timings were a separate matched live loop. The first two Kappa page switches created the page windows and took 359 and 528 ms. The remaining eight, with those windows present in session, had 13.8 ms median and 16.5 ms p95 and worst. The first uncached Dune completion took 578 ms on Iota and 528 ms on Kappa. The first Kappa Dune suggestion took 1,641 ms. The table covers the cached query after that first response.
+
+After Home preparation, both builds painted the Movies shelf within the first sampled frame in the cold comparison. First posters moved from 283 to 229 ms and visible completion from 433 to 396 ms. The full index became ready about 1.13 seconds after the first Movies click in both traces. A Kappa reload with prepared storage and the running gateway took 468 ms to the shelf, 617 ms to the first decoded poster and 1,084 ms to complete the visible images. A separate fresh gateway and browser using the prepared disk index took 237 ms to the shelf, 704 ms to the first decoded poster and 1,337 ms to all visible artwork. Each reload measurement is one observation across the network. The provisional-to-index transition can still briefly show placeholder art. At the 1-second sample it mounted a further 24 placeholder cases in the recorded Kappa run. The live Alien details shell and front took 14 and 15 ms, with backdrop at 432 ms, richer metadata at 553 ms and the logo at 1,216 ms.
+
+Median warm requests and transferred bytes through the measurement window fell from seven and 92.1 kB to 1.5 and 4.9 kB. Cold requests and bytes rose from 28 and 401 kB to 39 and 540 kB as the overview and adjacent shelf work arrived. Chrome CDP sampled about 18.7 → 11.6 ms of cold layout and 20.8 → 12.8 ms of JavaScript during the comparison. Warm median main-thread task time fell from 225 to 79 ms over the observation window. Browser heap estimates rose from 5.84 to 6.47 MB median, and mounted decoded RGBA estimates rose from 4.28 to 5.33 MB. Those estimates exclude GPU allocation. End-to-end frame intervals include browser paint and display scheduling. There was no independent browser GPU measurement.
+
+The direct public HTTPS probe reached headers in 364 ms and 363 ms. Application lookup response headers for item permission had about 154 ms median in both runs, while the remote catalog listings took about 234 and 224 ms to headers and a further 346 and 332 ms to transfer their bodies. Across the journeys, item permission lookups fell from 66 to 48, and upstream image fetches rose from 53 to 63. The captures include the browser waterfalls and sanitized request timings. The test sampled image decode and presentation through frame checks on complete, measurable images.
+
+### Storage and large-library stress
+
+The existing persisted index is scoped by server and viewer. It uses revision-matched normalized chunks and validates restored titles before serving the requested window. The genre overview projects one capped window per primary genre from the same prepared index. Full genre pages and the alternative organization reuse that index. The live browser showed all 20 primary genres and the final visible movie at each organization and page size. Independent enumeration checked 774 unique titles in each of those six combinations.
+
+Preparation now distinguishes titles examined, titles ready, existing cache hits, upstream downloads, missing posters and errors. A stored variant is one cache key. A unique file is one physical payload, which can serve several keys. Iota's processed, cached and stored counts represented different populations. This explains how the numbers could differ. The exact prior viewer job was not replayed.
+
+An isolated quota sweep inserted 600 different 480 KiB payloads with 200 extra aliases. The 128, 256 and 512 MiB settings retained 273, 546 and 600 unique blobs respectively, with 364, 728 and 800 variant keys. Active payload was about 128, 256 and 281 MiB. SQLite files were about 131, 259 and 282 MiB including page overhead. No lookup hit another viewer's scope. A lower limit evicts payload and frees SQLite pages for reuse. File size can lag that logical limit. This synthetic test did not prepare any real library images.
+
+The 100,000-title stress run held 160 cases and about 2,794 nodes at the beginning of the grouped view. Kappa removes offscreen DOM in batched reads and writes and mounts at most one newly visible demo genre each animation frame. In one 90-frame matched sample the p95 interval stayed at 16.8 ms. The worst scroll interval fell from 133.2 to 116.6 ms and one frame exceeded 25 ms in each build. The first-scroll stall remains visible under stress. Over 180 synthetic detail round trips, JS heap ended at about 33.9 and 34.0 MB.
+
+The rounded WebGL experiment and CSS each rendered 120 sampled rotation intervals in each desktop preset. CSS p95 was 16.7 ms in Eco, Balanced and Ultra. WebGL p95 was 16.7, 16.8 and 16.8 ms. One Eco CSS sample had a 266.6 ms outlier. Balanced and Ultra worst frames were 16.8 ms for both renderers. The prototype lacks approved print, hinged parts and the interior, so the figures compare drawing cost for the available features. Chrome, Firefox and WebKit verified the selected CSS renderer. Phone and television checks were emulated.
+
+Private evidence under `test-artifacts/live-kappa/private/` includes the two matched Movies recordings, Dune captures, shelf capacity, all DVD faces, Blu-ray and UHD comparisons, the actual search and settings surfaces, and benchmark data. These files stay local.

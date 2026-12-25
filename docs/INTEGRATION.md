@@ -214,3 +214,24 @@ The loopback launcher can restore an Iota sign-in after a restart. The browser k
 The owner-enabled **Settings → Profile → Shelf poster cache** can prepare shelf thumbnails. Select **Prepare posters** to start, **Pause** to stop new work or **Resume** to continue. Only the local launcher may enable this control. Nothing starts just by connecting, opening Movies or restarting the preview. The job reuses matching revisions, reports cache hits and failures, and gives foreground image work priority. The browser receives authorized image bytes through the usual routes. The SQLite cache and the session store remain private.
 
 Search for **Alien: Resurrection** to review how the selected case retains the displayed poster while richer metadata, backdrop, logo and related titles resolve. For **Dune: Part Two**, inspect the approved front, printed spine, rear and open case, then cancel Disc Launch before handoff. The two tilt controls expose the top and bottom, and Shift with Up or Down tilts the case while it has keyboard focus. The visual and performance evidence is stored locally under `test-artifacts/live-iota/private/`.
+
+## Live Kappa review
+
+Open http://127.0.0.1:5175/ and choose **Movies**. In **Genre**, use **Jump to genre** to reach any primary genre. Each genre shows up to five shelves by default. **View all** opens that primary genre in alphabetical order with its full count. The separate library page controls expose every title at 100, 200 or 500 per page, and **A–Z** shows the full alphabetical catalog. **Back to genres** restores the overview. Recently Added uses Jellyfin’s date added and New Releases uses premiere date.
+
+Search expands in the top bar and leaves the current browse surface in place. Escape returns focus to the previous control. Enter opens full results, which remain available across Cover, Spine and Showcase. Open **Dune: Part Two** to inspect the approved front, back, spine, disc and paper insert. Drag or use the direction keys on the case to turn and tilt it. Home levels it, Enter opens it, and Escape leaves inspection. The ellipsis opens the actions for the title, season or episode.
+
+| Action | Behavior in the integrated preview |
+| --- | --- |
+| Play or Resume | If the viewer has playback permission, the title action runs the optional Disc Launch and opens the corresponding Jellyfin detail page. On season and episode menus, Open in Jellyfin delegates to the native detail page. |
+| Trailer | Opens the server-provided HTTPS trailer when present. |
+| Favorite, watched, playlist, collection | Read-only Jellyfin state can be browsed. Edits are performed in native Jellyfin under its own account permissions. |
+| Media information and case artwork | Local detail disclosures, approved artwork status, edition selection, and case inserts. |
+| Open in Jellyfin | Uses the authorized item or episode handoff route. |
+| Administration | The integrated preview accepts a non-administrator user. It exposes no integrated administrative actions. |
+
+In **Settings → Performance & storage**, **Prepare posters** prepares the authorized Movies library. The automatic mode is off by default. Enable it explicitly to prepare when connected. Pause, Resume and Cancel control the current job. Progress counts unique titles, cache hits, downloads, missing artwork, and failures separately from total variants and deduplicated blobs. The owner can cap the choices with `RETROFIN_POSTER_CACHE_MAX_MIB=128`, `256` or `512`. The default viewer budget is 256 MiB within a 512 MiB shared ceiling. Production preparation and handoff were not invoked during live verification.
+
+CE-19 retains the signed /v1/artwork/shelf-manifests contract. Project A uses 24-item batches from the visible window, validates access before issuing individual grants, and supplies Jellyfin posters only within viewer scope. CE-19 owns approved packaging derivatives. The browser receives ordinary posters and approved artwork through separate authorized routes. The integration server blocks private SQLite files, session files, local references and evidence over HTTP.
+
+The preview restored a valid session through the existing private Iota store. It keeps a non-secret server address for reconnecting after expiration and presents an explicit recovery state before a previously connected user chooses to open the demo.
