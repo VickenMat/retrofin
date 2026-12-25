@@ -8,6 +8,7 @@ export class SearchOverlay {
   private request?:AbortController;
   private previousFocus?:HTMLElement;
   private previousScroll?:{left:number;top:number};
+  private restoreFrame=0;
   private revision=0;
   private viewport?:VisualViewport;
   constructor(private root:HTMLElement,private lookup:(value:string,signal:AbortSignal)=>Promise<SearchHit[]>,
@@ -21,6 +22,8 @@ export class SearchOverlay {
     this.clear();
     const {form,input}=this;
     if(!form||!input)return;
+    cancelAnimationFrame(this.restoreFrame);
+    delete form.dataset.restoringScroll;
     const active=document.activeElement;
     this.previousFocus=active instanceof HTMLElement&&this.root.contains(active)?active:undefined;
     this.previousScroll={left:window.scrollX,top:window.scrollY};
@@ -33,13 +36,25 @@ export class SearchOverlay {
   }
   close(restore:boolean):void{
     this.clear();
-    if(this.form)this.form.hidden=true;
+    const form=this.form;
+    const position=restore?this.previousScroll:undefined;
+    if(form){
+      if(position)form.dataset.restoringScroll='';
+      form.hidden=true;
+    }
     this.viewport?.removeEventListener('resize',this.resize);
     this.viewport=undefined;
     const returnTo=this.previousFocus?.isConnected?this.previousFocus:this.root.querySelector<HTMLElement>('[data-search]');
-    if(restore){
-      returnTo?.focus({preventScroll:true});
-      if(this.previousScroll)window.scrollTo({...this.previousScroll,behavior:'instant'});
+    if(restore)returnTo?.focus({preventScroll:true});
+    if(position&&form){
+      const restoreScroll=()=>{
+        if(window.scrollX!==position.left||window.scrollY!==position.top)window.scrollTo({...position,behavior:'instant'});
+      };
+      restoreScroll();
+      this.restoreFrame=requestAnimationFrame(()=>{
+        restoreScroll();
+        delete form.dataset.restoringScroll;
+      });
     }
     this.previousScroll=undefined;
     this.previousFocus=undefined;

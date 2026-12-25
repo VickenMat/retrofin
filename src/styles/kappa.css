@@ -1,3 +1,6 @@
+/* The search overlay handles focus and document scroll while its layout changes. */
+html:has(#header-search:not([hidden]),#header-search[data-restoring-scroll]) { overflow-anchor:none; }
+
 /* The search input occupies the navigation bar. Only the suggestions extend below it. */
 #app .site-header .header-search:not([hidden]) {
   inset:auto clamp(100px,11vw,175px) auto auto;

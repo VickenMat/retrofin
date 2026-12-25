@@ -52,7 +52,11 @@ test('navbar search leaves the underlying geometry and scroll position in place'
   await search.fill('glass');
   await expect(page.locator('[data-search-suggestion="glass-ocean"]')).toBeVisible();
   await page.keyboard.press('Escape');
-  expect(await page.evaluate(()=>window.scrollY)).toBe(before.y);
+  await expect(page.getByRole('button',{name:'Search',exact:true})).toBeFocused();
+  const restored=await page.evaluate(()=>new Promise<{y:number;top:number}>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    resolve({y:window.scrollY,top:document.querySelector('#main')!.getBoundingClientRect().top});
+  }))));
+  expect(restored).toEqual(before);
   await page.getByRole('button',{name:'Search',exact:true}).click();
   await expect(search).toHaveValue('');
   await search.fill('glass');
