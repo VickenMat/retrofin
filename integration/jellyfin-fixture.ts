@@ -1,5 +1,6 @@
 import {createServer} from 'node:http';
 import sharp from 'sharp';
+import {fileURLToPath} from 'node:url';
 
 const id=(n:number)=>n.toString(16).padStart(32,'0');
 const view=id(3),seriesView=id(4),collectionsView=id(5),film=id(10),series=id(20),season=id(21),episode=id(22),collection=id(24),channel=id(26),person=id(28);
@@ -25,11 +26,11 @@ const secondary={Id:id(11),Name:'Paper Astronomy',Type:'Movie',Genres:['Science 
 const access={Id:id(2),Name:'Fixture viewer',Policy:{IsAdministrator:false,IsDisabled:false,EnableMediaPlayback:true,EnableLiveTvAccess:true}};
 const denied={Id:id(99),Name:'Private fixture title',Type:'Movie',Path:'/fixture/private/blocked.mkv'};
 export interface FixtureRequest {method:string;path:string;query:URLSearchParams;}
-export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean;moviesOnly?:boolean;reviewTitles?:boolean;imageDelay?:number}={}){
+export async function startJellyfinFixture(options:{count?:number;hideLive?:boolean;moviesOnly?:boolean;reviewTitles?:boolean;imageDelay?:number;nativeWeb?:boolean}={}){
   let revoked=false,blockedFilm=false,admin=false,logouts=0;
   const calls:FixtureRequest[]=[];
   const generated=Array.from({length:Math.max(0,(options.count??2)-2)},(_,index)=>({Id:id(1000+index),Name:`Fixture Film ${String(index+1).padStart(5,'0')}`,
-    Type:'Movie',Genres:[['Drama','Mystery','Action','Comedy'][index%4]],ProductionYear:1980+index%45}));
+    Type:'Movie',...(options.nativeWeb?{ImageTags:{Primary:'fixture'},PrimaryImageAspectRatio:.69}:{}),Genres:[['Drama','Mystery','Action','Comedy'][index%4]],ProductionYear:1980+index%45}));
   const reviewTitles=[
     {key:201,title:'Spectre',year:2015,packaging:'dvd',backdrops:['review']},
     {key:202,title:'Interstellar',year:2014,packaging:'blu-ray',backdrops:['bad','review']},
@@ -76,13 +77,19 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
     const path=url.pathname.replace(/^\/fixture/,'');
     const method=req.method??'GET', query=url.searchParams;
     calls.push({method,path,query});
+    function nativeItem<T>(value:T):T{
+      if(!options.nativeWeb||!value||typeof value!=='object'||!Object.hasOwn(value,'Id'))return value;
+      const record=value as Record<string,unknown>;
+      const artwork=!record.ImageTags&&['Movie','Series','BoxSet','CollectionFolder'].includes(String(record.Type))?{ImageTags:{Primary:'fixture'}}:{};
+      return {...value,...artwork,ServerId:id(1),...(Object.hasOwn(value,'CollectionType')?{Type:'CollectionFolder'}:{})};
+    }
     function json(value:unknown,status=200){
       res.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(value));
     }
     function items(values:unknown[],paged=true){
       const start=paged?Number(query.get('startIndex')??0):0;
       const limit=paged?Number(query.get('limit')??values.length):values.length;
-      json({Items:values.slice(start,start+limit),TotalRecordCount:values.length,StartIndex:start});
+      json({Items:values.slice(start,start+limit).map(nativeItem),TotalRecordCount:values.length,StartIndex:start});
     }
     if(path==='/System/Info/Public'&&method==='GET'){json({Id:id(1),Version:'12.1.0',LocalAddress:'http://local.fixture.invalid'});return;}
     if(path==='/Users/AuthenticateByName'&&method==='POST'){
@@ -91,7 +98,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
       const data=JSON.parse(Buffer.concat(chunks).toString());
       if(data.Pw!=='fixture-password'){json({},401);return;}
       revoked=false;admin=data.Username==='fixture-admin';
-      json({AccessToken:'fixture-token',User:{Id:access.Id}});return;
+      json({AccessToken:'fixture-token',User:options.nativeWeb?{...access,ServerId:id(1)}:{Id:access.Id},ServerId:id(1),SessionInfo:{Id:id(70)}});return;
     }
     if(path==='/Sessions/Logout'&&method==='POST'){logouts++;res.writeHead(204).end();return;}
     if(method!=='GET'||!req.headers.authorization?.includes('Token="fixture-token"')||revoked){json({},401);return;}
@@ -108,7 +115,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
     }
     if(path==='/Items/'+film+'/Similar'){items(options.reviewTitles?[secondary,reviewTitles[0],reviewTitles[2]]:[secondary]);return;}
     if(path==='/Items/'+film+'/SpecialFeatures'){json([{Name:'Studio interview',Path:'/fixture/private/extra.mkv'}]);return;}
-    if(path==='/Items'){
+    if(path==='/Items'||options.nativeWeb&&path==='/Items/Latest'){
       const type=query.get('includeItemTypes'), parent=query.get('parentId'),search=query.get('searchTerm')?.toLowerCase()??'';
       const ids=query.get('ids');
       if(ids){
@@ -131,9 +138,12 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
         else list.sort((a,b)=>order*nameField(a).localeCompare(nameField(b)));
       }
       if(query.get('filters')==='IsResumable')list=list.filter(value=>value.Id===film);
+      if(path==='/Items/Latest'){json(list.slice(0,16).map(nativeItem));return;}
       items(list.filter(value=>(!blockedFilm||value.Id!==film)&&(value.Name.toLowerCase().includes(search)||('OriginalTitle' in value&&String(value.OriginalTitle).toLowerCase().includes(search)))));return;
     }
     if(path==='/UserItems/Resume'){items(options.moviesOnly?[movie]:[movie,installment]);return;}
+    if(options.nativeWeb&&path==='/LiveTv/Info'){json({IsEnabled:true,EnabledUsers:[access.Id],Services:[]});return;}
+    if(options.nativeWeb&&path==='/Genres'){items([{Id:id(40),Name:'Drama',Type:'Genre'},{Id:id(41),Name:'Mystery',Type:'Genre'}]);return;}
     if(path==='/LiveTv/Channels'){items(options.hideLive?[]:[live]);return;}
     if(path==='/LiveTv/Channels/'+channel){json(options.hideLive?{}:live,options.hideLive?403:200);return;}
     if(path==='/LiveTv/Programs/'+live.CurrentProgram.Id){json(options.hideLive?{}:live.CurrentProgram,options.hideLive?403:200);return;}
@@ -146,7 +156,7 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
     if(detail){
       const match=known.find(item=>item.Id===detail[1])??generated.find(item=>item.Id===detail[1]);
       if(detail[1]===denied.Id||blockedFilm&&detail[1]===film||!match){json({},404);return;}
-      json(match);return;
+      json(nativeItem(match));return;
     }
     const asset=/^\/Items\/([a-f0-9]{32})\/Images\/(Primary|Thumb|Logo|Backdrop)(?:\/(\d+))?$/.exec(path);
     if(asset){
@@ -164,6 +174,23 @@ export async function startJellyfinFixture(options:{count?:number;hideLive?:bool
           data=await picture(String(Number.parseInt(asset[1].slice(-3),16)-200)+':'+type+':'+width,width,height,type==='Logo'&&query.get('format')==='Png');
         }
         res.writeHead(200,{'content-type':'image/png'}).end(data);return;
+      }
+      if(options.nativeWeb){
+        const type=asset[2]!;
+        const width=Math.min(400,Math.max(48,Number(query.get('maxWidth'))||260));
+        const height=Math.round(width*(type==='Primary'?1.46:type==='Logo'?.35:.56));
+        const swatch=Number.parseInt(asset[1]!.slice(-5),16)%17;
+        const names=['night-drive','glass-ocean','sunward','northbound','moon-garden','red-earth','paper-stars','small-hours','silverline','evergreen','borrowed-time','last-broadcast','signal-83','after-hours','atlas-house'];
+        const filename=fileURLToPath(new URL('../public/art/backdrops/'+names[swatch%names.length]+'.webp',import.meta.url));
+        const key="native:"+swatch+':'+type+':'+width;
+        let pending=pictures.get(key);
+        if(!pending){
+          pending=type==='Logo'?picture(swatch%10+':logo:'+width,width,height,true):
+            sharp(filename).resize(width,height,{fit:'cover'}).png().toBuffer();
+          pictures.set(key,pending);
+        }
+        const data=await pending;
+        res.writeHead(200,{'content-type':'image/png','cache-control':'public,max-age=3600'}).end(data);return;
       }
       res.writeHead(200,{'content-type':'image/png'}).end(tiny);return;
     }

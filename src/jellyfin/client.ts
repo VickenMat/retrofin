@@ -1,7 +1,7 @@
 import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 import {SharedReads} from '../navigation/sharedReads.ts';
 import { requestLifetime } from '../navigation/requestLifetime.ts';
-import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram,PosterStatus} from './types.ts';
+import type {CatalogDetails,CatalogDiscovery,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram,PosterStatus} from './types.ts';
 
 export type {PosterStatus} from './types.ts';
 
@@ -97,6 +97,9 @@ export class CatalogClient {
   disconnect(){return this.request('/disconnect',undefined,{});}
   home(signal:AbortSignal,sections:readonly string[]){
     return this.read<CatalogHome>('/home?'+new URLSearchParams({sections:sections.slice().sort().join(',')}),signal);
+  }
+  discovery(signal:AbortSignal,sections:readonly string[]){
+    return this.read<CatalogDiscovery>('/discovery?'+new URLSearchParams({sections:sections.slice().sort().join(',')}),signal);
   }
   private suggestionPath(query:string){return '/suggest?'+new URLSearchParams({q:query.toLocaleLowerCase()});}
   suggestions(query:string,signal:AbortSignal){return this.read<CatalogPage>(this.suggestionPath(query),signal);}

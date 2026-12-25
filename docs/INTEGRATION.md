@@ -235,3 +235,15 @@ In **Settings → Performance & storage**, **Prepare posters** prepares the auth
 CE-19 retains the signed /v1/artwork/shelf-manifests contract. Project A uses 24-item batches from the visible window, validates access before issuing individual grants, and supplies Jellyfin posters only within viewer scope. CE-19 owns approved packaging derivatives. The browser receives ordinary posters and approved artwork through separate authorized routes. The integration server blocks private SQLite files, session files, local references and evidence over HTTP.
 
 The preview restored a valid session through the existing private Iota store. It keeps a non-secret server address for reconnecting after expiration and presents an explicit recovery state before a previously connected user chooses to open the demo.
+
+## Live Lambda review
+
+Use **http://127.0.0.1:5175/** for enhanced RetroFin. Use **http://127.0.0.1:5176/** to review the optional CSS in the official Jellyfin Web 12.1 front end with an isolated fixture. The [native CSS guide](NATIVE_CSS.md) covers installation, theme contrasts, configuration, compatibility and exclusions. Browser sessions at `localhost` and `127.0.0.1` are separate origins. Use `127.0.0.1` consistently to reuse the existing private enhanced preview session.
+
+Use Movies and Jump to genre to review the capped primary-genre previews and per-genre totals. The independent library pages still cover the whole authorized catalog. Search for Dune, open the ellipsis or Media information, and choose a physical package. The appearance preference and shell dimensions do not change the media version or signed texture mapping. The native account determines playback and write permissions.
+
+Enable discovery sections from Settings → Browsing. Staff Picks selects one movie rated strictly above 6.0 from each of up to ten distinct genres. The selection is stable for the UTC day. By Decade uses the indexed release years, and Director’s Corner uses a bounded read of Jellyfin credits. Franchise Shelves lists native collections available to that viewer. Native flags supply Favorites, Date Created supplies Recently Added and premiere dates supply New Releases. Discovery reads start after the ordinary Home shelves when the relevant sections are enabled.
+
+Prepare library artwork under Performance & storage. This is an explicit local operation. After an interruption or gateway restart, open the panel and choose Resume. The private checkpoint retains counts and the last saved position. It verifies the current viewer's authorized Movies library and the revision-aware plan before continuing. Pause and Cancel preserve existing cache bytes. A revision or membership change restarts the current plan with existing cache hits. Active progress checkpoints are saved after at most 16 titles and on a normal pause or completion.
+
+Current signed artwork compatibility was checked against the CE-19 contract and the existing Dune surfaces. The project kept the private bridge configuration in place. No production Jellyfin Custom CSS, metadata or playback state is changed by the review procedure.

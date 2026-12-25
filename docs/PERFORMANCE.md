@@ -642,3 +642,52 @@ The 100,000-title stress run held 160 cases and about 2,794 nodes at the beginni
 The rounded WebGL experiment and CSS each rendered 120 sampled rotation intervals in each desktop preset. CSS p95 was 16.7 ms in Eco, Balanced and Ultra. WebGL p95 was 16.7, 16.8 and 16.8 ms. One Eco CSS sample had a 266.6 ms outlier. Balanced and Ultra worst frames were 16.8 ms for both renderers. The prototype lacks approved print, hinged parts and the interior, so the figures compare drawing cost for the available features. Chrome, Firefox and WebKit verified the selected CSS renderer. Phone and television checks were emulated.
 
 Private evidence under `test-artifacts/live-kappa/private/` includes the two matched Movies recordings, Dune captures, shelf capacity, all DVD faces, Blu-ray and UHD comparisons, the actual search and settings surfaces, and benchmark data. These files stay local.
+
+## Live Lambda performance
+
+### Native Jellyfin Web and RetroFin CSS
+
+The official Jellyfin Web 12.1 bundle ran in Chrome with the same loopback API fixture, its 774 synthetic Movies records, and the same 1,440 × 900 viewport. Baseline and Video Store began in separate fresh browser contexts. The fixture used Jellyfin's own Branding CSS path. External optional native assets were blocked equally. The warmed Home-to-Movies series had twelve samples per mode. The table gives p50, nearest-rank p95 and worst, in milliseconds.
+
+| Operation | Unmodified Web | Video Store |
+| --- | ---: | ---: |
+| Movies click to shelf | 35.7 / 94.3 / 94.3 | 35.1 / 98.0 / 98.0 |
+| All visible posters ready | 62.0 / 117.1 / 117.1 | 63.1 / 144.0 / 144.0 |
+| Active scrolling, 90 intervals | 16.7 / 16.7 / 16.8 | 16.7 / 16.8 / 16.8 |
+
+The matched median navigation stayed within the 5% goal. The visible-poster tail was slower with CSS. One earlier comparison ran alongside other verification and measured 36.1 → 38.8 ms median and 96 → 237 ms p95. Scheduling and layout variance matter even with a loopback fixture. The evidence includes both runs. Native poster readiness uses loaded image dimensions where the DOM has an image element and the completed resource timing for CSS background images.
+
+One fresh page per mode took 195 → 131 ms to the browser load event and 516 → 487 ms from sign-in to Home. Each mode recorded 150 resource completions through this point. Transfer was 6.095 → 6.109 MB, including the packaged Web resources and two CSS-bearing Branding responses. The final minified theme stylesheets are 7.1–7.5 kB uncompressed and set no image or font URLs. The matched trace predates the small guide-only styling addition.
+
+Chrome attributed 13.49 → 4.51 ms to Paint in separate 1,395 px active-scroll traces. The trace contained 0.97 → 0.48 ms of Layout. Main-thread task duration through the broader sample was 1.47 → 1.46 s and JS heap was 54.9 → 42.8 MB. The active renderer process used about 410 → 415 MiB of RSS, and the shared GPU process used about 128 → 134 MiB. The scene and native image count differ by layout. These are point-in-time process samples, and the tracing session did not expose enough compositor events to attribute GPU work to the stylesheet. Firefox and WebKit exercised all three themes and the stock layout at desktop, ultrawide, phone and television-sized viewports. Their concurrent sample frame intervals are retained with the screenshots. A separate Chrome 1920 × 1080 run confirmed the official legacy TV layout and a visible Movies grid in the stock interface and all three themes.
+
+### Enhanced RetroFin and the authorized Movies catalog
+
+The benchmark used the same authorized 774-movie Jellyfin account and matched 1,600 × 1,000 Chrome viewports. Each release began with an empty application cache, one first journey, ten warm repeats and one reload. The harness blocked upstream writes and real playback. The table gives p50, nearest-rank p95 and worst, in milliseconds.
+
+| Warm operation | Kappa | Lambda | Lambda target |
+| --- | ---: | ---: | ---: |
+| Movies click to shelf | 4.5 / 15.7 / 15.7 | 3.7 / 17.2 / 17.2 | <50 |
+| First decoded shelf poster | 22.1 / 421.4 / 421.4 | 20.3 / 33.8 / 33.8 | <50 |
+| All visible posters | 38.8 / 1,138.1 / 1,138.1 | 37.0 / 50.5 / 50.5 | <200 |
+| Numbered page switching, with first visits | 13.9 / 1,277.3 / 1,277.3 | 15.5 / 1,245.9 / 1,245.9 | <100, missed |
+| Genre/A–Z switching, with first visits | 14.3 / 396.7 / 396.7 | 15.4 / 465.6 / 465.6 | <50, missed |
+| Cached full search results | 6.5 / 19.8 / 19.8 | 9.8 / 19.5 / 19.5 | <100 |
+| Dune case shell, three repeats | 8.3 / 13.3 / 13.3 | 8.7 / 19.5 / 19.5 | <50 |
+| All approved Dune artwork, three repeats | 8.3 / 13.3 / 13.3 | 8.7 / 19.5 / 19.5 | <150 |
+
+Once the first windows were prepared, Lambda page changes were 15.7 ms p95 and Genre/A–Z changes were 16.0 ms p95 across the remaining eight samples for each operation. The first full Dune search took 443 → 421 ms. The three warm Lambda Dune runs made eight reported memory-cache image reads, no upstream poster image reads, and three reads without cache attribution. The approved rear, spine, disc and insert were visibly verified, and the Disc Launch handoff was cancelled.
+
+After Home seeded the first shelf, the first visible cases appeared within the initial sampled frame in both empty-cache journeys. Lambda reached its first decoded poster in 515 ms and all visible posters in 548 ms, compared with 327 and 477 ms on Kappa. Completed index time was 1.14 → 3.16 seconds. The Lambda browser reload took 1.69 seconds to the shelf and 2.39 seconds to all visible covers. This missed the 500 ms shelf goal in that run. A separate restarted gateway and fresh browser with the prepared disk index showed the shelf 5 ms after the Movies click, after Home prefetch had completed. Visible artwork took 1.54 seconds in that prepared run. The sample is separate from the empty-cache comparison.
+
+Median warm requests and transfer increased from 1.5 and 4.88 kB to five and 59.4 kB through the observation window. Worst warm transfer fell from 383 to 309 kB. Median browser heap estimate increased from 6.76 to 7.42 MB. The mounted decoded RGBA estimate stayed at 5.33 MB. These are browser-side figures and exclude GPU allocations.
+
+The remote listing body took about 334 → 390 ms median, with a 1.59-second Lambda outlier. Item permission headers took about 169 → 174 ms median, with a 1.46-second Lambda outlier. Cold image transfer, initial authoritative window validation and a first-time complete view remain the limiting stages. The next corrective step is prioritizing the first authorization window and aligning next-window prefetch with the currently visible image queue. A freshly authorized disk snapshot can serve its requested window without a full refresh during every session. Stale and invalid windows still revalidate against Jellyfin.
+
+### Stress and compatibility
+
+At 100,000 synthetic titles, Lambda mounted two initial genre shelves instead of four, cutting mounted cases from 160 to 80 and document nodes from 2,794 to 1,586. The matched grouped render fell from 31.6 to 24.9 ms. Across 90 active frames, p95 improved from 16.8 to 16.7 ms and the worst interval fell from 133.3 to 100 ms. One frame still exceeded 25 ms in each release. This is a reproducible residual stall, and removing it needs a trace of the first post-mount paint and image work before expanding the initial shelf window.
+
+The 256 MiB default viewer thumbnail budget and configurable 128, 256 and 512 MiB limits were retained from Kappa. The older 48 MiB ceiling is no longer the default in this branch. No full-library live job was started to derive an eviction rate. The fixture verifies checkpoint recovery, cache hits on a repeated preparation, and scope isolation.
+
+Independent coverage verified all 774 unique Movie records in all six combinations of organization and page size. This used the authorized viewer and existing CE-19 bridge. The native CSS fixture uses separate fictional records and no production settings. All phone and television coverage was emulated. The private evidence bundle includes before-and-after screenshots and recordings, response waterfalls, thumbnail timing, and the native results.

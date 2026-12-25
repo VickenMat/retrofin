@@ -34,7 +34,8 @@ export function canBrowseTitle(item:Title,libraries:readonly LibraryDestination[
 export const homeSectionLabels = {
   libraries:'Your Collection', continue:'Continue Watching', movies:'New Releases (Movies)',
   series:'New Releases (Shows)', live:'Live', collections:'Collections', favorites:'Favorites',
-  'added-movies':'Recently Added (Movies)', 'added-series':'Recently Added (Shows)'
+  'added-movies':'Recently Added (Movies)', 'added-series':'Recently Added (Shows)',
+  staff:'Staff Picks', directors:"Director’s Corner", decades:'By Decade', franchises:'Franchise Shelves'
 } as const;
 export type HomeSection=keyof typeof homeSectionLabels;
 export const homeSectionOrder:readonly HomeSection[]=['libraries','continue','movies','series','live'];

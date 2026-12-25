@@ -1,0 +1,16 @@
+:root {
+  --rf-room: #111113;
+  --rf-ceiling: #302325;
+  --rf-surface: #252023;
+  --rf-panel: #2f282a;
+  --rf-ink: #fff3dc;
+  --rf-muted: #decbbd;
+  --rf-line: #6f5850;
+  --rf-accent: #efb970;
+  --rf-sign: #513836;
+  --rf-sign-edge: #916459;
+  --rf-shelf: #655040;
+  --rf-shelf-edge: #372821;
+  --rf-plastic: #1d1a1c;
+  --rf-plastic-light: #4f4247;
+}

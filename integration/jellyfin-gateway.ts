@@ -234,9 +234,13 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           }));
           send(res,200,[...manifests,...unavailable]);return;
         }
+        if(path==='/discovery'){
+          const sections=new Set((url.searchParams.get('sections')??'').split(',').slice(0,5));
+          send(res,200,await catalog.discovery(sections,catalogSignal));return;
+        }
         if(path==='/home'){
           const sections=url.searchParams.get('sections');
-          send(res,200,await catalog.home(catalogSignal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
+          send(res,200,await catalog.home(catalogSignal,sections===null?undefined:new Set(sections.split(',').slice(0,18))));return;
         }
         if(path==='/suggest'){send(res,200,await catalog.suggestions(url.searchParams.get('q')??'',catalogSignal));return;}
         if(path==='/library-access'){

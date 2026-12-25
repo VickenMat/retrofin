@@ -1,6 +1,6 @@
 import { homeSectionLabels, type HomeSection } from '../data/home.ts';
 export type Preset='performance'|'balanced'|'showcase';
-export const settingsCategories=['Account & server','Appearance','Browsing','Playback','Performance & storage','Accessibility & controls','Advanced'] as const;
+export const settingsCategories=['Account & server','Appearance','Browsing','Physical media','Playback','Performance & storage','Accessibility & controls','Advanced'] as const;
 export type SettingsCategory=typeof settingsCategories[number];
 export function settingsNavigation(category: SettingsCategory): string {
   const options=settingsCategories.map(name=>`<option value="${name}" ${category===name?'selected':''}>${name}</option>`).join('');

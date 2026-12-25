@@ -1,0 +1,77 @@
+/* Stable Jellyfin Web 12.1 shell and component hooks. */
+html body { color: var(--rf-ink); }
+html .backgroundContainer {
+  background: linear-gradient(155deg, var(--rf-ceiling), var(--rf-room) 52%);
+  opacity: var(--rf-room-light);
+}
+html .backgroundContainer.withBackdrop {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rf-room) 71%, transparent), var(--rf-room));
+}
+html .skinHeader:not(.osdHeader), html .MuiAppBar-root:not(.osdHeader) {
+  color: var(--rf-ink);
+  background: var(--rf-room);
+  border-block-end: 1px solid var(--rf-line);
+}
+html .skinHeader:not(.osdHeader) .headerTop { padding-block: .08rem; }
+html .skinHeader .headerTabs { background: var(--rf-room); }
+html .skinHeader .emby-tab-button-active { color: var(--rf-accent); }
+html .searchFields {
+  padding-block: .5rem;
+  background: var(--rf-room);
+  border-block-end: 1px solid var(--rf-line);
+}
+html .searchFieldsInner { margin-inline: auto; max-inline-size: 42rem; }
+html :is(.searchfields-txtSearch, .emby-input, .emby-select, .emby-textarea) {
+  color: var(--rf-ink);
+  background-color: var(--rf-surface);
+  border-color: var(--rf-line);
+}
+html .libraryPage :is(.filterButton, .btnFilter, .btnSort, .viewSettings) { color: var(--rf-ink); }
+html :is(.dialog, .actionSheet, .MuiMenu-paper, .MuiDialog-paper, .MuiDrawer-paper) {
+  color: var(--rf-ink);
+  background-color: var(--rf-panel);
+}
+html :is(.emby-button, .paper-icon-button-light, .card, .MuiButtonBase-root, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--rf-accent) !important;
+  outline-offset: 2px;
+}
+html :is(.button-submit, .raised.button-submit, .btnPlayOrResume, .mainDetailButtons .btnPlay) {
+  color: var(--rf-accent-ink);
+  background: var(--rf-accent);
+}
+html :is(.secondaryText, .fieldDescription, .overview-text, .itemMiscInfo, .cardText-secondary) { color: var(--rf-muted); }
+html .MuiAppBar-root .MuiChip-root { color: var(--rf-ink); background-color: var(--rf-panel); }
+html .itemDetailPage .itemBackdrop {
+  background-position: center 28%;
+  filter: none;
+}
+html .itemDetailPage .detailPageWrapperContainer {
+  background: linear-gradient(0deg, var(--rf-room) 80%, color-mix(in srgb,var(--rf-room) 61%,transparent));
+}
+html .itemDetailPage .detailLogo { background-size: contain; }
+html .itemDetailPage .detailRibbon { background-color: transparent; }
+html .itemDetailPage .mainDetailButtons { align-items: center; flex-wrap: wrap; gap: .3rem; }
+html .mainDetailButtons :is(.detailButton, .btnPlayTrailer, .btnPlayOrResume) { border-radius: .45rem; min-block-size: 2.4rem; }
+html .itemDetailPage :is(.detailImageContainer .cardScalable, .detailImageContainer .detailImage) {
+  border-radius: var(--rf-case-radius);
+  box-shadow: var(--rf-contact);
+}
+html .itemDetailPage :is(.castSection,.similarSection) .sectionTitle { color: var(--rf-muted); }
+/* Native video and audio controls keep their existing geometry and visibility rules. */
+html :is(.osdHeader, .videoOsdBottom, .nowPlayingBar) { --rf-ink: #fff; --rf-accent: #ffd389; color: var(--rf-ink); }
+html .osdHeader { border-color: #ffffff50; }
+html :is(.videoOsdBottom, .nowPlayingBar) :focus-visible { outline-color: var(--rf-accent); }
+@media(max-width:42rem) {
+  :root { --rf-gutter: .7rem; --rf-card-gap: .55rem; --rf-frame: .2rem; }
+  html .searchFields { padding-inline: var(--rf-gutter); }
+}
+/* Keep the native program grid and highlighting, with a visible keyboard edge. */
+html :is(.guide-channelHeaderCell,.guideHeaderDateSelection) {
+  color: var(--rf-ink);
+  background-color: var(--rf-panel);
+}
+html .programCell { border-color: var(--rf-line); }
+html .programCell:focus-visible {
+  outline: 2px solid var(--rf-accent) !important;
+  outline-offset: -2px;
+}

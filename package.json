@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/build-native-css.mjs",
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test src/artwork/*.test.ts src/data/*.test.ts src/navigation/*.test.ts src/components/*.test.ts cover-engine/*.test.ts integration/*.test.ts",
     "test:browser": "playwright test",
@@ -15,7 +15,9 @@
     "cover:serve": "node --experimental-strip-types cover-engine/serve.ts",
     "cover:reference": "node --experimental-strip-types cover-engine/reference-eval.ts",
     "cover:bench": "node --experimental-strip-types cover-engine/bench.ts",
-    "dev:integration": "node --experimental-strip-types integration/dev.ts"
+    "dev:integration": "node --experimental-strip-types integration/dev.ts",
+    "css:build": "node scripts/build-native-css.mjs",
+    "css:preview": "node --experimental-strip-types scripts/native-preview.mts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

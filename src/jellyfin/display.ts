@@ -169,6 +169,15 @@ export class ConnectedDisplay {
         this.track(Object.values(home).flat());
         this.pending=false;
         this.update();
+        const discovery=(scope.homeSections??[]).filter(section=>['staff','directors','decades','franchises','favorites'].includes(section));
+        if(discovery.length)void this.client.discovery(request.signal,discovery).then(found=>{
+          if(request.signal.aborted)return;
+          this.home={...home,...found};
+          this.track(Object.values(found).flat());
+          this.update();
+        }).catch(error=>{
+          if(!request.signal.aborted&&error instanceof ConnectionError&&[401,403].includes(error.status))this.failure(error);
+        });
       }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
       return;
     }
@@ -230,11 +239,11 @@ export class ConnectedDisplay {
     const prepare=async()=>{
       if(cached){
         if(this.client.indexFreshFor(params)<4000)await this.client.libraryIndex(seed,controller.signal);
-        if(cached.source!=='disk'&&!cached.index?.stale)return;
+        if(!cached.index?.stale)return;
       }
       const initial=cached??await this.client.libraryIndex(seed,controller.signal);
       const page=cached??(initial.index?.complete&&initial.source==='upstream'?initial:await this.client.libraryIndex(params,controller.signal));
-      if(!(page.index?.stale||page.source==='disk'&&!this.diskSyncs.has(library.id)))return;
+      if(!page.index?.stale||this.diskSyncs.has(library.id))return;
       // The first shelf and its images get a head start before background synchronization.
       await new Promise(resolve=>window.setTimeout(resolve,650));
       if(controller.signal.aborted)return;
@@ -296,8 +305,7 @@ export class ConnectedDisplay {
       this.prefetchNeighbor(params,complete);
       this.prefetchOrganization(params,request.signal);
       const library=this.scope.library!;
-      const diskSync=complete.source==='disk'&&!this.diskSyncs.has(library);
-      if(complete.index?.complete&&(complete.index.stale||diskSync)){
+      if(complete.index?.complete&&complete.index.stale&&!this.diskSyncs.has(library)){
         const refresh=new URLSearchParams(params);
         refresh.set('refresh','1');
         // First let the browser request the covers for its current shelf.
@@ -338,13 +346,14 @@ export class ConnectedDisplay {
   }
 
   private prefetchNeighbor(params:URLSearchParams,page:CatalogPage):void{
-    if(!this.backgroundPrefetch||page.next===null||!page.index?.complete||page.index.stale||page.genres)return;
+    if(!this.backgroundPrefetch||page.next===null||!page.index?.complete||page.index.stale)return;
     this.neighbors?.abort();
     window.clearTimeout(this.neighborTimer);
     const controller=new AbortController();
     this.neighbors=controller;
     const next=new URLSearchParams(params);
     next.set('start',String(page.next));
+    next.delete('overview');
     this.neighborTimer=window.setTimeout(()=>{
       void this.client.libraryIndex(next,controller.signal).then(upcoming=>{
         if(controller.signal.aborted||document.visibilityState!=='visible'||
@@ -364,7 +373,7 @@ export class ConnectedDisplay {
           image.src=poster+'?w=192';
         }
       }).catch(()=>{});
-    },300);
+    },500);
   }
 
   loadFacets():void{

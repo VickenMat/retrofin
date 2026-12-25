@@ -76,3 +76,9 @@ The shell keeps six independently oriented exterior faces, rounded molded joints
 `scripts/kappa-case-prototype.mjs` compares CSS rotation with a rounded procedural WebGL shell. The mesh uses rounded vertices, opaque plastic and a procedural sleeve, and adds no production dependency. It does not implement the approved-texture pipeline, independent moving lid or printed interior. The CSS production path already provides those features. The prototype’s buffer ranges from 176,400 to 705,600 pixels and its mesh from 432 to 2,352 triangles. Reported frame intervals measure presentation callbacks, while CPU update time covers the submitted transform or draw. GPU utilization and physical mobile and TV memory were outside the measurement.
 
 The supplied Kappa attachment contained the brief only. The comparisons use the existing local project references, new screenshots around the complete rotation, matched opening views and Dune's authorized artwork.
+
+## Live Lambda packaging
+
+Native Jellyfin Web uses a light CSS case treatment built around its existing poster, title and actions. Enhanced shelves keep simple case geometry for browsing. The selected viewer keeps the six-face CSS shell, including a sculpted latch, hinge, paper and printed disc. Spine focus reveals a smaller front cover, and Disc Launch reuses the selected disc texture under refined hub and slot lighting.
+
+Choose a profile in Settings, override it for a library, or set it for one title in Media information. Explicit choices take priority over automatic classification. Automatic classification uses packaging metadata and approved edition information where available. A packaging preference changes the material and dimensions while keeping the established artwork identity. Clear uses a pale opaque side wall, and collector profiles approximate their silhouettes with the same hinge and tray. See [the two delivery modes](NATIVE_CSS.md#compatibility-matrix).

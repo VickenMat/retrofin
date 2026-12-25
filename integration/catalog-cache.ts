@@ -38,6 +38,7 @@ export class CatalogCache {
         scope TEXT NOT NULL, etag TEXT NOT NULL, body BLOB NOT NULL,
         PRIMARY KEY (scope,etag)
       );
+      CREATE TABLE IF NOT EXISTS catalog_poster_jobs (scope TEXT PRIMARY KEY, state TEXT NOT NULL, saved INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS catalog_poster_limits (scope TEXT PRIMARY KEY, mib INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS catalog_poster_ref ON catalog_cache(scope,kind,etag);
     `);
@@ -91,6 +92,20 @@ export class CatalogCache {
   delete(scope:string,kind:CacheKind,key:string):void{
     try{this.db.prepare('DELETE FROM catalog_cache WHERE scope=? AND kind=? AND key=?').run(scope,kind,key);}
     catch{ /* The next use still requires a fresh authorization check. */ }
+  }
+  getPosterJob(scope:string):unknown{
+    try{
+      const row=this.db.prepare('SELECT state FROM catalog_poster_jobs WHERE scope=? AND saved>?').get(scope,Date.now()-7*24*60*60_000);
+      return typeof row?.state==='string'?JSON.parse(row.state):undefined;
+    }catch{return undefined;}
+  }
+  putPosterJob(scope:string,state:object):void{
+    try{
+      const value=JSON.stringify(state);
+      if(value.length>4096)return;
+      this.db.prepare('INSERT OR REPLACE INTO catalog_poster_jobs VALUES (?,?,?)').run(scope,value,Date.now());
+      this.db.prepare('DELETE FROM catalog_poster_jobs WHERE saved<=?').run(Date.now()-7*24*60*60_000);
+    }catch{ /* A failed checkpoint can be retried from the last persisted position. */ }
   }
   private posterBudget(scope:string){
     const row=this.db.prepare('SELECT mib FROM catalog_poster_limits WHERE scope=?').get(scope) as {mib:number}|undefined;

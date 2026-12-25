@@ -66,7 +66,7 @@ test('saved defaults and functional presentation preferences survive reload',asy
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const nav=page.getByRole('navigation',{name:'Settings categories'});
-  await expect(nav.getByRole('button')).toHaveCount(7);
+  await expect(nav.getByRole('button')).toHaveCount(8);
   const tab=(name:string)=>nav.getByRole('button',{name:name+' preferences'});
   await tab('Browsing').click();
   await page.locator('[data-default-view]').selectOption('spine');
@@ -119,7 +119,7 @@ test('imported browsing defaults control a connected library and settings export
           serverAddress:'https://example.invalid',token:'untrusted-fixture-input'},home:['libraries','movies']
       }))
     });
-    await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('retrofin:settings')!).defaultPageSize)).toBe(200);
+    await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('retrofin:settings')??'{}').defaultPageSize)).toBe(200);
     const pending=page.waitForEvent('download');
     await page.getByRole('button',{name:'Export settings'}).click();
     const download=await pending;

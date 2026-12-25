@@ -1,0 +1,30 @@
+/* Video Store defaults. Theme files override only this palette. */
+:root {
+  --rf-room: #101923;
+  --rf-ceiling: #23384a;
+  --rf-surface: #1a2a38;
+  --rf-panel: #203443;
+  --rf-ink: #f6f0e4;
+  --rf-muted: #cad5da;
+  --rf-line: #536a76;
+  --rf-accent: #ffd389;
+  --rf-accent-ink: #231b10;
+  --rf-sign: #294b60;
+  --rf-sign-edge: #678294;
+  --rf-shelf: #6b5844;
+  --rf-shelf-edge: #35291f;
+  --rf-plastic: #121719;
+  --rf-plastic-light: #495151;
+  --rf-card-width: 10.1rem;
+  --rf-case-ratio: 135 / 190;
+  --rf-card-gap: clamp(.6rem, 1.05vw, 1.125rem);
+  --rf-gutter: clamp(1rem, 3.5vw, 4rem);
+  --rf-case-radius: .64rem;
+  --rf-frame: .27rem;
+  --rf-rise: .46rem;
+  --rf-tilt: -8deg;
+  --rf-duration: 200ms;
+  --rf-glare: .7;
+  --rf-contact: 0 .37rem .52rem -.31rem #080b0de0;
+  --rf-room-light: 1;
+}

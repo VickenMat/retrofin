@@ -49,13 +49,28 @@ export function catalogRack(items:CatalogCard[],id:string,view:View,focus:string
 const frame=(html:string,wall=false)=>`<main id="main" class="home immersive-home ${wall?'wall-mode':''}"><div class="room-cap" aria-hidden="true"></div><div class="room-wall">${html}</div><div class="room-floor" aria-hidden="true"></div></main>`;
 export function catalogHome(session:CatalogSession,data:CatalogHome|undefined,order:HomeSection[],view:View,focus:string|null,features:FeatureShelf,useCustomArtwork=false):string{
   const map:Partial<Record<HomeSection,CatalogCard[]>>={continue:data?.resume,movies:data?.movies,series:data?.series,
-    'added-movies':data?.addedMovies,'added-series':data?.addedSeries,live:data?.live};
+    'added-movies':data?.addedMovies,'added-series':data?.addedSeries,live:data?.live,staff:data?.staff,directors:data?.directors,decades:data?.decades,franchises:data?.franchises,favorites:data?.favorites};
   const rows=order.map((id,index)=>{
     if(id==='libraries')return `<section data-row="${index}" class="browse-row shelf-section library-destinations" data-shelf="libraries">${shelfHeader('Your Collection','',1)}
       ${rack(session.libraries.map((library,i)=>destinationCard(library,{['libraries:'+library.id]:focus===('libraries:'+library.id)||!focus&&i===0?0:-1},useCustomArtwork)).join(''),'cover')}</section>`;
     const items=map[id];
     if(!items?.length)return '';
-    const action=id==='live'?`<button data-section="live">View all</button>`:
+    if(id==='directors'||id==='decades'){
+      const groups=new Map<string,CatalogCard[]>();
+      for(const item of items){
+        if(!item.shelfLabel)continue;
+        const shelf=groups.get(item.shelfLabel)??[];
+        if(shelf.length<12)shelf.push(item);
+        groups.set(item.shelfLabel,shelf);
+      }
+      return [...groups].slice(0,id==='directors'?5:18).map(([label,shelf],part)=>{
+        const key=id+'-'+part;
+        return `<section data-row="${index}" data-shelf="${key}" class="browse-row shelf-section">${shelfHeader(homeSectionLabels[id]+' · '+label)}
+          ${catalogRack(shelf,key,view,focus,features)}</section>`;
+      }).join('');
+    }
+    const curated=['staff','franchises'].includes(id);
+    const action=curated?'':id==='favorites'?'<button data-section="favorites">View all</button>':id==='live'?`<button data-section="live">View all</button>`:
       `<button data-catalog-home="${e(id)}">View all</button>`;
     return `<section data-row="${index}" data-shelf="${e(id)}" class="browse-row shelf-section ${id==='continue'?'resume-shelf':''}">${shelfHeader(homeSectionLabels[id],action)}
       ${catalogRack(items,id,view,focus,features)}</section>`;
@@ -162,7 +177,7 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
   const rating=ratingMark(controls.sort);
   const markRow='data-catalog-alphabetical';
   const content=grouped?blocks.map(({id,label,items,genre,total},index)=>`<section class="browse-row shelf-section catalog-genre-slot" ${genre?`data-genre-anchor="${e(genre)}"`:''} data-row="${index}" data-catalog-row="${e(id)}" ${controls.group==='genre'?`data-catalog-genre="${e(id)}"`:markRow}>
-    ${label?shelfHeader(label,genre&&total&&total>rowSize*maxGenreRows?`<button class="view-all" data-primary-genre="${e(genre)}" data-genre-label="${e(label)}">View all ${total.toLocaleString()}</button>`:''):''}<div data-genre-items class="catalog-genre-placeholder">${index<2||focus?.startsWith(id+':')?catalogRack(items,id,view,focus,features,rating):''}</div></section>`).join(''):
+    ${label?shelfHeader(total===undefined?label:label+' · '+total.toLocaleString(),genre&&total&&total>rowSize*maxGenreRows?`<button class="view-all" data-primary-genre="${e(genre)}" data-genre-label="${e(label)}">View all ${total.toLocaleString()}</button>`:''):''}<div data-genre-items class="catalog-genre-placeholder">${index<2||focus?.startsWith(id+':')?catalogRack(items,id,view,focus,features,rating):''}</div></section>`).join(''):
     page?.items.length?(view==='showcase'?feature(page.items,rowKey,focus,features,rating):
       renderWall(page.items,0,page.items.length,capacity,view,item=>catalogCard(item,rowKey,view,focus===(rowKey+':'+item.id)||!focus&&item===page.items[0]?0:-1,rating))):'';
   const sortMenu=panel==='sort'?`${options('Sort','sort',controls.sort,sorts)}

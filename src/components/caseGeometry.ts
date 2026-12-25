@@ -1,3 +1,4 @@
+import type { Packaging } from '../data/packaging.ts';
 import type { Format } from '../data/media.ts';
 
 export const initialCaseAngle = -18;
@@ -5,19 +6,17 @@ export const caseWidthPx = 252;
 export const caseDisplayRatio = 190 / 135;
 export const caseDisplayHeight = Math.round(caseWidthPx * caseDisplayRatio);
 
-export function caseGeometry(format: Format) {
-  const profiles={
-    DVD:{widthMm:135,heightMm:190,depthMm:14},
-    'Blu-ray':{widthMm:135,heightMm:170,depthMm:12.5},
-    UHD:{widthMm:135,heightMm:170,depthMm:13}
-  };
-  const dimensions=profiles[format==='DVD'||format==='UHD'?format:'Blu-ray'];
-  return {
-    ...dimensions,
-    widthPx: caseWidthPx,
-    heightPx: Math.round(caseWidthPx * dimensions.heightMm / dimensions.widthMm),
-    depthPx: Math.round(caseWidthPx * dimensions.depthMm / dimensions.widthMm),
-  };
+const packagingDimensions:Record<Exclude<Packaging,'auto'>,readonly [number,number,number]>={
+  dvd:[135,190,14],bluray:[135,170,12.5],uhd:[135,170,13],
+  clear:[135,190,14],steelbook:[135,170,14],digipak:[135,190,15],
+  collector:[135,190,24],multidisc:[135,190,26],television:[135,170,22],franchise:[135,190,32]
+};
+
+export function caseGeometry(format:Format,preference:Packaging='auto'){
+  const packaging=preference!=='auto'?preference:format==='DVD'?'dvd':format==='UHD'?'uhd':'bluray';
+  const [widthMm,heightMm,depthMm]=packagingDimensions[packaging];
+  return {packaging,widthMm,heightMm,depthMm,widthPx:caseWidthPx,
+    heightPx:Math.round(caseWidthPx*heightMm/widthMm),depthPx:Math.round(caseWidthPx*depthMm/widthMm)};
 }
 
 export function wrapCrop(backEnd: number, spineEnd: number) {

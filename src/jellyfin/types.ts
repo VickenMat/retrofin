@@ -8,6 +8,7 @@ export interface CatalogCard {
   media?:Title;
   poster?:string;
   summary?:string;
+  shelfLabel?:string;
   logo?:string;
   channelNumber?:string;
   progress?:number;
@@ -48,7 +49,7 @@ export interface EpisodePage {
   items:Episode[];
   next:number|null;
 }
-export interface CatalogHome {
+export interface CatalogHome extends CatalogDiscovery {
   resume:CatalogCard[];
   movies:CatalogCard[];
   series:CatalogCard[];
@@ -56,6 +57,8 @@ export interface CatalogHome {
   addedSeries:CatalogCard[];
   live:CatalogCard[];
 }
+
+export type CatalogDiscovery=Partial<Record<'staff'|'directors'|'decades'|'franchises'|'favorites',CatalogCard[]>>;
 
 export interface PosterStatus {
   status:'idle'|'listing'|'running'|'paused'|'complete'|'cancelled'|'error';

@@ -2,11 +2,12 @@ import type {CatalogCredential} from './catalog-sessions.ts';
 import type {CatalogCache} from './catalog-cache.ts';
 import {collectLibrary,libraryChunk,LibraryIndex,type LibraryRow,type LibraryChunk} from './library-index.ts';
 import {SharedReads} from '../src/navigation/sharedReads.ts';
+import {staffPicks,decadeShelves} from './discovery.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
 import {catalogDisplayTitle,cleanDisplayName} from '../src/data/displayTitle.ts';
 import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strings,text,trustedBase,type Json} from './jellyfin-wire.ts';
-import type {CatalogCard,CatalogEdition,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from '../src/jellyfin/types.ts';
+import type {CatalogCard,CatalogEdition,CatalogDetails,CatalogDiscovery,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from '../src/jellyfin/types.ts';
 import type {Episode,Title} from '../src/data/media.ts';
 
 const listFields='Genres,DateCreated,DateLastMediaAdded,Studios,OriginalTitle,SortName,PrimaryImageAspectRatio,Tags';
@@ -155,7 +156,9 @@ export class JellyfinCatalog {
     const actualPoster=type==='Episode'&&seriesRaw&&text(raw.SeriesPrimaryImageTag)?this.imageUrl(seriesRaw,'Primary',text(raw.SeriesPrimaryImageTag),mediaId,'cover'):poster;
     const runtimeLabel=series&&type==='Series'&&number(raw.ChildCount)?`${raw.ChildCount} seasons`:runtime(raw.RunTimeTicks);
     const remaining=duration>position&&position?Math.ceil((duration-position)/60000):0;
-    const media:Title={id:item,sortName:cleanDisplayName(text(raw.SortName))||undefined,posterRatio:direct?number(raw.PrimaryImageAspectRatio):poster?1.78:undefined,name:type==='Episode'?cleanDisplayName(text(raw.SeriesName))||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
+    const domainLibraries=this.session.libraries.filter(library=>library.kind===(series?'series':'movies')||library.mixed);
+    const library=scope?domainLibraries.find(candidate=>this.libraryRaw.get(candidate.id)===scope):domainLibraries.length===1?domainLibraries[0]:undefined;
+    const media:Title={id:item,libraryPreferenceKey:library?.preferenceKey,preferenceKey:createHash('sha256').update([this.serverId,this.userId,series&&seriesRaw?seriesRaw:rawId].join(':')).digest('hex').slice(0,32),sortName:cleanDisplayName(text(raw.SortName))||undefined,posterRatio:direct?number(raw.PrimaryImageAspectRatio):poster?1.78:undefined,name:type==='Episode'?cleanDisplayName(text(raw.SeriesName))||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
       runtime:runtimeLabel,runtimeMs:duration||undefined,rating:text(raw.OfficialRating),genre:genres[0]??'',genres,format,kicker:'',palette:'',mark:'',art:'',shelf:'',
       synopsis:text(raw.Overview,8000),tagline:detail?strings(raw.Taglines,1)[0]:undefined,premiereDate:date(raw.PremiereDate),dateAdded:date(raw.DateCreated),dateEpisodeAdded:date(raw.DateLastMediaAdded),
       datePlayed:date(user.LastPlayedDate),studio:text(records(raw.Studios)[0]?.Name),studios:records(raw.Studios).map(value=>text(value.Name)).filter(Boolean),
@@ -587,6 +590,50 @@ export class JellyfinCatalog {
     ]);
     return {resume:resume.items,movies,series,addedMovies,addedSeries,live};
   }
+  async discovery(sections:ReadonlySet<string>,signal:AbortSignal):Promise<CatalogDiscovery>{
+    const library=this.session.libraries.find(value=>value.kind==='movies'&&!value.mixed);
+    const parent=library&&this.libraryRaw.get(library.id);
+    const wantIndex=sections.has('staff')||sections.has('decades');
+    const shelves=(includeItemTypes:string,limit:string,extra:Record<string,string>={})=>
+      this.shelf('Items',{includeItemTypes,limit,recursive:'true',collapseBoxSetItems:'false',sortBy:'SortName',...extra},0,signal);
+    const [index,directors,franchises,favorites]=await Promise.all([
+      wantIndex&&library&&parent?this.discoveryIndex(library.id,parent,signal):undefined,
+      sections.has('directors')&&parent?shelves('Movie','48',{parentId:parent,fields:listFields+',People'}):undefined,
+      sections.has('franchises')?shelves('BoxSet','24'):undefined,
+      sections.has('favorites')?shelves('Movie,Series','24',{isFavorite:'true'}):undefined
+    ]);
+    const result:CatalogDiscovery={};
+    if(directors)result.directors=directors.items.filter(card=>card.media?.director).map(card=>({...card,shelfLabel:card.media!.director!.split(', ')[0]}));
+    if(franchises)result.franchises=franchises.items;
+    if(favorites)result.favorites=favorites.items;
+    if(index&&parent){
+      const picks=sections.has('staff')?staffPicks(index.ordered,new Date().toISOString().slice(0,10)):[];
+      const decades=sections.has('decades')?decadeShelves(index.ordered):[];
+      const candidates=[...new Map([...picks,...decades.map(({row})=>row)].map(row=>[row.Id,row])).values()];
+      const allowed=new Map<string,Json>();
+      for(let offset=0;offset<candidates.length;offset+=100){
+        const batch=await this.authorizedSet(candidates.slice(offset,offset+100).map(row=>row.Id),signal,parent);
+        for(const [id,item] of batch)allowed.set(id,item);
+      }
+      const card=(row:LibraryRow,label?:string)=>{
+        if(allowed.get(row.Id)?.Type!==row.Type)return [];
+        const found=this.card(row,false,parent);
+        return found?[{...found,shelfLabel:label}]:[];
+      };
+      if(sections.has('staff'))result.staff=picks.flatMap(row=>card(row));
+      if(sections.has('decades'))result.decades=decades.flatMap(({row,label})=>card(row,label));
+    }
+    return result;
+  }
+  private async discoveryIndex(library:string,parent:string,signal:AbortSignal){
+    const key=createHash('sha256').update(new URLSearchParams({
+      collapseBoxSetItems:'false',includeItemTypes:'Movie',parentId:parent,recursive:'true',sortBy:'SortName',sortOrder:'Ascending'
+    }).toString()).digest('hex');
+    const active=this.indexes.get(key);
+    if(active&&Date.now()-active.refreshedAt<15_000)return active;
+    await this.libraryIndex(new URLSearchParams({library,start:'0',size:'100'}),signal);
+    return this.indexes.get(key)??this.diskIndexes.get(key);
+  }
   private async authorize(id:string,signal:AbortSignal):Promise<{entry:Entry;raw:Json}>{
     const entry=key(id)?this.entries.get(id):undefined;
     if(!entry||entry.type==='Genre')throw unknownItem();
@@ -767,16 +814,28 @@ export class JellyfinCatalog {
     return {mime,data,etag,expires:Date.now()+60_000};
   }
   posterStats(){return this.persistent?.posterStats(this.persistenceScope);}
+  getPosterJob(){return this.persistent?.getPosterJob(this.persistenceScope);}
+  savePosterJob(state:object){this.persistent?.putPosterJob(this.persistenceScope,state);}
+  posterLibraryKey(libraryId:string){return this.session.libraries.find(library=>library.kind==='movies'&&!library.mixed&&library.id===libraryId)?.preferenceKey;}
+  posterLibraryId(libraryKey:string){return this.session.libraries.find(library=>library.kind==='movies'&&!library.mixed&&library.preferenceKey===libraryKey)?.id;}
   setPosterBudget(limit:number){this.persistent?.setPosterBudget(this.persistenceScope,limit);}
   async posterPlan(library:string,signal:AbortSignal){
-    const urls=new Map<string,string>();
+    const urls=new Map<string,{handle:string;revision:string}>();
     for(let start=0;;start+=500){
       const page=await this.libraryIndex(new URLSearchParams({library,start:String(start),size:'500'}),signal);
       if(page.total>4000)throw new CatalogError(400,'Poster preparation is limited to 4,000 movies.');
-      for(const card of page.items)urls.set(card.id,card.poster?.split('/').at(-1)??'');
+      for(const card of page.items){
+        const raw=this.entries.get(card.id)?.raw;
+        if(!raw)continue;
+        const handle=card.poster?.split('/').at(-1)??'';
+        const image=this.images.get(handle);
+        urls.set(raw,{handle,revision:image?[image.type,image.index,image.tag].join(':'):''});
+      }
       if(page.next===null||page.next<=start)break;
     }
-    return [...urls.values()];
+    const digest=createHash('sha256');
+    for(const [raw,{revision}] of urls)digest.update(JSON.stringify([raw,revision]));
+    return {signature:digest.digest('hex'),items:[...urls.values()].map(({handle})=>handle)};
   }
 
   async artwork(id:string,signal:AbortSignal,requestedWidth?:number,preferWebp=false):Promise<RawImage>{

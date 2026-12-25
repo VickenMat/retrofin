@@ -146,6 +146,7 @@ export function browseView(options: BrowseOptions): string {
     destination==='live'?channels.filter(entry=>!library?.itemIds||library.itemIds.has(entry.id)):[];
   const entries=destinationItems.slice().sort((a,b)=>(prefs.descending?-1:1)*nameOrder.compare(a.name,b.name)||nameOrder.compare(a.id,b.id));
   const wall=Boolean(options.relatedFrom||search||destination||isLibrary&&(prefs.groupBy==='none'||hasActiveFilters(prefs)));
+  const initialGenreRows=2;
   const groups=isLibrary&&!wall?bucketCatalog(filtered,prefs.groupBy,context):[];
   const sortedWall=isLibrary&&wall?sortCatalog(filtered,prefs.sortBy,prefs.descending,context):[];
   options.genreShelves?.clear();
@@ -166,14 +167,14 @@ export function browseView(options: BrowseOptions): string {
   const add=(key:string,items:readonly {id:string}[])=>{for(const item of items)keys.push(`${key}:${item.id}`);};
   if(destination)add(destination,entries.slice(wallStart,wallLimit));
   else if(wall)add('wall',sortedWall.slice(wallStart,wallLimit));
-  else if(isLibrary)for(const group of groups.slice(0,4)){
+  else if(isLibrary)for(const group of groups.slice(0,initialGenreRows)){
     group.items=sortCatalog(group.items,prefs.sortBy,prefs.descending,context);
     add(`${section}:${group.key}`,group.items.slice(0,40));
   }
   else if(home){
     const keyItems={libraries,continue:resumeItems,movies:movieRelease,series:seriesRelease,live:homeChannels,collections:homeCollections,
       'added-movies':addedMovies,'added-series':addedSeries,favorites:favoriteItems};
-    for(const key of homeOrder)add(key,keyItems[key]);
+    for(const key of homeOrder)if(Object.hasOwn(keyItems,key))add(key,keyItems[key as keyof typeof keyItems]);
   }else if(section==='continue')add('continue',resumeItems);
   else {add('movies',movies.slice(0,60));add('series',series.slice(0,60));}
   const tabs=rovingTabIndices(keys,focusedKey);
@@ -197,7 +198,7 @@ export function browseView(options: BrowseOptions): string {
   }else if(isLibrary){
     rows=groups.map((group,row)=>{
       const id=`${section}:${group.key}`;
-      let ordered=row<4?group.items:undefined;
+      let ordered=row<initialGenreRows?group.items:undefined;
       const cards=()=>{
         ordered??=sortCatalog(group.items,prefs.sortBy,prefs.descending,context);
         return (prefs.view==='showcase'?featureRow(features,id,ordered,overrides,focusedKey,false,rating):'')||
@@ -207,7 +208,7 @@ export function browseView(options: BrowseOptions): string {
         }).join(''),prefs.view);
       };
       options.genreShelves?.add(id,cards);
-      const mounted=row<4||focusedKey?.startsWith(id+':');
+      const mounted=row<initialGenreRows||focusedKey?.startsWith(id+':');
       return `<section class="browse-row shelf-section" data-row="${row}" data-shelf="${escapeHtml(group.key)}" data-local-genre="${escapeHtml(id)}" aria-label="${escapeHtml(group.key)}">
         ${shelfHeader(group.key,`<button class="view-all" data-group-value="${escapeHtml(group.key)}" aria-label="View all ${escapeHtml(group.key)} cases">View all</button>`)}
         <div data-genre-items class="catalog-genre-placeholder">${mounted?cards():''}</div></section>`;
@@ -218,6 +219,7 @@ export function browseView(options: BrowseOptions): string {
       if(key==='continue')return continueRow(resumeItems,options.view,row,tabs,overrides,true,options.view==='showcase'?featureRow(features,'continue',resumeItems,overrides,focusedKey,true):'');
       if(key==='collections')return homeCollections.length?guideRow('collections','Collections',homeCollections.map(item=>collectionCard(item,tabs,permitted)).join(''),row):'';
       if(key==='live')return homeChannels.length?guideRow('live','Live',homeChannels.map(item=>channelCard(item,tabs)).join(''),row):'';
+      if(key==='staff'||key==='directors'||key==='decades'||key==='franchises')return '';
       const items={movies:movieRelease,series:seriesRelease,'added-movies':addedMovies,'added-series':addedSeries,favorites:favoriteItems}[key];
       const target=key==='added-movies'?'movies':key==='added-series'?'series':key;
       return items.length?physicalRow(key,homeSectionLabels[key],target,items,options.view,row,tabs,overrides,'',options.view==='showcase'?featureRow(features,key,items,overrides,focusedKey):''):'';

@@ -268,7 +268,7 @@ test('poster preparation requires an explicit owner-enabled command and reuses a
   const directory=await mkdtemp(join(tmpdir(),'retrofin-poster-prep-'));
   const fixture=await startJellyfinFixture({moviesOnly:true,reviewTitles:true,imageDelay:35});
   const cache=new CatalogCache(directory);
-  const gateway=createCatalogGateway({cache,preparePosters:true});
+  let gateway=createCatalogGateway({cache,preparePosters:true});
   const server=createServer((req,res)=>void gateway(req,res));
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
   const address=server.address();
@@ -283,13 +283,19 @@ test('poster preparation requires an explicit owner-enabled command and reuses a
   };
   t.after(async()=>{server.closeAllConnections();await Promise.all([new Promise<void>(resolve=>server.close(()=>resolve())),fixture.close()]);cache.close();await rm(directory,{recursive:true,force:true});});
   const account=await call<CatalogSession>('/connect',{url:fixture.url,username:'fixture-viewer',password:'fixture-password'});
-  const library=account.libraries[0]!.id;
+  let library=account.libraries[0]!.id;
   assert.equal(account.posterPreparation,true);
   assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation')).status,'idle');
   const imageReads=()=>fixture.calls.filter(call=>call.path.includes('/Images/'));
   assert.equal(imageReads().length,0);
-  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'auto',library})).status,'listing');
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'prepare',library})).status,'listing');
   assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'pause',library})).status,'paused');
+  gateway=createCatalogGateway({cache,preparePosters:true});
+  cookie='';
+  const resumedAccount=await call<CatalogSession>('/connect',{url:fixture.url,username:'fixture-viewer',password:'fixture-password'});
+  library=resumedAccount.libraries[0]!.id;
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation')).status,'paused');
+  assert.equal(imageReads().length,0);
   await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'resume',library});
   async function complete(){
     for(let i=0;i<80;i++){
@@ -318,7 +324,7 @@ test('poster preparation requires an explicit owner-enabled command and reuses a
     assert.equal(updated.store?.limitBytes,limit*1024*1024);
   }
   assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'cancel'})).status,'cancelled');
-  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'auto',library})).status,'cancelled');
+  assert.match((await call<{error:string}>('/poster-preparation',{action:'auto',library})).error,/Choose Prepare/);
 });
 
 test('CE-18 forwards one batch with per-item grants and checks Jellyfin visibility first',async t=>{

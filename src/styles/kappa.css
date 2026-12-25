@@ -143,3 +143,34 @@
   94%,100% { transform:translate(316%,93%) rotateX(81deg) rotateZ(12deg) scale(.88); }
 }
 #app .catalog-page-context { color:var(--muted); margin-inline-end:6px; }
+/* Selected-case materials follow the packaging preference independently of video or edition. */
+#app .viewer-case[data-packaging="clear"] {
+  --shell-plastic:#96a6aa;
+  --shell-light:#d7e2e3;
+  --shell-dark:#515e63;
+}
+#app .viewer-case[data-packaging="steelbook"] {
+  --shell-plastic:#464b51;
+  --shell-light:#8b939a;
+  --shell-dark:#1c2025;
+  --shell-edge:linear-gradient(90deg,var(--shell-dark),var(--shell-light) 48%,var(--shell-plastic) 52%,var(--shell-dark));
+}
+#app .viewer-case[data-packaging="digipak"] {
+  --shell-plastic:#46372e;
+  --shell-light:#766556;
+  --shell-dark:#24201b;
+}
+#app .viewer-case:is([data-packaging="collector"],[data-packaging="multidisc"],[data-packaging="television"],[data-packaging="franchise"]) {
+  --shell-plastic:#30282a;
+  --shell-light:#5f4a46;
+  --shell-dark:#181416;
+}
+#app .viewer-case[data-packaging="bluray"]:not(.bluray) { --shell-plastic:#155077; --shell-light:#4884a4; --shell-dark:#0c2943; }
+#app .viewer-case:is([data-packaging="dvd"],[data-packaging="uhd"]).bluray { --shell-plastic:#191d20; --shell-light:#3a4146; --shell-dark:#0c0f12; }
+#app .beta-tabletop .viewer-case.dvd :is(.viewer-cover,.viewer-back) {
+  border-radius:11px 10px 10px 11px;
+  box-shadow:inset 0 0 0 1px #ffffff26,inset 2px 0 #0008;
+}
+#app .beta-tabletop .viewer-case .viewer-outer { border-inline:1px solid #ffffff13; }
+#app .spine-preview { width:clamp(92px,11vw,130px); }
+#app .launch-moving-disc { box-shadow:inset 0 0 0 1px #ffffff8a,0 .3rem .9rem #0007; }

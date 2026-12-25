@@ -32,6 +32,7 @@ import { FeatureShelf } from './components/featureShelf.ts';
 import { bindShelfGestures } from './components/shelfGestures.ts';
 import {SearchOverlay,type SearchHit} from './components/searchOverlay.ts';
 import {mediaThumbnail} from './artwork/caseArt.ts';
+import {packagingMap,packagingOptions,packagingPreference} from './data/packaging.ts';
 import { shelfHeader } from './components/shelfHeader.ts';
 import {ShelfPosters} from './artwork/shelfPosters.ts';
 import {navigationMetrics} from './navigation/navigationMetrics.ts';
@@ -334,7 +335,10 @@ function readSettings(saved:Record<string,unknown>){return {
   backdropQuality:saved.backdropQuality==='high'||saved.backdropQuality==='off'?saved.backdropQuality:'balanced',
   imageQuality:saved.imageQuality==='small'||saved.imageQuality==='large'?saved.imageQuality:'balanced',
   backgroundPrefetch:saved.backgroundPrefetch!==false,
-  automaticPosters:saved.automaticPosters===true,
+  automaticPosters:false,
+  packagingDefault:packagingPreference(saved.packagingDefault),
+  libraryPackaging:packagingMap(saved.libraryPackaging),
+  titlePackaging:packagingMap(saved.titlePackaging),
   caseMaterial:['dvd','bluray','uhd'].includes(String(saved.caseMaterial))?String(saved.caseMaterial):'auto',
   material: ['theme','walnut','oak','black','metal'].includes(String(saved.material)) ? String(saved.material) : 'theme',
   light: clamp(saved.light, 0, 100, 60), accent: /^#[0-9a-fA-F]{6}$/.test(String(saved.accent)) ? String(saved.accent) : '',
@@ -664,7 +668,7 @@ function updateConnected():void{
     window.scrollTo({top:position.top,behavior:'instant'});
   }
 }
-const preferenceKeys=['theme','brand','material','caseMaterial','light','accent','caseSize','caseDensity','density','animation','launchMode',
+const preferenceKeys=['theme','brand','material','caseMaterial','packagingDefault','light','accent','caseSize','caseDensity','density','animation','launchMode',
   'mode','staticView','autoRotate','autoOpen','hoverLift','instantFocus','posterBackground','defaultView','defaultSort','defaultGroup',
   'defaultPageSize','maxGenreRows','preset','revolution','backdropQuality','imageQuality','backgroundPrefetch','customCategoryArtwork'] as const;
 function exportPreferences():void{
@@ -697,6 +701,12 @@ function kappaSettings(category:SettingsCategory):string{
     ${select('Maximum shelves per genre','maxGenreRows',settings.maxGenreRows,[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}
     <h3>Library names and photos</h3><div class="catalog-actions">${libraries.filter(library=>['movies','series'].includes(library.kind)).map(library=>
       `<button data-settings-library="${escapeHtml(library.id)}">Edit ${escapeHtml(library.name)}</button>`).join('')}</div></section>`;
+  if(category==='Physical media')return `<section class="settings-card"><h3>Physical packaging</h3>
+    <label>Default package <select data-packaging-default>${packagingOptions(settings.packagingDefault)}</select></label>
+    ${libraries.filter(library=>library.kind!=='live').map(library=>{
+      const key=library.preferenceKey??library.id;
+      return `<label>${escapeHtml(library.name)} package <select data-library-packaging="${escapeHtml(key)}">${packagingOptions(settings.libraryPackaging[key]??'auto').replace('Match approved artwork or title','Use default package')}</select></label>`;
+    }).join('')}</section>`;
   if(category==='Appearance')return `<section class="settings-card"><h3>Cases and backdrops</h3>
     ${select('Case material preference','caseMaterial',settings.caseMaterial,[['auto','Match packaging'],['dvd','Black DVD'],['bluray','Blue Blu-ray'],['uhd','Black UHD']])}
     ${select('Backdrop quality','backdropQuality',settings.backdropQuality,[['off','Off'],['balanced','Balanced'],['high','High']])}
@@ -716,26 +726,10 @@ function changeKappaSetting(control:HTMLSelectElement):void{
     case 'backdropQuality':settings.backdropQuality=control.value;break;
     case 'imageQuality':settings.imageQuality=control.value;break;
     case 'backgroundPrefetch':settings.backgroundPrefetch=(control as unknown as HTMLInputElement).checked;break;
-    case 'automaticPosters':void setAutomaticPosters((control as unknown as HTMLInputElement).checked);return;
     default:return;
   }
   syncBrowseSettings();saveSettings();applySettings();
 }
-async function automaticPosterPreparation():Promise<void>{
-  const movie=connected.session?.posterPreparation&&connected.session.libraries.find(library=>library.kind==='movies'&&!library.mixed);
-  if(!movie)return;
-  try{await connected.client.posterPreparation(AbortSignal.timeout(6000),{action:'auto',library:movie.id});}
-  catch(error){if(error instanceof ConnectionError&&error.status===401&&connected.session)connected.failure(error);}
-}
-async function setAutomaticPosters(enabled:boolean):Promise<void>{
-  settings.automaticPosters=enabled;saveSettings();
-  if(enabled){await automaticPosterPreparation();await updatePosterPreparation();}
-  else if(connected.session?.posterPreparation){
-    if(app.querySelector('[data-poster-preparation]'))await updatePosterPreparation('cancel');
-    else await connected.client.posterPreparation(AbortSignal.timeout(6000),{action:'cancel'}).catch(()=>{});
-  }
-}
-
 function posterPreparationCard():string{
   if(!connected.session?.posterPreparation)return '';
   const movie=connected.session.libraries.find(library=>library.kind==='movies'&&!library.mixed);
@@ -743,10 +737,10 @@ function posterPreparationCard():string{
   return `<section class="settings-card" data-poster-preparation="${escapeHtml(movie.id)}">
     <h3>Shelf poster cache</h3>
     <p>Store one shelf image per accessible title. A 774-title library at 20 kB per image uses about 15 MB.</p>
-    <label><input type="checkbox" data-kappa-setting="automaticPosters" ${settings.automaticPosters?'checked':''}> Prepare in the background when connected</label>
+    <p>Start preparation explicitly. After a gateway restart, choose Resume to continue the saved job.</p>
     <label>Poster disk limit <select data-poster-budget disabled aria-label="Poster disk limit"></select></label>
     <p role="status" data-poster-progress>Checking local cache…</p>
-    <div class="catalog-actions"><button data-poster-command="prepare">Prepare posters</button>
+    <div class="catalog-actions"><button data-poster-command="prepare">Prepare library artwork</button>
     <button data-poster-command="pause" disabled>Pause</button><button data-poster-command="resume" disabled>Resume</button><button data-poster-command="cancel" disabled>Cancel</button></div>
   </section>`;
 }
@@ -825,7 +819,6 @@ function activateConnection(session:CatalogSession):void{
   artworkClient.clearConnected();
   protectedShelves.clear();
   connected.activate(session);
-  if(settings.automaticPosters)void automaticPosterPreparation();
   libraries=accessibleLibraries(customizeLibraries(session.libraries));
   const query=new URLSearchParams(location.search).get('q');
   if(query){state.query=query.slice(0,150);state.section='home';state.libraryId=null;render();loadConnected();}
@@ -1103,9 +1096,14 @@ function render(preserveFocus = false): void {
   applySettings(); app.innerHTML = shell(); renderContent();
   if (active?.view) app.querySelector<HTMLElement>(`[data-view="${active.view}"]`)?.focus();
 }
+function titlePackagingKey(item:Title){return item.preferenceKey??item.id;}
+function currentPackaging(item:Title){
+  const library=currentLibrary();
+  return settings.titlePackaging[titlePackagingKey(item)]??settings.libraryPackaging[library?.preferenceKey??library?.id??item.libraryPreferenceKey??'']??settings.packagingDefault;
+}
 function detailMarkup(selected:Title):string{
   return detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries),settings.posterBackground,
-      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined,settings.backdropQuality,settings.caseMaterial);
+      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined,settings.backdropQuality,settings.caseMaterial,currentPackaging(selected),settings.titlePackaging[titlePackagingKey(selected)]);
 }
 
 function detailTemplate(item:Title):DocumentFragment{
@@ -1134,9 +1132,9 @@ function patchConnectedMetadata(item:Title):void{
 function patchConnectedCase(item:Title):void{
   const next=detailTemplate(item).querySelector<HTMLElement>('.viewer-stage');
   const stage=app.querySelector<HTMLElement>('.viewer-stage');
-  const shell=next?.querySelector('.viewer-case');
+  const shell=next?.querySelector<HTMLElement>('.viewer-case');
   if(!stage||!next||!shell)return;
-  for(const prop of ['--case-depth','--wrap-url']){
+  for(const prop of ['--case-width','--case-height','--case-depth','--wrap-url']){
     const value=next.style.getPropertyValue(prop);
     if(value)stage.style.setProperty(prop,value);
     else stage.style.removeProperty(prop);
@@ -1144,6 +1142,7 @@ function patchConnectedCase(item:Title):void{
   const current=stage.querySelector<HTMLElement>('.viewer-case');
   if(!current)return;
   current.className=shell.className;
+  if(shell.dataset.packaging)current.dataset.packaging=shell.dataset.packaging;
   // Keep unchanged image nodes mounted. Reparenting a no-store texture can fetch it again
   // and leave a decoded face blank during an unrelated metadata update.
   for(const selector of ['.viewer-cover .cover-art','.viewer-back .back-art','.viewer-spine','.disc','.lid-liner']){
@@ -1922,8 +1921,7 @@ app.addEventListener('click', event => {
         for(const key of Object.keys(localStorage)){
           if(['retrofin:settings','retrofin:view',homeKey].includes(key)||key.startsWith('retrofin:page-size:'))localStorage.removeItem(key);
         }
-        if(settings.automaticPosters&&connected.session?.posterPreparation)void connected.client.posterPreparation(AbortSignal.timeout(4000),{action:'cancel'}).catch(()=>{}).finally(()=>location.reload());
-        else location.reload();
+        location.reload();
         return;
       }else {dialog.remove();button.focus();}
     },{once:true});
@@ -2245,6 +2243,20 @@ app.addEventListener('change', event => {
     }
     control.value='';
     return;
+  }
+  if(control.matches('[data-packaging-default],[data-library-packaging],[data-title-packaging]')){
+    const value=packagingPreference(control.value);
+    if(control.hasAttribute('data-packaging-default'))settings.packagingDefault=value;
+    else{
+      const title=connectedDetails?.item.media??titles.find(item=>item.id===state.selected);
+      const key=control.dataset.libraryPackaging??(title?titlePackagingKey(title):'');
+      if(key){
+        const map=control.hasAttribute('data-library-packaging')?settings.libraryPackaging:settings.titlePackaging;
+        if(value==='auto')delete map[key];else map[key]=value;
+      }
+      if(title&&state.selected&&control.hasAttribute('data-title-packaging'))patchConnectedCase(title);
+    }
+    saveSettings();return;
   }
   if(control.matches('[data-kappa-setting]')){changeKappaSetting(control);return;}
   if(control.matches('[data-poster-budget]')){void updatePosterPreparation('limit',Number(control.value));return;}

@@ -1,0 +1,88 @@
+/* Style existing objects and leave their image URLs, menu targets, and load lifecycle in Jellyfin. */
+html :is(.homeSectionsContainer, .libraryPage, .searchResults, .itemDetailPage) .sectionTitle-cards {
+  color: var(--rf-ink);
+  font-size: clamp(1rem, 1.5vw, 1.35rem);
+  font-weight: 680;
+  letter-spacing: .035em;
+}
+html .homeSectionsContainer .sectionTitleContainer-cards {
+  justify-content: center;
+  padding-inline: var(--rf-gutter);
+  text-align: center;
+}
+html .homeSectionsContainer .sectionTitleContainer-cards .sectionTitle {
+  display: inline-block;
+  padding: .4rem 1.1rem;
+  border: 1px solid var(--rf-sign-edge);
+  border-radius: .28rem;
+  background: var(--rf-sign);
+}
+html .homeSectionsContainer .verticalSection > .sectionTitle-cards {
+  text-align: center;
+  padding-inline: var(--rf-gutter);
+}
+/* The supporting surface is one gradient per strip. No per-card filters or idle compositing layers. */
+html :is(.homeSectionsContainer, .searchResults, .itemDetailPage) .itemsContainer.scrollSlider:has(> :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard)) {
+  padding-block-start: .7rem;
+  padding-block-end: .38rem;
+  background: linear-gradient(to top, var(--rf-shelf-edge) .13rem, var(--rf-shelf) .13rem .42rem, transparent .42rem) 0 100% / 100% 2.2rem no-repeat;
+}
+/* Native maxWidth classes still control horizontal strips. The full poster grid uses complete, even columns. */
+html :is(.libraryPage, .searchResults) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard) {
+  gap: var(--rf-card-gap);
+  padding-inline: var(--rf-gutter);
+  align-items: start;
+}
+html :is(.libraryPage, .searchResults) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,var(--rf-card-width)),1fr));
+}
+html :is(.libraryPage, .searchResults) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard) > .card {
+  inline-size: auto !important;
+  min-inline-size: 0;
+}
+html :is(.libraryPage, .searchResults) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .portraitCard) > .card > .cardBox {
+  margin-inline: 0;
+}
+html :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard) .cardScalable {
+  --rf-case-outline: inset 0 0 0 1px var(--rf-plastic-light);
+  border: var(--rf-frame) solid var(--rf-plastic);
+  border-inline-start-width: calc(var(--rf-frame) * 1.55);
+  border-radius: var(--rf-case-radius);
+  aspect-ratio: var(--rf-case-ratio);
+  background: var(--rf-plastic);
+  box-shadow: var(--rf-case-outline), var(--rf-contact);
+  transform-origin: center bottom;
+}
+html :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard) .cardScalable > [class*="cardPadder-"] {
+  padding-block-end: 0;
+}
+html :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard) .cardScalable .cardImageContainer {
+  border-radius: calc(var(--rf-case-radius) * .66);
+}
+html :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard) .cardScalable::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: var(--rf-glare);
+  background: linear-gradient(116deg,#ffffff30,transparent 25%,transparent 89%,#ffffff12);
+}
+html .card:focus-visible .cardScalable { box-shadow: inset 0 0 0 2px var(--rf-accent), var(--rf-contact); }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html :is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard) .cardScalable {
+    transition: transform var(--rf-duration) cubic-bezier(.19,.75,.28,1);
+  }
+  html .card:is(.portraitCard,.overflowPortraitCard,.mixedPortraitCard):hover .cardScalable {
+    transform: translateY(calc(-1 * var(--rf-rise))) perspective(48rem) rotateY(var(--rf-tilt));
+  }
+}
+html.layout-tv { --rf-card-width: 11rem; --rf-gutter: 5vw; }
+@media (max-width:42rem) {
+  :root { --rf-card-width: 7.25rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+  html .card .cardScalable { transition: none; }
+}

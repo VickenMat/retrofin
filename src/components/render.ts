@@ -1,3 +1,4 @@
+import {packagingOptions,type Packaging} from '../data/packaging.ts';
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseInsert } from './booklet.ts';
 import { caseGeometry, wrapCrop } from './caseGeometry.ts';
@@ -195,9 +196,9 @@ function artworkDetails(item: Title): string {
   </details>`;
 }
 
-function caseViewer(item: Title, format: Format, seasonNumber:number, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number}): string {
-  const geometry = caseGeometry(format);
-  const depth = item.kind === 'series' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
+function caseViewer(item: Title, format: Format, seasonNumber:number, angle: number, isOpen: boolean, staticView: boolean, wrapUrl: string | undefined, cropBounds: {backEnd:number;spineEnd:number},packaging:Packaging): string {
+  const geometry = caseGeometry(format,packaging);
+  const depth = item.kind === 'series' && packaging==='auto' ? Math.round(geometry.depthPx * 1.62) : geometry.depthPx;
   const crop = wrapCrop(cropBounds.backEnd,cropBounds.spineEnd);
   const season=item.seasons?.find(season=>season.number===seasonNumber);
   const {front:regularFront,back,spine,disc,interior}=caseArt(item,season);
@@ -216,7 +217,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
       <div class="viewer-floor" aria-hidden="true"></div>
       <div class="case-interaction" tabindex="0" role="button" aria-describedby="case-controls-help" aria-label="${escapeHtml(item.name)} case" aria-pressed="${isOpen}">
         <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
-          <div class="viewer-case ${shellType(format)} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${approvedFront?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
+          <div data-packaging="${geometry.packaging}" class="viewer-case ${shellType(format)} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${approvedFront?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
               ${wrapUrl ? `<img draggable="false" class="wrap-back-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
               ${fallbackBack?`<img draggable="false" class="back-fallback" src="${escapeHtml(fallbackBack)}" alt="" loading="lazy" decoding="async">`:''}
@@ -261,7 +262,7 @@ function mediaActionLink(id:string,label='Open in Jellyfin'):string{
   return `<button type="button" data-menu-native="${escapeHtml(id)}">${label}</button>`;
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true, catalog?:{editions?:CatalogEdition[];edition?:string;resume?:CatalogCard['resume'];playback?:boolean},backdropQuality='balanced',caseMaterial='auto'): string {
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true, catalog?:{editions?:CatalogEdition[];edition?:string;resume?:CatalogCard['resume'];playback?:boolean},backdropQuality='balanced',caseMaterial='auto',packaging:Packaging='auto',explicitPackaging:Packaging='auto'): string {
   const format=displayFormat(item,override);
   const fictional=mediaArtIds.includes(item.id);
   const info=fictional||item.id==='local-reference'?demoDetails(item):null;
@@ -297,7 +298,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
     <div class="detail-background" aria-hidden="true">${backdrop?`<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" decoding="async"/>`:''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
-      ${caseViewer(item,format,seasonNumber,angle,isOpen,staticView,wrapUrl,cropBounds)}
+      ${caseViewer(item,format,seasonNumber,angle,isOpen,staticView,wrapUrl,cropBounds,packaging)}
       <article class="detail-info">
         ${genres?`<p class="detail-overline">${escapeHtml(genres)}</p>`:''}
         <h1><span class="detail-title-text">${escapeHtml(item.name)}</span>${logo?`<img class="detail-logo" src="${escapeHtml(logo)}" alt="" aria-hidden="true" decoding="async">`:''}</h1>
@@ -323,7 +324,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${item.tagline?`<p class="detail-tagline">${escapeHtml(item.tagline)}</p>`: ''}
         ${item.synopsis?item.synopsis.length>420?`<details class="detail-synopsis"><summary>Synopsis</summary><p class="synopsis">${escapeHtml(item.synopsis)}</p></details>`:`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
         ${credits.length?`<dl class="screening-credits">${credits.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`:''}
-        <details class="detail-more"><summary>Media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+        <details class="detail-more"><summary>Media information</summary><label class="catalog-edition">Physical package <select data-title-packaging>${packagingOptions(explicitPackaging).replace('Match approved artwork or title','Use library default')}</select></label><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
           ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
           ${artworkDetails(item)}
           ${item.connected?'<details class="artwork-review" data-artwork-review><summary>Case artwork</summary><p data-artwork-note role="status"></p><dl>'+(['front','spine','back','disc','insert'] as const).map(surface=>'<div><dt>'+surface+'</dt><dd data-surface-state="'+surface+'">Fallback</dd></div>').join('')+'</dl><button data-artwork-refresh>Refresh case artwork</button></details>':''}
