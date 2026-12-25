@@ -1,4 +1,3 @@
-import {reachCatalogEdge} from './library-controls';
 import {expect,test,type Page} from '@playwright/test';
 import {startJellyfinFixture} from '../../integration/jellyfin-fixture';
 
@@ -40,8 +39,10 @@ test('connects to the 12.1 fixture, paginates scoped titles, searches and signs 
     await expect(resume).toBeFocused();
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
     await expect(page.locator('[data-catalog-genre]').first()).toBeAttached();
-    await reachCatalogEdge(page);
-    await expect.poll(()=>fixture.calls.some(call=>call.query.get('startIndex')==='24')).toBeTruthy();
+    const pager=page.getByRole('navigation',{name:'Library pages',exact:true});
+    await expect(pager.getByRole('status')).toHaveText('1–100 of 100');
+    await expect(pager.getByRole('button',{name:'Next'})).toBeDisabled();
+    await expect.poll(()=>fixture.calls.some(call=>call.query.get('startIndex')==='18')).toBeTruthy();
     await expect(page.getByRole('button',{name:'More cases'})).toHaveCount(0);
     await page.getByRole('button',{name:'Search',exact:true}).click();
     await page.getByRole('searchbox').fill('paper');

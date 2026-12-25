@@ -18,7 +18,3 @@ export async function stepDemoWall(page:Page,forward=true){
   await (forward?cards.last():cards.first()).focus();
   await page.keyboard.press(forward?'ArrowDown':'ArrowUp');
 }
-
-export async function reachCatalogEdge(page:Page){
-  await page.locator('[data-catalog-sentinel][data-page-edge="next"]').scrollIntoViewIfNeeded();
-}

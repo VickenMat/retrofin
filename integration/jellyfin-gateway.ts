@@ -165,6 +165,11 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           send(res,200,await catalog.home(catalogSignal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
         }
         if(path==='/suggest'){send(res,200,await catalog.suggestions(url.searchParams.get('q')??'',catalogSignal));return;}
+        if(path==='/library-access'){
+          await catalog.checkLibrary(url.searchParams.get('library')??'',catalogSignal);
+          send(res,200,{authorized:true});return;
+        }
+        if(path==='/library-index'){send(res,200,await catalog.libraryIndex(url.searchParams,catalogSignal));return;}
         if(path==='/items'){
           const refresh=req.headers['x-retrofin-revalidate']==='1'||Boolean(req.headers['if-none-match']);
           const page=await catalog.browsePage(url.searchParams,catalogSignal,refresh);

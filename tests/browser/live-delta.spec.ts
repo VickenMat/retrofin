@@ -60,8 +60,9 @@ test('ratings, sorting and viewport survive changing view and returning from det
     await page.locator('[data-toggle-az]').click();
     await sort(page,'rating',true);
     const nav=page.locator('.site-header [data-nav-views]');
-    await expect(page.locator('.wall-track .case-rating').first()).toHaveAttribute('aria-label',/Community rating \d\.\d out of 10/);
-    await expect(page.locator('.wall-track .case-rating.rating-missing').first()).toBeAttached();
+    await expect(page.locator('[data-catalog-alphabetical] .case-rating').first()).toHaveAttribute('aria-label',/Community rating \d\.\d out of 10/);
+    await expect(page.locator('[data-catalog-alphabetical] .case-rating.rating-missing').first()).toBeAttached();
+    await expect(page.getByRole('navigation',{name:'Library pages',exact:true}).getByRole('button',{name:'Page 8'})).toBeEnabled();
     const requestCount=fixture.calls.filter(call=>call.path==='/Items'&&call.query.get('parentId')&&call.query.get('startIndex')==='0').length;
     for(const mode of ['Spine','Showcase','Cover']){
       await nav.getByRole('button',{name:mode+' view',exact:true}).click();
@@ -70,7 +71,7 @@ test('ratings, sorting and viewport survive changing view and returning from det
     }
     expect(fixture.calls.filter(call=>call.path==='/Items'&&call.query.get('parentId')&&call.query.get('startIndex')==='0')).toHaveLength(requestCount);
     await sort(page,'critic',true);
-    const card=page.locator('.wall-track .media-card').first();
+    const card=page.locator('[data-catalog-alphabetical] .media-card').first();
     await expect(card).toHaveAccessibleName(/Orchard Signal|Spectre|Dune|Interstellar|Godfather|Dark Knight/);
     await expect(card.locator('.case-rating')).toHaveAttribute('aria-label',/Critic rating \d+%/);
     await card.click();
@@ -90,6 +91,7 @@ test('landscape-only artwork has undistorted portrait packaging and the spine pr
     await connect(page,fixture.url);
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
     await page.locator('[data-toggle-az]').click();
+    await expect(page.getByRole('navigation',{name:'Library pages',exact:true}).getByRole('status')).toHaveText('1–100 of 774');
     const item=page.getByRole('button',{name:new RegExp('View '+longTitle)});
     await item.scrollIntoViewIfNeeded();
     const sleeve=item.locator('.landscape-package');

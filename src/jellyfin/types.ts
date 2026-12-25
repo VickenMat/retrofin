@@ -31,6 +31,7 @@ export interface CatalogPage {
   total:number;
   timing?:{retrievalMs:number;normalizationMs:number};
   source?:'upstream'|'memory'|'disk';
+  index?:{start:number;complete:boolean;continued?:string;stale?:boolean};
 }
 export interface CatalogEdition {id:string;title:string;resolution?:number;audio:string[];subtitles:string[];}
 export interface CatalogDetails {

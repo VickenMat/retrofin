@@ -32,6 +32,28 @@ export class ShelfPosters {
     if(visible)navigationMetrics.mark('imageRequest');
     image.fetchPriority=visible?'auto':'low';
     const path=image.dataset.posterSrc;
+    const sleeve=image.closest<HTMLElement>('.cover-art,.case-spine');
+    if(sleeve)sleeve.dataset.posterState='loading';
+    let retried=false;
+    const loaded=()=>{
+      const resource=performance.getEntriesByName(image.currentSrc,'resource').at(-1);
+      const cached=resource instanceof PerformanceResourceTiming&&resource.decodedBodySize>0&&resource.transferSize===0;
+      if(sleeve)sleeve.dataset.posterState=cached?'cached':'available';
+      image.removeEventListener('error',failed);
+    };
+    const failed=()=>{
+      if(sleeve)sleeve.dataset.posterState='failed';
+      if(retried)return;
+      retried=true;
+      window.setTimeout(()=>{
+        if(!image.isConnected)return;
+        if(sleeve)sleeve.dataset.posterState='loading';
+        image.removeAttribute('srcset');
+        image.src=path+(path.includes('?')?'&':'?')+'w=192';
+      },1200);
+    };
+    image.addEventListener('load',loaded,{once:true});
+    image.addEventListener('error',failed);
     if(this.profile==='performance'&&image.dataset.posterSrcset&&path.startsWith('/catalog-api/art/')){
       image.src=path+'?w=192';
     }else{

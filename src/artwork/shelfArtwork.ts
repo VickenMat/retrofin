@@ -6,6 +6,7 @@ export class ShelfArtwork {
   private readonly visible=new Set<HTMLElement>();
   private readonly requests=new Map<string,AbortController>();
   private readonly seen=new Map<string,number>();
+  private readonly replacements=new WeakMap<HTMLElement,string>();
   private observer?:IntersectionObserver;
   private size:ArtworkSize=192;
   private lastFocus=0;
@@ -47,16 +48,23 @@ export class ShelfArtwork {
     if(!container)return;
     const current=container.querySelector<HTMLImageElement>('[data-shelf-approved]');
     const url=approvedSurface(manifest,spine?'spine':'front');
-    if(url&&current?.getAttribute('src')===url)return;
-    current?.remove();
-    container.classList.remove(spine?'spine-loaded':'shelf-front-loaded');
-    if(!url)return;
+    const loadedClass=spine?'spine-loaded':'shelf-front-loaded';
+    if(!url){this.replacements.delete(container);current?.remove();container.classList.remove(loadedClass);return;}
+    if(current?.getAttribute('src')===url||this.replacements.get(container)===url)return;
+    this.replacements.set(container,url);
     const image=new Image();
     image.className=spine?'authentic-spine':'shelf-approved-front';
     image.setAttribute('data-shelf-approved','');
     image.alt='';image.draggable=false;image.decoding='async';
     image.src=url;
-    container.append(image);
+    void image.decode().then(()=>{
+      if(!card.isConnected||this.replacements.get(container)!==url)return;
+      current?.remove();
+      container.append(image);
+      container.classList.add(loadedClass);
+    }).catch(()=>{}).finally(()=>{
+      if(this.replacements.get(container)===url)this.replacements.delete(container);
+    });
   }
 
   refresh(id?:string):void{
@@ -97,7 +105,7 @@ export class ShelfArtwork {
         this.apply(card,present);
         continue;
       }
-      if(awaitingPosters&&card!==priority||recent&&Date.now()-recent<12000)continue;
+      if(awaitingPosters||recent&&Date.now()-recent<12000)continue;
       const request=new AbortController();
       this.requests.set(id,request);
       const size=this.size;

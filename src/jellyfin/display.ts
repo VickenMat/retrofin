@@ -1,3 +1,4 @@
+import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 import {CatalogClient, ConnectionError, type Facets} from './client.ts';
 import {catalogRack,catalogGroupBlocks,defaultControls, type CatalogControls} from './view.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
@@ -6,6 +7,11 @@ import {ratingMark} from '../components/render.ts';
 import type {Format,View} from '../data/media.ts';
 import type {HomeSection} from '../data/home.ts';
 
+export type CatalogPageSize=100|200|500;
+export const catalogPageSizes=[100,200,500] as const;
+export function catalogPageSize(value:unknown):CatalogPageSize{
+  return catalogPageSizes.find(size=>size===Number(value))??100;
+}
 export interface BrowseScope {library?:string;collection?:string; related?:string;search?:string;rail?:string;favorite?:boolean;home:boolean;organize?:boolean;homeSections?:HomeSection[]}
 export class ConnectedDisplay {
   readonly client=new CatalogClient();
@@ -23,7 +29,10 @@ export class ConnectedDisplay {
   start=0;
   private nav?:AbortController;
   private prefetch?:AbortController;
-  private prefetchTimer=0;
+  private neighbors?:AbortController;
+  private neighborTimer=0;
+  private readonly diskSyncs=new Set<string>();
+  private readonly gallery=new Map<string,{start:number;controls:CatalogControls}>();
   private window?:{library:string;page:CatalogPage;start:number;until:number};
   private paging?:AbortController;
   private facetRequest?:AbortSignal;
@@ -32,6 +41,29 @@ export class ConnectedDisplay {
   private renderGenre?: (slot:HTMLElement)=>boolean;
   private readonly visible=new Map<string,CatalogCard>();
   constructor(private update:()=>void,private expire:()=>void){}
+  get indexed(){
+    return Boolean(this.scope.organize&&this.session?.libraries.some(library=>
+      library.id===this.scope.library&&library.kind==='movies'&&!library.mixed));
+  }
+  get pageSize():CatalogPageSize{
+    const key=this.preferenceKey(this.scope.library);
+    return catalogPageSize(key?localStorage.getItem('retrofin:page-size:'+key):undefined);
+  }
+  setPageSize(size:CatalogPageSize):void{
+    const key=this.preferenceKey(this.scope.library);
+    if(key)localStorage.setItem('retrofin:page-size:'+key,String(size));
+    if(this.indexed){this.start=0;this.load(this.scope,false);}
+  }
+  jump(start:number):void{
+    if(!this.indexed||!this.page?.index?.complete)return;
+    const size=this.pageSize;
+    this.start=Math.max(0,Math.min(Math.floor(start/size)*size,(Math.ceil(this.page.total/size)-1)*size));
+    this.load(this.scope,false);
+  }
+  private preferenceKey(id:string|undefined){
+    const library=this.session?.libraries.find(library=>library.id===id);
+    return library?.preferenceKey??(library?library.id:undefined);
+  }
   private readonly formats=new Map<string,Format>();
   get(id:string){return this.visible.get(id);}
   format(id:string){return this.formats.get(id);}
@@ -49,7 +81,11 @@ export class ConnectedDisplay {
   clear(){
     this.nav?.abort();
     this.prefetch?.abort();
-    window.clearTimeout(this.prefetchTimer);
+    this.prefetch=undefined;
+    this.neighbors?.abort();
+    this.gallery.clear();
+    this.diskSyncs.clear();
+    window.clearTimeout(this.neighborTimer);
     this.window=undefined;
     this.paging?.abort();
     this.paging=undefined;
@@ -88,12 +124,16 @@ export class ConnectedDisplay {
   }
   load(scope:BrowseScope,reset=true,defaultSort='name'):void{
     if(!this.session)return;
+    const previouslyIndexed=this.indexed;
+    const previous=this.scope.library;
     this.nav?.abort();
+    this.neighbors?.abort();
+    window.clearTimeout(this.neighborTimer);
     this.paging?.abort();
     this.paging=undefined;
     this.resetGenres();
-    window.clearTimeout(this.prefetchTimer);
-    if(reset&&this.scope.library&&this.scope.organize&&this.page&&
+    if(reset&&previouslyIndexed&&previous)this.gallery.set(previous,{start:this.start,controls:{...this.controls}});
+    if(reset&&!previouslyIndexed&&this.scope.library&&this.scope.organize&&this.page&&
       Object.entries(this.controls).every(([key,value])=>key==='group'?value==='genre':value===defaultControls()[key as keyof CatalogControls])){
       this.window={library:this.scope.library,page:this.page,start:this.start,until:Date.now()+15_000};
     }
@@ -102,12 +142,17 @@ export class ConnectedDisplay {
       this.page=undefined;this.facets=undefined;
     }
     this.scope=scope;
+    if(reset&&this.indexed){
+      const remembered=this.gallery.get(scope.library!);
+      if(remembered){this.controls=remembered.controls;this.start=remembered.start;}
+    }
     const request=new AbortController();
     this.nav=request;
     this.pending=true;
     this.error='';
     if(scope.home){
       this.update();
+      this.prefetchMovies();
       void this.client.home(request.signal,scope.homeSections??[]).then(home=>{
         if(request.signal.aborted)return;
         this.home=home;
@@ -115,19 +160,15 @@ export class ConnectedDisplay {
         this.track(Object.values(home).flat());
         this.pending=false;
         this.update();
-        const library=this.session?.libraries.find(entry=>entry.kind==='movies');
-        if(library&&!this.prefetch)this.prefetchTimer=window.setTimeout(()=>{
-          if(request.signal.aborted)return;
-          const prefetch=new AbortController();
-          this.prefetch=prefetch;
-          const params=new URLSearchParams({start:'0',...defaultControls(),group:'genre',library:library.id});
-          void this.client.items(params,prefetch.signal).catch(()=>{}).finally(()=>{
-            if(this.prefetch===prefetch)this.prefetch=undefined;
-          });
-        },220);
       }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
       return;
     }
+    if(this.indexed){
+      this.loadIndex(request,reset);
+      if(this.filters)this.loadFacets();
+      return;
+    }
+    this.prefetch?.abort();
     const params=this.params();
     const cached=this.client.cachedItems(params);
     const retained=reset&&scope.organize&&this.window?.library===scope.library&&this.window&&this.window.until>Date.now()?this.window:undefined;
@@ -163,6 +204,122 @@ export class ConnectedDisplay {
     if(this.filters)this.loadFacets();
   }
 
+  private prefetchMovies():void{
+    const library=this.session?.libraries.find(entry=>entry.kind==='movies'&&!entry.mixed);
+    if(!library||this.prefetch)return;
+    const size=catalogPageSize(localStorage.getItem('retrofin:page-size:'+(library.preferenceKey??library.id)));
+    const params=new URLSearchParams({start:'0',...defaultControls(),group:'genre',library:library.id,size:String(size)});
+    const cached=this.client.cachedItems(params,true);
+    if(cached&&cached.source!=='disk'&&!cached.index?.stale)return;
+    const controller=new AbortController();
+    this.prefetch=controller;
+    const seed=new URLSearchParams(params);
+    seed.set('partial','1');
+    const prepare=async()=>{
+      const initial=cached??await this.client.libraryIndex(seed,controller.signal);
+      const page=cached??(initial.index?.complete&&initial.source==='upstream'?initial:await this.client.libraryIndex(params,controller.signal));
+      if(!(page.index?.stale||page.source==='disk'&&!this.diskSyncs.has(library.id)))return;
+      // The first shelf and its images get a head start before background synchronization.
+      await new Promise(resolve=>window.setTimeout(resolve,650));
+      if(controller.signal.aborted)return;
+      const refresh=new URLSearchParams(params);
+      refresh.set('refresh','1');
+      const next=await this.client.libraryIndex(refresh,controller.signal);
+      if(!controller.signal.aborted){
+        this.diskSyncs.add(library.id);
+        this.client.rememberIndex(params,next);
+      }
+    };
+    void prepare().catch(()=>{}).finally(()=>{
+      if(this.prefetch===controller)this.prefetch=undefined;
+    });
+  }
+
+  private loadIndex(request:AbortController,entering:boolean):void{
+    const params=this.params({size:String(this.pageSize)});
+    const initial=this.start===0;
+    const cached=this.client.cachedItems(params,true);
+    const seedParams=new URLSearchParams(params);
+    seedParams.set('partial','1');
+    const quick=initial?this.client.cachedItems(seedParams,true):undefined;
+    if(entering)void this.client.checkLibrary(this.scope.library!,request.signal).catch(error=>{
+      if(!request.signal.aborted&&error instanceof ConnectionError&&[401,403].includes(error.status))this.failure(error);
+    });
+    const present=(page:CatalogPage)=>{
+      const previous=this.page;
+      this.start=page.index?.start??this.start;
+      this.page=page;this.error='';this.pending=false;
+      if(page.index?.complete)navigationMetrics.mark('indexReady');
+      this.track(page.items);
+      if(previous===page)return;
+      if(previous?.index?.complete&&page.index?.complete&&previous.index.start===page.index.start&&
+        previous.total===page.total&&JSON.stringify(previous.items)===JSON.stringify(page.items))return;
+      this.update();
+    };
+    // Render again on a route change even when its cached page object is unchanged.
+    this.page=undefined;
+    if(cached||quick)present((cached??quick)!);
+    else this.update();
+    const process=async()=>{
+      if(initial&&!cached&&!quick){
+        const preview=await this.client.libraryIndex(seedParams,request.signal);
+        if(request.signal.aborted)return;
+        present(preview);
+      }
+      const complete=cached??await this.client.libraryIndex(params,request.signal);
+      if(request.signal.aborted)return;
+      present(complete);
+      this.prefetchNeighbor(params,complete);
+      const library=this.scope.library!;
+      const diskSync=complete.source==='disk'&&!this.diskSyncs.has(library);
+      if(complete.index?.complete&&(complete.index.stale||diskSync)){
+        const refresh=new URLSearchParams(params);
+        refresh.set('refresh','1');
+        // First let the browser request the covers for its current shelf.
+        await new Promise(resolve=>window.setTimeout(resolve,650));
+        if(request.signal.aborted)return;
+        const next=await this.client.libraryIndex(refresh,request.signal);
+        if(!request.signal.aborted){
+          this.diskSyncs.add(library);
+          this.client.rememberIndex(params,next);
+          present(next);
+          this.prefetchNeighbor(params,next);
+        }
+      }
+    };
+    void process().catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
+  }
+
+  private prefetchNeighbor(params:URLSearchParams,page:CatalogPage):void{
+    if(page.next===null||!page.index?.complete||page.index.stale)return;
+    this.neighbors?.abort();
+    window.clearTimeout(this.neighborTimer);
+    const controller=new AbortController();
+    this.neighbors=controller;
+    const next=new URLSearchParams(params);
+    next.set('start',String(page.next));
+    this.neighborTimer=window.setTimeout(()=>{
+      void this.client.libraryIndex(next,controller.signal).then(upcoming=>{
+        if(controller.signal.aborted||document.visibilityState!=='visible'||
+          !document.querySelector('[data-theta-library]')||document.querySelector('.viewer-case'))return;
+        if([...document.querySelectorAll<HTMLImageElement>('#main img.authentic-front')].some(image=>{
+          const bounds=image.getBoundingClientRect();
+          return bounds.top<innerHeight&&bounds.bottom>80&&(!image.complete||image.hasAttribute('data-poster-src'));
+        }))return;
+        const posters=[...new Set(upcoming.items.slice(0,4).map(item=>item.poster).filter(Boolean))];
+        for(const poster of posters){
+          const image=new Image();
+          image.fetchPriority='low';
+          const cancel=()=>{image.removeAttribute('src');};
+          const cleanup=()=>controller.signal.removeEventListener('abort',cancel);
+          image.onload=image.onerror=cleanup;
+          controller.signal.addEventListener('abort',cancel,{once:true});
+          image.src=poster+'?w=192';
+        }
+      }).catch(()=>{});
+    },300);
+  }
+
   loadFacets():void{
     const signal=this.nav?.signal;
     if(!signal||signal.aborted||this.facets||this.facetRequest===signal||this.scope.library==='live')return;
@@ -176,7 +333,7 @@ export class ConnectedDisplay {
     });
   }
   async extend(forward:boolean,restore:()=>void):Promise<void>{
-    if(this.pending||this.paging||!this.page)return;
+    if(this.indexed||this.pending||this.paging||!this.page)return;
     const start=forward?this.page.next:Math.max(0,this.start-48);
     if(start===null||!forward&&this.start===0)return;
     const request=new AbortController();
@@ -231,11 +388,13 @@ export class ConnectedDisplay {
   ensureGenre(slot:HTMLElement):void{this.renderGenre?.(slot);}
   observeGenres(root:HTMLElement,view:View,features:FeatureShelf,layout:()=>void,hold:()=>()=>void):void{
     this.resetGenres();
-    const slots=root.querySelectorAll<HTMLElement>('[data-catalog-genre]');
-    const blocks=new Map(catalogGroupBlocks(this.page?.items??[],view,this.controls).map(block=>[block.id,block]));
+    const slots=root.querySelectorAll<HTMLElement>('[data-catalog-row]');
+    const surfaceData=this.page?.index;
+    const size=Number(root.querySelector<HTMLElement>('[data-theta-library]')?.dataset.rowSize)||12;
+    const blocks=new Map(catalogGroupBlocks(this.page?.items??[],view,this.controls,surfaceData,size).map(block=>[block.id,block]));
     this.renderGenre=slot=>{
       const surface=slot.querySelector<HTMLElement>('[data-genre-items]')!;
-      const block=blocks.get(slot.dataset.catalogGenre!);
+      const block=blocks.get(slot.dataset.catalogRow!);
       if(!slot.isConnected||!block||surface.childElementCount)return false;
       surface.innerHTML=catalogRack(block.items,block.id,view,null,features,ratingMark(this.controls.sort));
       return true;
@@ -247,7 +406,7 @@ export class ConnectedDisplay {
         const surface=slot.querySelector<HTMLElement>('[data-genre-items]')!;
         if(isIntersecting)changed=this.renderGenre?.(slot)||changed;
         else if(surface.childElementCount&&!slot.contains(document.activeElement)){
-          features.forget(slot.dataset.catalogGenre!);
+          features.forget(slot.dataset.catalogRow!);
           surface.style.minHeight=surface.offsetHeight+'px';
           surface.replaceChildren();
         }
@@ -255,6 +414,7 @@ export class ConnectedDisplay {
       if(changed)layout();
     },{rootMargin:'280px 0px'});
     slots.forEach(slot=>this.observer!.observe(slot));
+    if(this.indexed)return;
     let initial=true;
     if(view==='showcase'&&!slots.length)return;
     this.edges=new IntersectionObserver(entries=>{

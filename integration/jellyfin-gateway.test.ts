@@ -5,9 +5,9 @@ import {createCatalogGateway} from './jellyfin-gateway.ts';
 import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,EpisodePage} from '../src/jellyfin/types.ts';
 import {startJellyfinFixture} from './jellyfin-fixture.ts';
 
-async function setup(t:import('node:test').TestContext,count=85,imageDelay=0){
+async function setup(t:import('node:test').TestContext,count=85,imageDelay=0,moviesOnly=false){
   let clock=Date.now();
-  const fixture=await startJellyfinFixture({count,imageDelay});
+  const fixture=await startJellyfinFixture({count,imageDelay,moviesOnly});
   const gateway=createCatalogGateway({now:()=>clock});
   const server=createServer((req,res)=>void gateway(req,res));
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -187,4 +187,33 @@ test('persistent pages and poster variants survive a gateway restart while scope
   assert.equal((await get('/items?library='+freshLibrary,{'if-none-match':etag})).status,401);
   assert.equal((await get(rebound,{'if-none-match':restored.headers.get('etag')!})).status,401);
   assert.equal((await get('/items?library='+freshLibrary)).status,401);
+});
+
+test('the complete movie index shares alternate views and denies revoked index refreshes',async t=>{
+  const {fixture,call,connect}=await setup(t,774,0,true);
+  const session=await (await connect()).json() as CatalogSession;
+  const path='/library-index?library='+session.libraries[0]!.id;
+  const seed=await (await call(path+'&partial=1&group=genre')).json() as CatalogPage;
+  assert.equal(seed.total,774);
+  assert.equal(seed.items.length,18);
+  assert.equal(seed.index?.complete,false);
+  const genre=await (await call(path+'&group=genre')).json() as CatalogPage;
+  assert.equal(genre.index?.complete,true);
+  assert.equal(genre.items.length,100);
+  assert.equal(genre.items[0]?.media?.genre,'Action');
+  const initial=fixture.calls.length;
+  const last=await (await call(path+'&start=700')).json() as CatalogPage;
+  assert.equal(last.index?.start,700);
+  assert.equal(last.items.length,74);
+  assert.equal(last.items.at(-1)?.title,'Paper Astronomy');
+  assert.equal(last.source,'memory');
+  assert.equal(fixture.calls.length,initial);
+  assert.equal((await call(path+'&size=499')).status,400);
+  assert.equal((await call(path+'&start=777')).status,400);
+  fixture.blockFilm();
+  const refreshed=await (await call(path+'&refresh=1')).json() as CatalogPage;
+  assert.equal(refreshed.total,773);
+  fixture.revoke();
+  assert.equal((await call(path+'&refresh=1')).status,401);
+  assert.equal((await call(path)).status,401);
 });

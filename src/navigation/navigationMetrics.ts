@@ -1,5 +1,5 @@
 type Journey='library'|'details';
-type Milestone='route'|'catalog'|'normalized'|'shelves'|'imageRequest'|'firstImage'|'visibleImages'|'manifest'|'texture'|'detailShell'|'hydrated'|'serverRetrieval'|'serverNormalization'|'grouping'|'layout'|'completeTextures';
+type Milestone='route'|'catalog'|'normalized'|'shelves'|'indexReady'|'imageRequest'|'firstImage'|'visibleImages'|'manifest'|'texture'|'detailShell'|'hydrated'|'serverRetrieval'|'serverNormalization'|'grouping'|'layout'|'completeTextures';
 
 class NavigationMetrics {
   enabled=false;

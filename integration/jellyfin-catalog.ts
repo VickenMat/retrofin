@@ -1,4 +1,5 @@
 import type {CatalogCache} from './catalog-cache.ts';
+import {collectLibrary,libraryChunk,LibraryIndex,type LibraryRow,type LibraryChunk} from './library-index.ts';
 import {SharedReads} from '../src/navigation/sharedReads.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
@@ -45,6 +46,13 @@ export class JellyfinCatalog {
   private posterChecks:PosterCheck[]=[];
   private posterTimer?:ReturnType<typeof setTimeout>;
   private readonly pages=new SharedReads<CatalogPage>();
+  private readonly indexReads=new SharedReads<LibraryIndex>();
+  private readonly seedReads=new SharedReads<LibraryChunk>();
+  private readonly indexSeeds=new Map<string,{seed:LibraryChunk;until:number}>();
+  private readonly indexes=new Map<string,LibraryIndex>();
+  private readonly diskIndexes=new Map<string,LibraryIndex>();
+  private readonly windowReads=new SharedReads<boolean>();
+  private readonly verifiedWindows=new WeakMap<LibraryIndex,Map<string,number>>();
   private readonly recentPages=new Map<string,{page:CatalogPage;until:number}>();
   private readonly persistenceScope:string;
   private readonly persistent?:CatalogCache;
@@ -287,6 +295,198 @@ export class JellyfinCatalog {
   }
 
   async page(query:URLSearchParams,signal:AbortSignal):Promise<CatalogPage>{
+    const options=await this.pageOptions(query,signal);
+    return options.path?this.shelf(options.path,options.query,options.start,signal,options.parentId):{items:[],next:null,total:0};
+  }
+
+  async checkLibrary(library:string,signal:AbortSignal):Promise<void>{
+    const parent=this.libraryRaw.get(library);
+    if(!parent)throw unknownItem();
+    const views=await this.request('UserViews',{},signal);
+    if(!records(views.Items).some(view=>itemId(view.Id)===parent)){
+      throw new CatalogError(401,'Jellyfin no longer grants this library to the connected account.');
+    }
+  }
+
+  async libraryIndex(query:URLSearchParams,signal:AbortSignal):Promise<CatalogPage>{
+    const library=this.session.libraries.find(value=>value.id===query.get('library'));
+    if(!library||library.kind!=='movies'||library.mixed)throw unknownItem();
+    const size=Number(query.get('size')??100), start=Number(query.get('start')??0);
+    if(![100,200,500].includes(size)||!Number.isSafeInteger(start)||start<0||start>2_000_000||start%size!==0){
+      throw new CatalogError(400,'Choose a valid library page.');
+    }
+    if(['search','rail','collection','related','favorite'].some(key=>query.has(key)))throw new CatalogError(400,'Choose a movie library.');
+    const request=await this.pageOptions(query,signal);
+    const parent=this.libraryRaw.get(library.id)!;
+    const {limit:_limit,...filters}=request.query;
+    const canonical=new URLSearchParams({...filters,parentId:parent});
+    canonical.sort();
+    const key=createHash('sha256').update(canonical.toString()).digest('hex');
+    const started=performance.now();
+    const grouped=query.get('group')==='genre', partial=query.get('partial')==='1'&&start===0;
+    const refresh=query.get('refresh')==='1';
+    const defaultIndex=canonical.toString()===new URLSearchParams({
+      collapseBoxSetItems:'false',includeItemTypes:'Movie',parentId:parent,recursive:'true',sortBy:'SortName',sortOrder:'Ascending'
+    }).toString();
+    const read=async(offset:number,limit:number,active:AbortSignal)=>{
+      try{
+        return libraryChunk(await this.request('Items',{
+          ...filters,limit:String(limit),startIndex:String(offset),enableTotalRecordCount:'true',enableUserData:'true',
+          fields:'Genres,SortName,OriginalTitle,PrimaryImageAspectRatio,Tags',enableImageTypes:'Primary,Thumb,Backdrop',imageTypeLimit:'1'
+        },active));
+      }catch(error){
+        active.throwIfAborted();
+        if(error instanceof CatalogError)throw error;
+        throw new CatalogError(502,'Jellyfin interrupted the catalog response.');
+      }
+    };
+    const seed=(active:AbortSignal,force=false)=>this.seedReads.read(force?key+':fresh':key,active,async shared=>{
+      const previous=this.indexSeeds.get(key);
+      if(!force&&previous&&previous.until>Date.now())return previous.seed;
+      const first=await read(0,18,shared);
+      shared.throwIfAborted();
+      this.indexSeeds.delete(key);
+      this.indexSeeds.set(key,{seed:first,until:Date.now()+15_000});
+      while(this.indexSeeds.size>4)this.indexSeeds.delete(this.indexSeeds.keys().next().value!);
+      return first;
+    });
+    const complete=(active:AbortSignal)=>this.indexReads.read(key,active,async shared=>{
+      const initial=await seed(shared,refresh);
+      try{
+        const index=await collectLibrary(initial,(offset,limit)=>read(offset,limit,shared),shared);
+        shared.throwIfAborted();
+        this.indexes.delete(key);
+        this.indexes.set(key,index);
+        while(this.indexes.size>3||[...this.indexes.values()].reduce((total,value)=>total+value.total,0)>Math.max(index.total,100_000)){
+          this.indexes.delete(this.indexes.keys().next().value!);
+        }
+        if(defaultIndex){this.diskIndexes.delete(key);this.storeIndex(key,index);}
+        return index;
+      }catch(error){this.indexSeeds.delete(key);throw error;}
+    });
+
+    let source:CatalogPage['source']='upstream';
+    let index=this.indexes.get(key);
+    // Completed in-session pages share Eta's short authorization window.
+    if(index&&Date.now()-index.refreshedAt<15_000&&!refresh)source='memory';
+    else if(!index&&defaultIndex&&this.persistent&&!refresh){
+      const restored=this.diskIndexes.get(key)??this.loadIndex(key);
+      if(restored){
+        this.diskIndexes.set(key,restored);
+        while(this.diskIndexes.size>2)this.diskIndexes.delete(this.diskIndexes.keys().next().value!);
+        const window=restored.page(start,size,grouped);
+        const rows=partial?window.rows.slice(0,18):window.rows;
+        if(await this.verifyIndexWindow(key,restored,rows,parent,window.start,grouped,signal)){
+          if(rows.length<window.rows.length)return this.indexPage(rows,restored.total,window.start,size,false,parent,'disk',started,window.continued);
+          index=restored;source='disk';
+        }else{
+          this.diskIndexes.delete(key);
+          this.persistent.delete(this.persistenceScope,'index',key);
+        }
+      }
+    }
+    if(source==='upstream'&&index&&!refresh){
+      const window=index.page(start,size,grouped);
+      const rows=partial?window.rows.slice(0,18):window.rows;
+      if(await this.verifyIndexWindow(key,index,rows,parent,window.start,grouped,signal)){
+        if(rows.length<window.rows.length)return this.indexPage(rows,index.total,window.start,size,false,parent,'memory',started,window.continued);
+        source='memory';
+      }else{
+        this.indexes.delete(key);
+        this.indexSeeds.delete(key);
+      }
+    }
+    if(source==='upstream'&&partial){
+      const first=await seed(signal);
+      if(first.consumed===first.total)index=new LibraryIndex(first.items,first.total,Date.now());
+      else return this.indexPage(first.items,first.total,0,size,false,parent,source,started);
+    }else if(source==='upstream')index=await complete(signal);
+    if(!index)index=await complete(signal);
+    const window=index.page(start,size,grouped);
+    const page=this.indexPage(window.rows,index.total,window.start,size,true,parent,source,started,window.continued);
+    if(page.index&&Date.now()-index.refreshedAt>=300_000)page.index.stale=true;
+    return page;
+  }
+
+  private indexPage(rows:LibraryRow[],total:number,start:number,size:number,complete:boolean,parent:string,
+    source:CatalogPage['source'],started:number,continued?:string):CatalogPage{
+    const read=performance.now();
+    const items=rows.flatMap(row=>{const card=this.card(row,false,parent);return card?[card]:[];});
+    return {items,total,next:complete&&start+size<total?start+size:null,index:{start,complete,continued},source,
+      timing:{retrievalMs:Math.round(read-started),normalizationMs:Math.round(performance.now()-read)}};
+  }
+
+  private verifyIndexWindow(key:string,index:LibraryIndex,rows:LibraryRow[],parent:string,start:number,grouped:boolean,signal:AbortSignal){
+    let windows=this.verifiedWindows.get(index);
+    if(!windows){windows=new Map();this.verifiedWindows.set(index,windows);}
+    const verified=windows;
+    const windowKey=[start,rows.length,grouped].join(':');
+    if((verified.get(windowKey)??0)>Date.now())return Promise.resolve(true);
+    return this.windowReads.read([key,index.refreshedAt,windowKey].join(':'),signal,async active=>{
+      const allowed=await this.validateIndexRows(rows,parent,active);
+      if(allowed&&!active.aborted){
+        verified.delete(windowKey);
+        verified.set(windowKey,Date.now()+15_000);
+        while(verified.size>24)verified.delete(verified.keys().next().value!);
+      }
+      return allowed;
+    });
+  }
+
+  private async validateIndexRows(rows:LibraryRow[],parent:string,signal:AbortSignal):Promise<boolean>{
+    const size=112;
+    for(let offset=0;offset<rows.length;offset+=size*3){
+      const batches=[0,1,2].map(i=>rows.slice(offset+i*size,offset+(i+1)*size)).filter(batch=>batch.length);
+      const valid=await Promise.all(batches.map(async batch=>{
+        const allowed=await this.authorizedSet(batch.map(row=>row.Id),signal,parent);
+        return batch.every(row=>{
+          const actual=allowed.get(row.Id);
+          return actual?.Type===row.Type&&text(actual.Name)===row.Name&&
+            ['Primary','Thumb'].every(type=>text(object(actual.ImageTags)[type],80)===text(object(row.ImageTags)[type],80))&&
+            (strings(actual.BackdropImageTags,1)[0]??'')===(strings(row.BackdropImageTags,1)[0]??'');
+        });
+      }));
+      if(valid.includes(false))return false;
+    }
+    return true;
+  }
+
+  private storeIndex(key:string,index:LibraryIndex):void{
+    if(!this.persistent||index.total>10_000)return;
+    const chunks=Math.ceil(index.total/160);
+    const revisions:string[]=[];
+    for(let i=0;i<chunks;i++){
+      const body=Buffer.from(JSON.stringify(index.ordered.slice(i*160,(i+1)*160)));
+      const etag=createHash('sha256').update(body).digest('base64url');
+      revisions.push(etag);
+      const chunkKey=key+':'+i;
+      if(this.persistent.get(this.persistenceScope,'index',chunkKey)?.etag!==etag){
+        this.persistent.put(this.persistenceScope,'index',chunkKey,{body,mime:'application/json',etag});
+      }
+    }
+    const body=Buffer.from(JSON.stringify({total:index.total,chunks,revisions,at:index.refreshedAt}));
+    this.persistent.put(this.persistenceScope,'index',key,{body,mime:'application/json',etag:''});
+  }
+
+  private loadIndex(key:string):LibraryIndex|undefined{
+    if(!this.persistent)return;
+    const meta=this.persistent.get(this.persistenceScope,'index',key);
+    if(!meta)return;
+    try{
+      const {total,chunks,revisions,at}=JSON.parse(Buffer.from(meta.body).toString());
+      if(!Number.isInteger(total)||total<0||total>10_000||chunks!==Math.ceil(total/160)||!Number.isFinite(at))return;
+      if(!Array.isArray(revisions)||revisions.length!==chunks)return;
+      const rows:LibraryRow[]=[];
+      for(let i=0;i<chunks;i++){
+        const part=this.persistent.get(this.persistenceScope,'index',key+':'+i);
+        if(!part||part.etag!==revisions[i])return;
+        rows.push(...JSON.parse(Buffer.from(part.body).toString()) as LibraryRow[]);
+      }
+      return new LibraryIndex(rows,total,at);
+    }catch{return undefined;}
+  }
+
+  private async pageOptions(query:URLSearchParams,signal:AbortSignal):Promise<{path:string;query:Record<string,string>;start:number;parentId?:string}>{
     const start=Number(query.get('start')??0);
     if(!Number.isInteger(start)||start<0||start>2_000_000)throw new CatalogError(400,'Invalid catalog page.');
     const scope=this.scoped(query);
@@ -296,7 +496,7 @@ export class JellyfinCatalog {
     const size=query.get('rail')==='1'||query.get('group')==='genre'&&start===0?'24':'48';
     const rail=query.get('rail');
     const mediaType=rail==='movies'||rail==='added-movies'?'Movie':rail==='series'||rail==='added-series'?'Series':scope.type;
-    if(scope.live)return this.shelf('LiveTv/Channels',{limit:size,addCurrentProgram:'true',sortBy:'SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'},start,signal);
+    if(scope.live)return {path:'LiveTv/Channels',query:{limit:size,addCurrentProgram:'true',sortBy:'SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'},start};
     const sort=order[query.get('sort')??'name']??'SortName';
     const final:Record<string,string>={includeItemTypes:mediaType,recursive:'true',collapseBoxSetItems:'false',limit:size,sortBy:sort==='SortName'?sort:sort+',SortName',sortOrder:query.get('direction')==='desc'?'Descending':'Ascending'};
     if(scope.parentId){final.parentId=scope.parentId;}
@@ -326,17 +526,17 @@ export class JellyfinCatalog {
     if(query.get('state')==='watched')final.isPlayed='true';
     if(query.get('state')==='unwatched')final.isPlayed='false';
     if(query.get('state')==='favorite')final.isFavorite='true';
-    if(rail==='continue')return this.shelf('UserItems/Resume',{limit:size,...(scope.parentId?{parentId:scope.parentId}:{}),includeItemTypes:'Movie,Episode'},start,signal,scope.parentId);
+    if(rail==='continue')return {path:'UserItems/Resume',query:{limit:size,...(scope.parentId?{parentId:scope.parentId}:{}),includeItemTypes:'Movie,Episode'},start,parentId:scope.parentId};
     if(query.get('state')==='resume')final.filters='IsResumable';
     const related=query.get('related');
     if(related){
       const {entry}=await this.authorize(related,signal);
       const rows=await this.similar(entry,signal);
       const ids=records(rows.Items).map(row=>itemId(row.Id)).filter((id):id is string=>Boolean(id)&&id!==entry.raw);
-      if(!ids.length)return {items:[],next:null,total:0};
+      if(!ids.length)return {path:'',query:{},start};
       final.ids=ids.join(',');
     }
-    return this.shelf('Items',final,start,signal,scope.parentId);
+    return {path:'Items',query:final,start,parentId:scope.parentId};
   }
   async facets(query:URLSearchParams,signal:AbortSignal){
     const scope=this.scoped(query);

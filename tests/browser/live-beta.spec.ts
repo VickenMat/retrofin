@@ -1,4 +1,3 @@
-import {reachCatalogEdge} from './library-controls';
 import {expect,test} from '@playwright/test';
 import {startJellyfinFixture} from '../../integration/jellyfin-fixture.ts';
 
@@ -21,8 +20,12 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
     await expect(library).toBeVisible();
     await library.click();
     await expect(page.locator('.collection-head .count')).toHaveText('130 titles');
-    await reachCatalogEdge(page);
-    await expect.poll(()=>fixture.calls.some(call=>call.query.get('startIndex')==='24')).toBeTruthy();
+    const pagination=page.getByRole('navigation',{name:'Library pages',exact:true});
+    await expect(pagination.getByRole('button',{name:'Page 2'})).toBeEnabled();
+    await pagination.getByRole('button',{name:'Next'}).click();
+    await expect(pagination.locator('.catalog-range')).toContainText('101–');
+    await pagination.getByRole('button',{name:'Previous'}).click();
+    await expect(pagination.locator('.catalog-range')).toContainText('1–100');
     await page.getByRole('button',{name:'Filters',exact:true}).click();
     const order=page.getByRole('combobox',{name:'Order',exact:true});
     await order.selectOption('premiere');

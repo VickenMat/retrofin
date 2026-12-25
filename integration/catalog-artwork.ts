@@ -51,7 +51,8 @@ export class CatalogArtwork {
     const cached=this.selections.get(key);
     if(!refresh&&cached&&cached.expires>Date.now())return Promise.resolve(cached.manifest);
     return this.pending.read(key,signal,async active=>{
-      const path='v1/media/'+access.mediaId+'/manifest?size='+size+(access.edition?'&editionId='+encodeURIComponent(access.edition):'');
+      const path='v1/media/'+access.mediaId+'/manifest?size='+size+
+        (size<=400?'&profile=shelf':'')+(access.edition?'&editionId='+encodeURIComponent(access.edition):'');
       const response=await this.fetch(path,access,active);
       let manifest:ArtworkManifest;
       try{
@@ -74,7 +75,7 @@ export class CatalogArtwork {
   async manifest(access:Access,id:string,size:ArtworkSize,signal:AbortSignal,editionId?:string):Promise<ArtworkManifest>{
     const manifest=await this.selected(access,size,signal,true);
     const textures:ArtworkManifest['textures']={front:null,back:null,spine:null,disc:null,original:null};
-    for(const surface of surfaces){
+    for(const surface of size<=400?(['front','spine'] as const):surfaces){
       const ref=manifest.textures[surface];
       if(ref&&this.file(ref.url,surface)){
         const revision=this.revision(manifest,surface);
@@ -97,7 +98,7 @@ export class CatalogArtwork {
   }
 
   async artwork(access:Access,surface:string,size:ArtworkSize,signal:AbortSignal,version?:string){
-    if(!surfaces.includes(surface as Surface))throw unavailable();
+    if(!surfaces.includes(surface as Surface)||size<=400&&surface!=='front'&&surface!=='spine')throw unavailable();
     const selected=await this.selected(access,size,signal,!version);
     const kind=surface as Surface;
     if(version&&version!==this.revision(selected,kind))throw unavailable();

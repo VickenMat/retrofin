@@ -26,7 +26,7 @@ export class CatalogClient {
   cacheInfo(){return {entries:this.cache.size,pending:this.pending.size,hits:this.hits,misses:this.misses,validations:this.validations,sources:{...this.sources}};}
 
   async request<T>(path:string,signal?:AbortSignal,input?:object,cache?:{previous?:CachedRead;refresh:boolean;etag?:string}):Promise<T>{
-    const request=requestLifetime(30000,[this.scope.signal,...(signal?[signal]:[])]);
+    const request=requestLifetime(path.startsWith('/library-index?')?90000:30000,[this.scope.signal,...(signal?[signal]:[])]);
     try{
       const headers=new Headers();
       if(input)headers.set('content-type','application/json');
@@ -39,7 +39,7 @@ export class CatalogClient {
         if(response.status===304&&cache.previous){this.validations++;return cache.previous.value as T;}
       }
       if(!response.headers.get('content-type')?.includes('application/json'))throw new ConnectionError(503,'Open the integrated RetroFin preview to connect to Jellyfin.');
-      const tracked=/^\/(items\?|item\/)/.test(path);
+      const tracked=/^\/(library-index\?|items\?|item\/)/.test(path);
       if(tracked)navigationMetrics.mark('catalog');
       const payload=await response.json();
       if(tracked){
@@ -56,8 +56,8 @@ export class CatalogClient {
     }finally{request.dispose();}
   }
 
-  cachedItems(params:URLSearchParams):CatalogPage|undefined{
-    const hit=this.cache.get('/items?'+params);
+  cachedItems(params:URLSearchParams,index=false):CatalogPage|undefined{
+    const hit=this.cache.get((index?'/library-index?':'/items?')+params);
     if(!hit||hit.expires<=Date.now())return;
     this.hits++;
     return hit.value as CatalogPage;
@@ -73,13 +73,16 @@ export class CatalogClient {
     return this.pending.read(path,signal,async active=>{
       const packet:{previous?:CachedRead;refresh:boolean;etag?:string}={previous:hit,refresh};
       const value=await this.request<T>(path,active,undefined,packet);
-      if(!active.aborted){
-        this.cache.set(path,{expires:Date.now()+15_000,value,etag:packet.etag});
-        while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
-      }
+      if(!active.aborted)this.remember(path,value,packet.etag);
       return value;
     }) as Promise<T>;
   }
+  private remember(path:string,value:unknown,etag?:string){
+    this.cache.delete(path);
+    this.cache.set(path,{expires:Date.now()+15_000,value,etag});
+    while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
+  }
+  rememberIndex(params:URLSearchParams,page:CatalogPage){this.remember('/library-index?'+params,page);}
   session(){return this.request<CatalogSession|null>('/session');}
   probe(url:string){return this.request<{version:string}>('/probe',undefined,{url});}
   connect(url:string,username:string,password:string){return this.request<CatalogSession>('/connect',undefined,{url,username,password});}
@@ -93,6 +96,8 @@ export class CatalogClient {
     const entry=this.cache.get(this.suggestionPath(query));
     return entry&&entry.expires>Date.now()?entry.value as CatalogPage:undefined;
   }
+  checkLibrary(library:string,signal:AbortSignal){return this.request('/library-access?'+new URLSearchParams({library}),signal);}
+  libraryIndex(params:URLSearchParams,signal:AbortSignal){return this.read<CatalogPage>('/library-index?'+params,signal);}
   items(params:URLSearchParams,signal:AbortSignal,refresh=false){return this.read<CatalogPage>('/items?'+params,signal,refresh);}
   facets(params:URLSearchParams,signal:AbortSignal){return this.read<Facets>('/facets?'+params,signal);}
   detail(id:string,signal:AbortSignal){return this.read<CatalogDetails>('/item/'+encodeURIComponent(id),signal);}

@@ -1,6 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
 import {startJellyfinFixture} from '../../integration/jellyfin-fixture.ts';
-import {reachCatalogEdge} from './library-controls.ts';
 
 async function connect(page:Page,url:string){
   await page.goto('/');
@@ -23,16 +22,21 @@ test('connected genre shelves, A-Z, apply and cancel use the same permission-sco
     await expect(page.locator('.collection-head .count')).toContainText('titles');
     const genreShelves=page.locator('[data-catalog-genre]');
     await expect(genreShelves.first()).toBeVisible();
+    await expect(page.getByRole('navigation',{name:'Library pages',exact:true}).getByRole('button',{name:'Page 2'})).toBeEnabled();
     const groups=await genreShelves.locator('h2').allTextContents();
     expect(groups).toEqual([...new Set(groups)].sort((a,b)=>a.localeCompare(b)));
-    await reachCatalogEdge(page);
-    await expect.poll(()=>fixture.calls.some(call=>call.query.get('startIndex')==='24')).toBeTruthy();
+    const pagination=page.getByRole('navigation',{name:'Library pages',exact:true});
+    await expect(pagination.getByRole('button',{name:'Page 2'})).toBeEnabled();
+    await pagination.getByRole('button',{name:'Next'}).click();
+    await expect(pagination.locator('.catalog-range')).toContainText('101–');
+    await pagination.getByRole('button',{name:'Previous'}).click();
+    await expect(pagination.locator('.catalog-range')).toContainText('1–100');
 
     const az=page.getByRole('button',{name:'Alphabetical A-Z'});
     await az.click();
     await expect(az).toHaveAttribute('aria-pressed','true');
     await expect(genreShelves).toHaveCount(0);
-    await expect(page.locator('.wall-track .media-card').first()).toBeAttached();
+    await expect(page.locator('[data-catalog-alphabetical] .media-card').first()).toBeAttached();
 
     await page.getByRole('button',{name:'Filters',exact:true}).click();
     await page.getByRole('combobox',{name:'Order',exact:true}).selectOption('rating');
@@ -45,7 +49,7 @@ test('connected genre shelves, A-Z, apply and cancel use the same permission-sco
     await expect(page.getByRole('button',{name:'Filters 1',exact:true})).toBeFocused();
     expect(fixture.calls.some(call=>call.query.get('sortBy')?.startsWith('CriticRating'))).toBeFalsy();
 
-    await az.click();
+    await page.getByRole('button',{name:'Genre',exact:true}).click();
     await expect(genreShelves.first()).toBeVisible();
     await expect(az).toHaveAttribute('aria-pressed','false');
   }finally{await fixture.close();}

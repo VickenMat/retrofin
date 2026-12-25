@@ -2,17 +2,18 @@ import {lstatSync,mkdirSync,chmodSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 
-type CacheKind='page'|'poster';
+type CacheKind='page'|'poster'|'index';
 type Stored={body:Uint8Array;mime:string;etag:string};
 const policy={
   page:{ttl:60*60_000,limit:128,bytes:12*1024*1024,entry:256*1024},
+  index:{ttl:24*60*60_000,limit:140,bytes:32*1024*1024,entry:512*1024},
   poster:{ttl:7*24*60*60_000,limit:1024,bytes:48*1024*1024,entry:512*1024}
 } satisfies Record<CacheKind,{ttl:number;limit:number;bytes:number;entry:number}>;
 
 /** Session credentials and raw upstream response bodies never enter this store. */
 export class CatalogCache {
   private readonly db:DatabaseSync;
-  private readonly writes={page:0,poster:0};
+  private readonly writes={page:0,poster:0,index:0};
   constructor(directory:string){
     mkdirSync(directory,{recursive:true,mode:0o700});
     const info=lstatSync(directory);
