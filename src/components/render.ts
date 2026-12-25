@@ -205,7 +205,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   const styles = [
     `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
     `--wrap-back-scale:${crop.backScale}%;--wrap-front-scale:${crop.frontScale}%;--wrap-spine-position:${crop.spinePosition}%;`,
-    texture('wrap-url',wrapUrl),texture('auth-back-url',back),texture('auth-spine-url',spine),texture('auth-interior-url',interior)
+    texture('wrap-url',wrapUrl)
   ].join('');
   return `<section class="viewer-panel" aria-label="Physical case viewer">
     <div class="viewer-stage beta-tabletop floating-case ${staticView?'case-static':''}" style="${styles}">
@@ -220,7 +220,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
               <div class="back-copy">${mediaArtIds.includes(item.id)?'<small>RETROFIN ORIGINAL</small>':''}<h3>${escapeHtml(item.name)}</h3>${item.synopsis?`<p>${escapeHtml(item.synopsis)}</p>`:''}<small>${escapeHtml(facts)}</small></div>
             </div></div>
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
-              <div class="disc" style="${artPosition(item)}"><strong class="basic-disc-label">${escapeHtml(item.name)}</strong>${disc?`<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt="" loading="lazy" decoding="async">`:''}</div>
+              <div class="disc" style="${artPosition(item)}"><strong class="basic-disc-label">${escapeHtml(item.name)}</strong>${disc?`<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt="" decoding="async">`:''}</div>
             </div>
             <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':caseLabel(format)}</div>

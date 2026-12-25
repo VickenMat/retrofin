@@ -14,19 +14,30 @@ export interface Facets {
 export class ConnectionError extends Error {
   constructor(readonly status:number,message:string){super(message);}
 }
+type CachedRead={expires:number;value:unknown;etag?:string};
 export class CatalogClient {
-  private cache=new Map<string,{expires:number;value:unknown}>();
+  private cache=new Map<string,CachedRead>();
   private pending=new SharedReads<unknown>();
   private scope=new AbortController();
   private hits=0;
   private misses=0;
-  cacheInfo(){return {entries:this.cache.size,pending:this.pending.size,hits:this.hits,misses:this.misses};}
+  private validations=0;
+  private sources={upstream:0,memory:0,disk:0};
+  cacheInfo(){return {entries:this.cache.size,pending:this.pending.size,hits:this.hits,misses:this.misses,validations:this.validations,sources:{...this.sources}};}
 
-  async request<T>(path:string,signal?:AbortSignal,input?:object):Promise<T>{
+  async request<T>(path:string,signal?:AbortSignal,input?:object,cache?:{previous?:CachedRead;refresh:boolean;etag?:string}):Promise<T>{
     const request=requestLifetime(30000,[this.scope.signal,...(signal?[signal]:[])]);
     try{
+      const headers=new Headers();
+      if(input)headers.set('content-type','application/json');
+      if(cache?.refresh)headers.set('x-retrofin-revalidate','1');
+      if(cache?.previous?.etag)headers.set('if-none-match',cache.previous.etag);
       const response=await fetch('/catalog-api'+path,{method:input?'POST':'GET',credentials:'same-origin',cache:'no-store',
-        headers:input?{'content-type':'application/json'}:undefined,body:input?JSON.stringify(input):undefined,signal:request.signal});
+        headers,body:input?JSON.stringify(input):undefined,signal:request.signal});
+      if(cache){
+        cache.etag=response.headers.get('etag')??undefined;
+        if(response.status===304&&cache.previous){this.validations++;return cache.previous.value as T;}
+      }
       if(!response.headers.get('content-type')?.includes('application/json'))throw new ConnectionError(503,'Open the integrated RetroFin preview to connect to Jellyfin.');
       const tracked=/^\/(items\?|item\/)/.test(path);
       if(tracked)navigationMetrics.mark('catalog');
@@ -35,6 +46,8 @@ export class CatalogClient {
         navigationMetrics.mark('normalized');
         if(payload?.timing)navigationMetrics.server(payload.timing);
       }
+      const source:unknown=payload?.source;
+      if(source==='upstream'||source==='memory'||source==='disk')this.sources[source]++;
       if(!response.ok)throw new ConnectionError(response.status,typeof payload?.error==='string'?payload.error:'The catalog request failed.');
       return payload as T;
     }catch(error){
@@ -45,7 +58,9 @@ export class CatalogClient {
 
   cachedItems(params:URLSearchParams):CatalogPage|undefined{
     const hit=this.cache.get('/items?'+params);
-    return hit&&hit.expires>Date.now()?hit.value as CatalogPage:undefined;
+    if(!hit||hit.expires<=Date.now())return;
+    this.hits++;
+    return hit.value as CatalogPage;
   }
   private read<T>(path:string,signal:AbortSignal,refresh=false):Promise<T>{
     const hit=this.cache.get(path);
@@ -56,9 +71,10 @@ export class CatalogClient {
     }
     this.misses++;
     return this.pending.read(path,signal,async active=>{
-      const value=await this.request<T>(path,active);
+      const packet:{previous?:CachedRead;refresh:boolean;etag?:string}={previous:hit,refresh};
+      const value=await this.request<T>(path,active,undefined,packet);
       if(!active.aborted){
-        this.cache.set(path,{expires:Date.now()+20_000,value});
+        this.cache.set(path,{expires:Date.now()+15_000,value,etag:packet.etag});
         while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
       }
       return value;
@@ -90,5 +106,7 @@ export class CatalogClient {
     this.scope=new AbortController();
     this.cache.clear();
     this.pending.clear();
+    this.hits=this.misses=this.validations=0;
+    this.sources={upstream:0,memory:0,disk:0};
   }
 }

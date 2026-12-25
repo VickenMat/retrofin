@@ -1,5 +1,5 @@
 type Journey='library'|'details';
-type Milestone='route'|'catalog'|'normalized'|'shelves'|'imageRequest'|'firstImage'|'visibleImages'|'manifest'|'texture'|'detailShell'|'hydrated'|'serverRetrieval'|'serverNormalization';
+type Milestone='route'|'catalog'|'normalized'|'shelves'|'imageRequest'|'firstImage'|'visibleImages'|'manifest'|'texture'|'detailShell'|'hydrated'|'serverRetrieval'|'serverNormalization'|'grouping'|'layout'|'completeTextures';
 
 class NavigationMetrics {
   enabled=false;
@@ -15,6 +15,9 @@ class NavigationMetrics {
   mark(name:Milestone):void{
     const active=this.active;
     if(active)active.marks[name]??=Math.round((performance.now()-active.start)*10)/10;
+  }
+  duration(name:Milestone,ms:number):void{
+    if(this.active)this.active.marks[name]??=Math.round(ms*10)/10;
   }
   server(timing:{retrievalMs:number;normalizationMs:number}):void{
     if(!this.active)return;

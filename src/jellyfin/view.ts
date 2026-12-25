@@ -66,9 +66,19 @@ export function catalogHome(session:CatalogSession,data:CatalogHome|undefined,or
 function options(label:string,name:keyof CatalogControls,value:string,items:readonly [string,string][]){
   return `<label>${e(label)} <select data-catalog-control="${name}">${items.map(([id,label])=>`<option value="${e(id)}" ${value===id?'selected':''}>${e(label)}</option>`).join('')}</select></label>`;
 }
+import {navigationMetrics} from '../navigation/navigationMetrics.ts';
+
 const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}).compare;
+type GenreBlock={id:string;label:string;items:CatalogCard[]};
+const blockCache=new WeakMap<readonly CatalogCard[],Map<string,GenreBlock[]>>();
 export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,controls:CatalogControls){
   if(controls.group!=='genre')return [];
+  const cache=blockCache.get(items)??new Map<string,GenreBlock[]>();
+  blockCache.set(items,cache);
+  const keyForLayout=[view,controls.sort,controls.direction].join(':');
+  const previous=cache.get(keyForLayout);
+  if(previous)return previous;
+  const start=performance.now();
   const groups=new Map<string,{label:string;items:CatalogCard[]}>();
   for(const item of items){
     const label=item.media?.genres?.find(genre=>genre.trim())?.trim()||item.media?.genre.trim()||'Uncategorized';
@@ -77,12 +87,15 @@ export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,contro
     groups.get(key)!.items.push(item);
   }
   const size=view==='cover'?12:24;
-  return [...groups.entries()].sort(([,a],[,b])=>byName(a.label,b.label)).flatMap(([key,group])=>{
+  const blocks=[...groups.entries()].sort(([,a],[,b])=>byName(a.label,b.label)).flatMap(([key,group])=>{
     if(controls.sort==='name')group.items.sort((a,b)=>byName(a.title,b.title)||byName(a.id,b.id));
     return Array.from({length:Math.ceil(group.items.length/size)},(_,index)=>({
       id:'genre:'+key+':'+index,label:index===0?group.label:'',items:group.items.slice(index*size,(index+1)*size)
     }));
   });
+  cache.set(keyForLayout,blocks);
+  navigationMetrics.duration('grouping',performance.now()-start);
+  return blocks;
 }
 export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
     features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls}):string{

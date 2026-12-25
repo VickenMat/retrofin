@@ -8,6 +8,7 @@ import { createCoverCatalog, fixtureCatalog } from '../cover-engine/catalog.ts';
 import { titles } from '../src/data/media.ts';
 import { coverSession, proxyArtwork } from './proxy.ts';
 import { createCatalogGateway } from './jellyfin-gateway.ts';
+import {CatalogCache} from './catalog-cache.ts';
 import { configuredArtwork } from './catalog-artwork.ts';
 
 const artworkEnv={...loadEnv('artwork',process.cwd(),'RETROFIN_COVER_ENGINE_'),...process.env};
@@ -51,7 +52,10 @@ async function importLocalReference(): Promise<void> {
   console.log('Local Spectre reference imported and verified (2048x1374; crop 970–1078).');
 }
 try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
-const catalogGateway=createCatalogGateway({artwork:connectedArtwork});
+let catalogCache:CatalogCache|undefined;
+try{catalogCache=new CatalogCache(resolve('.cover-engine-data/catalog-cache'));}
+catch{console.warn('Persistent catalog cache is unavailable. Continuing in memory.');}
+const catalogGateway=createCatalogGateway({artwork:connectedArtwork,cache:catalogCache});
 const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true,fs:{deny:[
   '.env','.env.*','*.{crt,pem,key}','**/.git/**','**/references/**','**/.cover-engine-data/**','**/test-artifacts/**',
   ...(keyFile&&grantPath?[resolve(keyFile),grantPath]:[])
@@ -68,6 +72,6 @@ console.log(`Cover Engine admin: ${engine.url}/admin`);
 console.log(connectedArtwork?'Delegated Cover Engine bridge configured.':'Delegated Cover Engine bridge not configured.');
 console.log('Both services bind to localhost. Ctrl+C stops both.');
 let closing=false;
-async function close(): Promise<void> { if (closing) return; closing=true; await frontend.close(); await engine.close(); }
+async function close(): Promise<void> { if (closing) return; closing=true; await frontend.close(); await engine.close(); catalogCache?.close(); }
 process.once('SIGINT',()=>{void close().then(()=>process.exit(0));});
 process.once('SIGTERM',()=>{void close().then(()=>process.exit(0));});

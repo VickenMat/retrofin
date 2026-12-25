@@ -1,3 +1,4 @@
+import type {CatalogCache} from './catalog-cache.ts';
 import {SharedReads} from '../src/navigation/sharedReads.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
@@ -14,6 +15,8 @@ type ImageSize=keyof typeof widths;
 type ImageType='Primary'|'Thumb'|'Backdrop'|'Logo';
 type Entry={raw:string;type:string;scope?:string};
 type Image={raw:string;type:ImageType;owner:string;tag:string;size:ImageSize;index:number};
+type PageSnapshot={page:CatalogPage;entries:[string,Entry][];images:[string,Image][]};
+type PosterCheck={entry:Entry;signal:AbortSignal;complete:(error?:unknown)=>void};
 type Library=CatalogSession['libraries'][number];
 type Capability='plays'|'live';
 const key=(value:string)=>/^[a-f0-9-]{36}$/.test(value);
@@ -39,6 +42,12 @@ export class JellyfinCatalog {
   private readonly imageKeys=new Map<string,string>();
   private readonly checks=new SharedReads<Json>();
   private readonly variants=new SharedReads<RawImage>();
+  private posterChecks:PosterCheck[]=[];
+  private posterTimer?:ReturnType<typeof setTimeout>;
+  private readonly pages=new SharedReads<CatalogPage>();
+  private readonly recentPages=new Map<string,{page:CatalogPage;until:number}>();
+  private readonly persistenceScope:string;
+  private readonly persistent?:CatalogCache;
   private readonly imageCache=new Map<string,RawImage>();
   private imageCacheBytes=0;
   private readonly wire:CatalogWire;
@@ -46,8 +55,9 @@ export class JellyfinCatalog {
   private readonly serverId:string;
   private readonly capabilities:ReadonlySet<Capability>;
   constructor(wire:CatalogWire,userId:string,serverId:string,version:string,account:string,
-    capabilities:ReadonlySet<Capability>,views:Json[]){
-    this.wire=wire;this.userId=userId;this.serverId=serverId;this.capabilities=capabilities;
+    capabilities:ReadonlySet<Capability>,views:Json[],persistent?:CatalogCache){
+    this.wire=wire;this.userId=userId;this.serverId=serverId;this.capabilities=capabilities;this.persistent=persistent;
+    this.persistenceScope=createHash('sha256').update([wire.base.href,serverId,userId].join('\n')).digest('hex');
     const libraries:Library[]=[];
     for(const view of views){
       const raw=itemId(view.Id),name=text(view.Name),kind=libraryKinds[text(view.CollectionType).toLowerCase()];
@@ -187,6 +197,95 @@ export class JellyfinCatalog {
     return this.shelf('Items',{searchTerm,includeItemTypes:'Movie,Series',recursive:'true',collapseBoxSetItems:'false',
       sortBy:'SortName',limit:'6',fields:'Genres,OriginalTitle,SortName,PrimaryImageAspectRatio,Tags',enableImageTypes:'Primary,Thumb,Backdrop',enableTotalRecordCount:'false'},0,signal);
   }
+  async browsePage(query:URLSearchParams,signal:AbortSignal,refresh:boolean):Promise<CatalogPage>{
+    const library=query.get('library');
+    const parent=library?this.libraryRaw.get(library):undefined;
+    if(!parent||Number(query.get('start')??0)>1536||query.get('rail')||query.get('search')||query.get('related'))return this.page(query,signal);
+    const canonical=new URLSearchParams(query);
+    canonical.set('library',parent);
+    canonical.sort();
+    const id=createHash('sha256').update(canonical.toString()).digest('hex');
+    const current=this.recentPages.get(id);
+    if(!refresh&&current&&current.until>Date.now()&&current.page.items.every(item=>this.entries.has(item.id))){
+      return {...current.page,source:'memory'};
+    }
+    return this.pages.read(id+(refresh?':refresh':':initial'),signal,async active=>{
+      if(!refresh&&!current){
+        const disk=this.persistent?.get(this.persistenceScope,'page',id);
+        if(disk){
+          let snapshot:PageSnapshot|undefined;
+          try{snapshot=JSON.parse(Buffer.from(disk.body).toString()) as PageSnapshot;}catch{}
+          const cached=snapshot?await this.restorePage(snapshot,parent,active):undefined;
+          if(cached){
+            this.rememberPage(id,cached);
+            return {...cached,source:'disk'};
+          }
+          this.persistent?.delete(this.persistenceScope,'page',id);
+        }
+      }
+      const fresh=await this.page(query,active);
+      active.throwIfAborted();
+      this.rememberPage(id,fresh);
+      if(this.persistent&&fresh.items.length&&fresh.items.every(item=>item.kind==='movie'||item.kind==='series')){
+        const snapshot=this.snapshotPage(fresh);
+        this.persistent.put(this.persistenceScope,'page',id,{body:Buffer.from(JSON.stringify(snapshot)),mime:'application/json',etag:''});
+      }
+      return {...fresh,source:'upstream'};
+    });
+  }
+  private rememberPage(id:string,page:CatalogPage):void{
+    this.recentPages.delete(id);
+    this.recentPages.set(id,{page,until:Date.now()+15_000});
+    while(this.recentPages.size>24)this.recentPages.delete(this.recentPages.keys().next().value!);
+  }
+  private snapshotPage(page:CatalogPage):PageSnapshot {
+    const entries=new Map<string,Entry>(),images=new Map<string,Image>();
+    const saveEntry=(key:string)=>{const value=this.entries.get(key);if(value)entries.set(key,value);};
+    JSON.stringify(page.items,(_key,value:unknown)=>{
+      if(typeof value!=='string')return value;
+      if(key(value))saveEntry(value);
+      const imageId=/^\/catalog-api\/art\/([a-f0-9-]{36})$/.exec(value)?.[1];
+      const image=imageId&&this.images.get(imageId);
+      if(image&&imageId){images.set(imageId,image);saveEntry(image.owner);}
+      return value;
+    });
+    return {page:{items:page.items,next:page.next,total:page.total},entries:[...entries],images:[...images]};
+  }
+  private async restorePage(snapshot:PageSnapshot,parent:string,signal:AbortSignal):Promise<CatalogPage|undefined>{
+    const ids=new Map(snapshot.entries);
+    const wanted=snapshot.page.items.map(item=>ids.get(item.id)).filter((value):value is Entry=>Boolean(value));
+    if(!wanted.length||wanted.length!==snapshot.page.items.length||wanted.length>48)return;
+    const current=await this.authorizedSet(wanted.map(entry=>entry.raw),signal,parent);
+    if(wanted.some(entry=>current.get(entry.raw)?.Type!==entry.type))return;
+    for(const [,image] of snapshot.images){
+      if(image.raw!==ids.get(image.owner)?.raw)continue;
+      const row=current.get(image.raw);
+      if(!row)continue;
+      const tag=text(image.type==='Backdrop'?strings(row.BackdropImageTags,2)[image.index]:object(row.ImageTags)[image.type],80);
+      if(tag!==image.tag)return;
+    }
+    signal.throwIfAborted();
+    const replacements=new Map(snapshot.entries.map(([old,entry])=>[old,this.remember(entry.raw,entry.type,entry.scope)]));
+    for(const [old,image] of snapshot.images){
+      const owner=replacements.get(image.owner);
+      if(owner)replacements.set('/catalog-api/art/'+old,this.imageUrl(image.raw,image.type,image.tag,owner,image.size,image.index));
+    }
+    return JSON.parse(JSON.stringify(snapshot.page,(_key,value)=>typeof value==='string'?replacements.get(value)??value:value)) as CatalogPage;
+  }
+
+  private async authorizedSet(ids:readonly string[],signal:AbortSignal,parent?:string):Promise<Map<string,Json>>{
+    const payload=await this.request('Items',{
+      ids:ids.join(','),limit:String(ids.length),recursive:'true',collapseBoxSetItems:'false',
+      includeItemTypes:'Movie,Series',enableUserData:'false',enableTotalRecordCount:'false',
+      ...(parent?{parentId:parent,enableImages:'true',enableImageTypes:'Primary,Thumb,Backdrop,Logo',imageTypeLimit:'2'}:{enableImages:'false'})
+    },signal);
+    const requested=new Set(ids);
+    return new Map(records(payload.Items).flatMap(row=>{
+      const id=itemId(row.Id);
+      return id&&requested.has(id)?[[id,row] as const]:[];
+    }));
+  }
+
   async page(query:URLSearchParams,signal:AbortSignal):Promise<CatalogPage>{
     const start=Number(query.get('start')??0);
     if(!Number.isInteger(start)||start<0||start>2_000_000)throw new CatalogError(400,'Invalid catalog page.');
@@ -386,6 +485,40 @@ export class JellyfinCatalog {
     const count=number(raw.TotalRecordCount)??start+values.length;
     return {items,next:values.length&&start+values.length<count?start+values.length:null};
   }
+  private verifyPoster(entry:Entry,signal:AbortSignal):Promise<void>{
+    signal.throwIfAborted();
+    return new Promise((resolve,reject)=>{
+      const cancel=()=>complete(signal.reason??new Error('Artwork request cancelled.'));
+      let settled=false;
+      const complete=(error?:unknown)=>{
+        if(settled)return;
+        settled=true;
+        signal.removeEventListener('abort',cancel);
+        if(error)reject(error);
+        else resolve();
+      };
+      this.posterChecks.push({entry,signal,complete});
+      signal.addEventListener('abort',cancel,{once:true});
+      this.posterTimer??=setTimeout(()=>void this.flushPosterChecks(),10);
+    });
+  }
+  private async flushPosterChecks():Promise<void>{
+    const batch=this.posterChecks.filter(check=>!check.signal.aborted);
+    this.posterChecks=[];this.posterTimer=undefined;
+    if(!batch.length)return;
+    const controller=new AbortController();
+    const cancel=()=>{if(batch.every(check=>check.signal.aborted))controller.abort();};
+    for(const check of batch)check.signal.addEventListener('abort',cancel,{once:true});
+    try{
+      const ids=[...new Set(batch.map(check=>check.entry.raw))];
+      const allowed=await this.authorizedSet(ids,controller.signal);
+      for(const check of batch)check.complete(allowed.get(check.entry.raw)?.Type===check.entry.type?undefined:unknownItem());
+    }catch(error){
+      for(const check of batch)check.complete(error);
+    }finally{
+      for(const check of batch)check.signal.removeEventListener('abort',cancel);
+    }
+  }
   private async verifyImage(image:Image,signal:AbortSignal):Promise<void>{
     const {entry}=await this.authorize(image.owner,signal);
     if(entry.type==='TvChannel'&&image.raw!==entry.raw){
@@ -393,11 +526,15 @@ export class JellyfinCatalog {
       if(itemId(program.Id)!==image.raw||itemId(program.ChannelId)!==entry.raw)throw unknownItem();
     }
   }
-  private async readImage(image:Image,width:number,signal:AbortSignal):Promise<RawImage>{
+  private async readImage(image:Image,width:number,signal:AbortSignal,webp:boolean):Promise<RawImage>{
     const suffix=image.index?'/'+image.index:'';
-    const response=await this.wire.response(`Items/${image.raw}/Images/${image.type}${suffix}`,
+    const request=(format:string)=>this.wire.response(`Items/${image.raw}/Images/${image.type}${suffix}`,
       {tag:image.tag,maxWidth:String(width),maxHeight:String(Math.ceil(width*(image.type==='Primary'?1.55:1))),
-        quality:'84',format:image.type==='Logo'?'Png':'Jpg'},signal);
+        quality:width<=320?'78':'84',format},signal);
+    const response=await request(image.type==='Logo'?'Png':webp?'Webp':'Jpg').catch(error=>{
+      if(!webp||!(error instanceof CatalogError)||![404,502].includes(error.status))throw error;
+      return request('Jpg');
+    });
     const mime=response.headers.get('content-type')?.split(';')[0]??'';
     if(!/^image\/(jpeg|png|webp|avif)$/.test(mime)){await response.body?.cancel();throw unknownItem();}
     const data=await limitedBytes(response,3*1024*1024);
@@ -405,14 +542,18 @@ export class JellyfinCatalog {
     const etag='"'+createHash('sha256').update(data).digest('base64url')+'"';
     return {mime,data,etag,expires:Date.now()+60_000};
   }
-  async artwork(id:string,signal:AbortSignal,requestedWidth?:number):Promise<RawImage>{
+  async artwork(id:string,signal:AbortSignal,requestedWidth?:number,preferWebp=false):Promise<RawImage>{
     const image=this.images.get(id);
     if(!image)throw unknownItem();
     const width=Math.min(requestedWidth??widths[image.size],widths[image.size]);
-    const variant=id+':'+width;
+    const entry=this.entries.get(image.owner);
+    const thumbnail=width<=320&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
+    const webp=thumbnail&&preferWebp;
+    const verify=(active:AbortSignal)=>thumbnail?this.verifyPoster(entry!,active):this.verifyImage(image,active);
+    const variant=id+':'+width+':'+(webp?'webp':'default');
     const cached=this.imageCache.get(variant);
     if(cached&&cached.expires>Date.now()){
-      await this.verifyImage(image,signal);
+      await verify(signal);
       if(this.imageCache.get(variant)===cached){
         this.imageCache.delete(variant);
         this.imageCache.set(variant,cached);
@@ -420,9 +561,12 @@ export class JellyfinCatalog {
       return cached;
     }
     if(cached){this.imageCache.delete(variant);this.imageCacheBytes-=cached.data.length;}
-    const entry=this.entries.get(image.owner);
-    const thumbnail=width<=320&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
-    const read=(active:AbortSignal)=>this.variants.read(variant,active,shared=>this.readImage(image,width,shared));
+    const diskKey=thumbnail&&image.tag?createHash('sha256').update([image.raw,image.tag,image.type,image.index,width,webp?'webp':'jpg'].join(':')).digest('hex'):undefined;
+    const read=(active:AbortSignal)=>this.variants.read(variant,active,async shared=>{
+      const disk=diskKey?this.persistent?.get(this.persistenceScope,'poster',diskKey):undefined;
+      if(disk)return {mime:disk.mime,etag:disk.etag,data:disk.body,expires:Date.now()+60_000};
+      return this.readImage(image,width,shared,webp);
+    });
     let result:RawImage;
     if(thumbnail){
       // The bytes use the same viewer's upstream authorization. Publish or cache only after the independent item check succeeds.
@@ -430,16 +574,17 @@ export class JellyfinCatalog {
       const active=AbortSignal.any([signal,pending.signal]);
       try{
         const bytes=read(active).then(value=>({value}),error=>({error}));
-        await this.verifyImage(image,active);
+        await verify(active);
         const packet=await bytes;
         if('error' in packet)throw packet.error;
         result=packet.value;
       }finally{pending.abort();}
     }else{
-      await this.verifyImage(image,signal);
+      await verify(signal);
       result=await read(signal);
     }
     if(!signal.aborted){
+      if(diskKey)this.persistent?.put(this.persistenceScope,'poster',diskKey,{body:result.data,mime:result.mime,etag:result.etag});
       const previous=this.imageCache.get(variant);
       if(previous)this.imageCacheBytes-=previous.data.length;
       this.imageCache.set(variant,result);
@@ -476,7 +621,7 @@ async function visibleAlpha(data:Uint8Array):Promise<boolean>{
   }catch{return false;}
 }
 
-export async function connectCatalog(wire:CatalogWire,username:string,password:string,signal:AbortSignal):Promise<JellyfinCatalog>{
+export async function connectCatalog(wire:CatalogWire,username:string,password:string,signal:AbortSignal,persistent?:CatalogCache):Promise<JellyfinCatalog>{
   const {serverId,version}=await wire.probe(signal);
   const auth=await wire.json('Users/AuthenticateByName',{},signal,{Username:username,Pw:password});
   const token=text(auth.AccessToken,512);
@@ -496,7 +641,7 @@ export async function connectCatalog(wire:CatalogWire,username:string,password:s
         if(records(result.Items).length)capabilities.add('live');
       }catch(error){if(!(error instanceof CatalogError)||error.status===401)throw error;}
     }
-    return new JellyfinCatalog(wire,user,serverId,version,text(profile.Name),capabilities,records(views.Items).slice(0,200));
+    return new JellyfinCatalog(wire,user,serverId,version,text(profile.Name),capabilities,records(views.Items).slice(0,200),persistent);
   }catch(error){
     await wire.json('Sessions/Logout',{},AbortSignal.timeout(2500),{}).catch(()=>{});
     throw error;

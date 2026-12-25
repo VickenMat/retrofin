@@ -30,6 +30,7 @@ export interface CatalogPage {
   next:number|null;
   total:number;
   timing?:{retrievalMs:number;normalizationMs:number};
+  source?:'upstream'|'memory'|'disk';
 }
 export interface CatalogEdition {id:string;title:string;resolution?:number;audio:string[];subtitles:string[];}
 export interface CatalogDetails {

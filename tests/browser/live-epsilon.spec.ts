@@ -87,6 +87,16 @@ test('Dune approves independent surfaces, revises an open case and matches its s
     await expect(page.locator('[data-surface-state="insert"]')).toContainText('Approved');
     await expect(page.locator('[data-surface-state="disc"]')).toContainText('Approved');
     await expect(stage).toHaveClass(/case-open/);
+    await page.getByRole('button',{name:'Close case',exact:true}).click();
+    const inspection=stage.locator('.case-interaction');
+    await inspection.focus();
+    for(let step=0;step<12;step++)await inspection.press('ArrowRight');
+    await expect(back).toHaveCSS('visibility','visible');
+    const rear=await stage.locator('.viewer-back').screenshot();
+    const {data,info}=await sharp(rear).raw().toBuffer({resolveWithObject:true});
+    const offset=(Math.floor(info.height/2)*info.width+Math.floor(info.width/2))*info.channels;
+    expect(data[offset+2]!).toBeGreaterThan(65);
+    expect(data[offset+2]!).toBeGreaterThan(data[offset]!+12);
     expect(await page.request.get(root+before!).then(res=>res.status())).toBe(404);
     const updated=await page.request.get(manifestUrl,{headers:{'if-none-match':tag}});
     expect((await updated.json() as ArtworkManifest).revision).not.toBe(revision);

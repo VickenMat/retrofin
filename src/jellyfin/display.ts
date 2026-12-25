@@ -22,6 +22,9 @@ export class ConnectedDisplay {
   scope:BrowseScope={home:true};
   start=0;
   private nav?:AbortController;
+  private prefetch?:AbortController;
+  private prefetchTimer=0;
+  private window?:{library:string;page:CatalogPage;start:number;until:number};
   private paging?:AbortController;
   private facetRequest?:AbortSignal;
   private observer?:IntersectionObserver;
@@ -45,6 +48,9 @@ export class ConnectedDisplay {
   }
   clear(){
     this.nav?.abort();
+    this.prefetch?.abort();
+    window.clearTimeout(this.prefetchTimer);
+    this.window=undefined;
     this.paging?.abort();
     this.paging=undefined;
     this.resetGenres();
@@ -86,6 +92,11 @@ export class ConnectedDisplay {
     this.paging?.abort();
     this.paging=undefined;
     this.resetGenres();
+    window.clearTimeout(this.prefetchTimer);
+    if(reset&&this.scope.library&&this.scope.organize&&this.page&&
+      Object.entries(this.controls).every(([key,value])=>key==='group'?value==='genre':value===defaultControls()[key as keyof CatalogControls])){
+      this.window={library:this.scope.library,page:this.page,start:this.start,until:Date.now()+15_000};
+    }
     if(reset){
       this.controls={...defaultControls(),sort:scope.organize?'name':defaultSort,group:scope.organize?'genre':''};this.start=0;this.filters=false;
       this.page=undefined;this.facets=undefined;
@@ -104,30 +115,51 @@ export class ConnectedDisplay {
         this.track(Object.values(home).flat());
         this.pending=false;
         this.update();
+        const library=this.session?.libraries.find(entry=>entry.kind==='movies');
+        if(library&&!this.prefetch)this.prefetchTimer=window.setTimeout(()=>{
+          if(request.signal.aborted)return;
+          const prefetch=new AbortController();
+          this.prefetch=prefetch;
+          const params=new URLSearchParams({start:'0',...defaultControls(),group:'genre',library:library.id});
+          void this.client.items(params,prefetch.signal).catch(()=>{}).finally(()=>{
+            if(this.prefetch===prefetch)this.prefetch=undefined;
+          });
+        },220);
       }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
       return;
     }
     const params=this.params();
     const cached=this.client.cachedItems(params);
+    const retained=reset&&scope.organize&&this.window?.library===scope.library&&this.window&&this.window.until>Date.now()?this.window:undefined;
     const present=(page:CatalogPage)=>{
       this.page=page;
       this.track(page.items);
       this.pending=false;
       this.update();
     };
-    if(cached)present(cached);
+    if(cached&&retained){
+      this.start=retained.start;
+      present(retained.page);
+    }else if(cached)present(cached);
     else {
       this.page=undefined;
       this.update();
     }
-    void this.client.items(params,request.signal,Boolean(cached)).then(page=>{
+    const same=(a:CatalogPage,b:CatalogPage)=>a===b||a.total===b.total&&a.next===b.next&&JSON.stringify(a.items)===JSON.stringify(b.items);
+    const refresh=(previous:CatalogPage)=>this.client.items(params,request.signal,true).then(page=>{
+      if(request.signal.aborted||same(previous,page))return;
+      this.paging?.abort();
+      this.start=Number(params.get('start')??0);
+      this.visible.clear();
+      present(page);
+    });
+    const initial=cached?refresh(cached):this.client.items(params,request.signal).then(page=>{
       if(request.signal.aborted)return;
-      if(!cached||cached.total!==page.total||cached.next!==page.next||JSON.stringify(cached.items)!==JSON.stringify(page.items)){
-        this.paging?.abort();
-        this.visible.clear();
-        present(page);
-      }
-    }).catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
+      this.visible.clear();
+      present(page);
+      if(page.source==='disk'||page.source==='memory')return refresh(page);
+    });
+    void initial.catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
     if(this.filters)this.loadFacets();
   }
 

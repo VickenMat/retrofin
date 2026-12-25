@@ -79,7 +79,7 @@ test('Spectre uses the authentic spine, artwork background and launch cover with
   await expect(front).toHaveJSProperty('draggable',false);
   expect(await front.evaluate(el=>el.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true})))).toBe(false);
   await expect(page.locator('.detail-background img')).toHaveAttribute('src',/front_400$/);
-  await expect(page.locator('.viewer-stage')).toHaveCSS('--auth-spine-url',/spine_1280/);
+  await expect(page.locator('.viewer-spine .viewer-spine-art')).toHaveAttribute('src',/spine_1280/);
   await page.locator('[data-launch]').click();
   await expect(page.locator('.launch-cover .authentic-front')).toHaveAttribute('src',/front_1280$/);
   await expect(page.locator('.launch-spine img')).toHaveAttribute('src',/spine_1280$/);

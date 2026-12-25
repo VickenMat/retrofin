@@ -1,7 +1,8 @@
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {isDirectLoopback} from '../cover-engine/admin-session.ts';
 import {connectCatalog,JellyfinCatalog} from './jellyfin-catalog.ts';
+import type {CatalogCache} from './catalog-cache.ts';
 import type {CatalogArtwork} from './catalog-artwork.ts';
 import type {ArtworkSize} from '../src/artwork/manifest.ts';
 import {CatalogError,CatalogWire,object,text,trustedBase} from './jellyfin-wire.ts';
@@ -73,7 +74,7 @@ function sendImage(res:ServerResponse,image:{mime:string;data:Uint8Array}){
     'x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
   res.end(image.data);
 }
-export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork}={}){
+export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork;cache?:CatalogCache}={}){
   const now=options.now??Date.now;
   const sessions = new Map<string,Session>();
   let credentialRequests=0;
@@ -121,7 +122,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           if(path==='/probe'){const {version}=await wire.probe(signal);send(res,200,{version});return;}
           const username=text(input.username,200), password=typeof input.password==='string'&&input.password.length<=500?input.password:undefined;
           if(!username||password===undefined)throw new CatalogError(400,'Enter the dedicated account name and password.');
-          const catalog=await connectCatalog(wire,username,password,signal);
+          const catalog=await connectCatalog(wire,username,password,signal,options.cache);
           remove(id,true);
           while(sessions.size>=maxSessions)remove(sessions.keys().next().value,true);
           const sid=randomBytes(32).toString('hex');
@@ -164,7 +165,17 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           send(res,200,await catalog.home(catalogSignal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
         }
         if(path==='/suggest'){send(res,200,await catalog.suggestions(url.searchParams.get('q')??'',catalogSignal));return;}
-        if(path==='/items'){send(res,200,await catalog.page(url.searchParams,catalogSignal));return;}
+        if(path==='/items'){
+          const refresh=req.headers['x-retrofin-revalidate']==='1'||Boolean(req.headers['if-none-match']);
+          const page=await catalog.browsePage(url.searchParams,catalogSignal,refresh);
+          const etag='"'+createHash('sha256').update(JSON.stringify([page.total,page.next,page.items])).digest('base64url')+'"';
+          res.setHeader('etag',etag);
+          res.setHeader('vary','Cookie');
+          if(req.headers['if-none-match']===etag){
+            res.writeHead(304,{'cache-control':'private, no-store'}).end();return;
+          }
+          send(res,200,page);return;
+        }
         if(path==='/facets'){send(res,200,await catalog.facets(url.searchParams,catalogSignal));return;}
         const guide=/^\/guide\/([a-f0-9-]{36})$/.exec(path);
         if(guide){send(res,200,await catalog.guide(guide[1]!,catalogSignal));return;}
@@ -202,9 +213,9 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         if(art){
           const width=Number(url.searchParams.get('w'));
           if(url.searchParams.has('w')&&![96,192,320,640,1280].includes(width))throw new CatalogError(400,'Invalid image size.');
-          const image=await catalog.artwork(art[1]!,catalogSignal,width||undefined);
+          const image=await catalog.artwork(art[1]!,catalogSignal,width||undefined,/(?:^|,)\s*image\/webp(?:[,;]|$)/.test(req.headers.accept??''));
           const headers={'cache-control':'private, no-cache','etag':image.etag,'x-content-type-options':'nosniff',
-            'cross-origin-resource-policy':'same-origin','vary':'Cookie'};
+            'cross-origin-resource-policy':'same-origin','vary':'Cookie, Accept'};
           if(req.headers['if-none-match']===image.etag){res.writeHead(304,headers).end();return;}
           res.writeHead(200,{...headers,'content-type':image.mime,'content-length':image.data.length}).end(image.data);return;
         }

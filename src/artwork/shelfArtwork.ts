@@ -78,13 +78,17 @@ export class ShelfArtwork {
     const nearby=[...this.visible].filter(card=>card.isConnected);
     const priority=nearby.find(card=>card===focused);
     const candidates=priority?[priority,...nearby.filter(card=>card!==priority)]:nearby;
+    const awaitingPosters=candidates.some(card=>{
+      const image=card.querySelector<HTMLImageElement>('.authentic-front');
+      return image&&(image.hasAttribute('data-poster-src')||!image.complete);
+    });
     const budget=new Set<string>();
     for(const card of candidates){
       const id=this.cards.get(card);
       if(!id)continue;
-      if(!budget.has(id)&&budget.size>=36)continue;
+      if(!budget.has(id)&&budget.size>=16)continue;
       budget.add(id);
-      if(this.requests.size>=3)return;
+      if(this.requests.size>=2)return;
       if(this.requests.has(id))continue;
       const edition=this.artwork.edition(id);
       const recent=this.seen.get(id);
@@ -93,7 +97,7 @@ export class ShelfArtwork {
         this.apply(card,present);
         continue;
       }
-      if(recent&&Date.now()-recent<12000)continue;
+      if(awaitingPosters&&card!==priority||recent&&Date.now()-recent<12000)continue;
       const request=new AbortController();
       this.requests.set(id,request);
       const size=this.size;

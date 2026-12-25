@@ -1,6 +1,7 @@
 import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 
 export class ShelfPosters {
+  private profile='balanced';
   private observed=new Set<HTMLImageElement>();
   private readonly observer=new IntersectionObserver(entries=>{
     const nearby=entries.filter(entry=>entry.isIntersecting);
@@ -12,7 +13,8 @@ export class ShelfPosters {
       this.load(image,visible);
     }
   },{rootMargin:'96px 0px'});
-  observe(root:HTMLElement):void{
+  observe(root:HTMLElement,profile:string):void{
+    this.profile=profile;
     for(const image of this.observed)if(!root.contains(image)){
       this.observed.delete(image);this.observer.unobserve(image);
     }
@@ -29,8 +31,13 @@ export class ShelfPosters {
     if(!image.isConnected||!image.dataset.posterSrc)return;
     if(visible)navigationMetrics.mark('imageRequest');
     image.fetchPriority=visible?'auto':'low';
-    if(image.dataset.posterSrcset)image.srcset=image.dataset.posterSrcset;
-    image.src=image.dataset.posterSrc;
+    const path=image.dataset.posterSrc;
+    if(this.profile==='performance'&&image.dataset.posterSrcset&&path.startsWith('/catalog-api/art/')){
+      image.src=path+'?w=192';
+    }else{
+      if(image.dataset.posterSrcset)image.srcset=image.dataset.posterSrcset;
+      image.src=path;
+    }
     delete image.dataset.posterSrc;
     delete image.dataset.posterSrcset;
     this.observer.unobserve(image);this.observed.delete(image);

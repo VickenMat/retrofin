@@ -26,6 +26,12 @@
 #app .case-insert.insert-loaded .booklet-print { visibility:hidden; }
 #app .viewer-case .lid-liner .case-insert { transform:rotate(-.9deg); box-shadow:0 1px 2px #030508a8; }
 #app .connected-detail .beta-tabletop .viewer-case .viewer-back { background-image:none; }
+#app .beta-tabletop .viewer-back .authentic-back {
+  position:absolute; inset:0; width:100%; height:100%; object-fit:contain;
+  visibility:hidden; background:#14171b;
+}
+#app .beta-tabletop .viewer-back .approved-back .authentic-back { visibility:visible; }
+#app .beta-tabletop .viewer-back .approved-back .back-fallback { visibility:hidden; }
 #app .connected-detail .viewer-case.has-auth-interior .viewer-interior {
   background-image:linear-gradient(135deg,#171a1e,#292d32 49%,#141719);
 }
@@ -37,3 +43,5 @@
 #app .artwork-review dl div { display:flex; gap:12px; justify-content:space-between; }
 #app .artwork-review dt { text-transform:capitalize; }
 #app .artwork-review dd { margin:0; font-variant-numeric:tabular-nums; }
+
+#app .viewer-stage[data-rear-half="true"]:not(.case-open) .case-lid { opacity:0; }

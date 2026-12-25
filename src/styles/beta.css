@@ -262,13 +262,6 @@ body, #app .app-layout, #app .immersive-home, #app .detail, #app .settings-page 
 #app .beta-tabletop .viewer-spine { transform:translateZ(calc(-1 * var(--half-depth))) rotateY(-90deg); }
 #app .beta-tabletop .viewer-outer { transform:translateZ(calc(-1 * var(--half-depth))) rotateY(90deg); }
 #app .beta-tabletop .viewer-bottom { transform:translateZ(calc(-1 * var(--half-depth))) rotateX(-90deg); }
-/* Put print on the back plane itself so nested faces cannot be culled independently. */
-#app .beta-tabletop .has-auth-back .viewer-back {
-  background-image:var(--auth-back-url);
-  background-size:100% 100%;
-  background-position:center;
-}
-#app .beta-tabletop .has-auth-back .back-art,
 #app .beta-tabletop .has-wrap .back-art { visibility:hidden; }
 #app .beta-tabletop .has-wrap .viewer-back {
   background-image:var(--wrap-url);

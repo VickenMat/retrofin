@@ -56,6 +56,15 @@ const protectedShelves=new ShelfArtwork(artworkClient);
 const shelfPosters=new ShelfPosters();
 let artworkStatus='';
 let lastArtworkCheck=0;
+let turnWaiting=false;
+let turnTimer=0;
+
+function releaseCaseTurn():void {
+  window.clearTimeout(turnTimer);
+  turnWaiting=false;
+  caseMotion?.refresh();
+}
+
 const configuredServerName = String(import.meta.env.VITE_JELLYFIN_SERVER_NAME ?? 'Jellyfin');
 let caseMotion: CaseMotion | undefined;
 const shelfArtwork = new Map<string,ArtworkManifest>();
@@ -111,7 +120,7 @@ function decoratePoster(image:HTMLImageElement):void{
 app.addEventListener('load',event=>{
   const image=event.target;
   if(!(image instanceof HTMLImageElement))return;
-  if(image.matches('.authentic-front'))decoratePoster(image);
+  if(image.matches('.authentic-front')){decoratePoster(image);if(image.closest('.media-card'))protectedShelves.focus();}
   if(image.matches('.shelf-approved-front'))image.closest('.cover-art')?.classList.add('shelf-front-loaded');
   if(image.hasAttribute('data-insert-art'))image.closest('.case-insert')?.classList.add('insert-loaded');
   if(image.closest('.viewer-case')){
@@ -232,6 +241,16 @@ async function loadDetailArtwork(id: string): Promise<void> {
         ? 'Selected artwork revision '+(decoded.revision?.slice(0,10)??'available')+'.'
         : 'No approved surfaces for this selection.';
       if(changed)patchConnectedCase(item);
+      if(turnWaiting){
+        const images=app.querySelectorAll<HTMLImageElement>('.viewer-case :is(.authentic-front,.authentic-back,.viewer-spine-art)');
+        await Promise.allSettled([...images].map(image=>image.decode()));
+        if(!controller.signal.aborted&&state.selected===id)releaseCaseTurn();
+      }
+      const routed=app.querySelectorAll<HTMLImageElement>('.viewer-case img[src^="/catalog-api/cover/"]');
+      const generation=navigationMetrics.generation();
+      if(navigationMetrics.enabledNow)void Promise.allSettled([...routed].map(image=>image.decode())).then(()=>{
+        if(navigationMetrics.generation()===generation&&state.selected===id)navigationMetrics.mark('completeTextures');
+      });
       refreshArtworkStatus();
       return;
     }
@@ -248,6 +267,7 @@ async function loadDetailArtwork(id: string): Promise<void> {
         clearArtwork(id);
         if(connectedDetails?.item.media)patchConnectedCase(connectedDetails.item.media);
       }
+      releaseCaseTurn();
       artworkStatus=error instanceof ArtworkRequestError?error.message:'Could not revalidate the selected artwork.';
       refreshArtworkStatus();
     }
@@ -355,6 +375,8 @@ let collectionName='';
 let catalogDraft:CatalogControls|undefined;
 let demoDraft:LibraryPrefs|undefined;
 let connectedRail='';
+let categoryPosition:{library:string;top:number;focus:string|null}|undefined;
+let restoreCategory:typeof categoryPosition;
 let relatedFrom:string|undefined;
 let connectionWorking=false;
 function suggestCards(items:CatalogCard[]):SearchHit[]{
@@ -535,6 +557,17 @@ function updateConnected():void{
     if(candidate){state.focusedKey=candidate.dataset.focusKey??null;candidate.focus({preventScroll:true});}
   }
   else if(button)app.querySelector<HTMLElement>(button)?.focus({preventScroll:true});
+  if(restoreCategory&&connected.page&&restoreCategory.library===state.libraryId){
+    const position=restoreCategory;
+    restoreCategory=undefined;
+    if(position.focus){
+      const slot=position.focus.slice(0,position.focus.lastIndexOf(':'));
+      const group=app.querySelector<HTMLElement>(`[data-catalog-genre="${CSS.escape(slot)}"]`);
+      if(group)connected.ensureGenre(group);
+      findBrowseTarget(position.focus)?.focus({preventScroll:true});
+    }
+    window.scrollTo({top:position.top,behavior:'instant'});
+  }
 }
 function connectedMarkup():string{
   if(!connected.session)return '<main id="main"><div class="catalog-notice"><h1>Jellyfin session expired</h1><button data-section="settings" data-profile>Reconnect</button> <button data-catalog-disconnect>Open demo</button></div></main>';
@@ -549,6 +582,7 @@ function connectedMarkup():string{
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
 }
 function expireConnected():void{
+  categoryPosition=restoreCategory=undefined;
   protectedShelves.clear();
   artworkClient.clearConnected();
   artworkTones.clear();
@@ -562,6 +596,7 @@ function expireConnected():void{
   render();
 }
 function activateConnection(session:CatalogSession):void{
+  categoryPosition=restoreCategory=undefined;
   localStorage.setItem(connectedHint,'1');
   artworkClient.clearConnected();
   protectedShelves.clear();
@@ -723,6 +758,9 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
     connectedDetails=data;
     state.pose=initialPose();
     state.selected=id;
+    turnWaiting=Boolean(connected.session?.coverArtwork);
+    window.clearTimeout(turnTimer);
+    if(turnWaiting)turnTimer=window.setTimeout(releaseCaseTurn,2200);
     state.season=data.seasons?.[0]?.number??1;
     if(push)history.pushState({artworkEdition:{id,edition:connectedEdition}},'',location.pathname+location.search+'#'+id);
     const cached=artworkClient.peekConnected(id,shelfSize(),connectedEdition);
@@ -848,31 +886,33 @@ function patchConnectedCase(item:Title):void{
   const stage=app.querySelector<HTMLElement>('.viewer-stage');
   const shell=next?.querySelector('.viewer-case');
   if(!stage||!next||!shell)return;
-  for(const prop of ['--case-depth','--wrap-url','--auth-back-url','--auth-spine-url','--auth-interior-url']){
+  for(const prop of ['--case-depth','--wrap-url']){
     const value=next.style.getPropertyValue(prop);
     if(value)stage.style.setProperty(prop,value);
     else stage.style.removeProperty(prop);
   }
-  const current=stage.querySelector('.viewer-case');
-  const remaining=[...current?.querySelectorAll('img')??[]];
-  for(const candidate of shell.querySelectorAll('img')){
-    const index=remaining.findIndex(img=>(img.className===candidate.className||
-      candidate.matches('.front-fallback')&&img.matches('.authentic-front'))&&
-      img.getAttribute('src')===candidate.getAttribute('src')&&img.srcset===candidate.srcset);
-    if(index>=0){
-      const preserved=remaining.splice(index,1)[0]!;
-      preserved.className=candidate.className;
-      candidate.replaceWith(preserved);
-      if(preserved.complete&&preserved.naturalWidth){
-        if(preserved.matches('.authentic-front'))decoratePoster(preserved);
-        if(preserved.hasAttribute('data-insert-art'))preserved.closest('.case-insert')?.classList.add('insert-loaded');
-        if(preserved.matches('.viewer-spine-art'))preserved.closest('.viewer-spine')?.classList.add('approved-spine');
-        if(preserved.matches('.authentic-back'))preserved.closest('.back-art')?.classList.add('approved-back');
-        if(preserved.matches('.authentic-disc'))preserved.closest('.disc')?.classList.add('approved-disc');
-      }
+  const current=stage.querySelector<HTMLElement>('.viewer-case');
+  if(!current)return;
+  current.className=shell.className;
+  // Keep unchanged image nodes mounted. Reparenting a no-store texture can fetch it again
+  // and leave a decoded face blank during an unrelated metadata update.
+  for(const selector of ['.viewer-cover .cover-art','.viewer-back .back-art','.viewer-spine','.disc','.lid-liner']){
+    const existing=current.querySelector<HTMLElement>(selector);
+    const replacement=shell.querySelector<HTMLElement>(selector);
+    if(!existing||!replacement)continue;
+    const sources=(container:HTMLElement)=>[...container.querySelectorAll('img')].map(img=>[img.className,img.getAttribute('src'),img.srcset]);
+    if(JSON.stringify(sources(existing))!==JSON.stringify(sources(replacement))){
+      existing.replaceWith(replacement);
+      continue;
+    }
+    for(const text of ['.back-copy','.booklet-print']){
+      const from=existing.querySelector(text),to=replacement.querySelector(text);
+      if(from&&to&&from.innerHTML!==to.innerHTML)from.replaceWith(to);
     }
   }
-  current?.replaceWith(shell);
+  const caseTop=current.querySelector('.case-top');
+  const label=shell.querySelector('.case-top')?.textContent;
+  if(caseTop&&label!==undefined)caseTop.textContent=label;
 }
 
 function refreshArtworkStatus():void{
@@ -1017,7 +1057,7 @@ function renderContent(): void {
     const stage = content.querySelector<HTMLElement>('.beta-tabletop')!;
     const rotator = stage.querySelector<HTMLElement>('.viewer-rotator')!;
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
-      enabled:settings.autoRotate&&settings.animation>0&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution, autoOpen:settings.autoOpen
+      enabled:settings.autoRotate&&settings.animation>0&&!turnWaiting&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution, autoOpen:settings.autoOpen
     }));
     app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
     app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
@@ -1056,6 +1096,7 @@ function findBrowseTarget(key:string):HTMLElement|null {
 }
 
 function layoutShelves(): void {
+  const started=navigationMetrics.enabledNow?performance.now():0;
   const content = app.querySelector<HTMLElement>('#content');
   if (!content) return;
   const header = app.querySelector<HTMLElement>('.site-header');
@@ -1090,8 +1131,9 @@ function layoutShelves(): void {
     }
   }
   sizeHorizontalShelves(content);
-  if(connected.engaged)shelfPosters.observe(content);
+  if(connected.engaged)shelfPosters.observe(content,settings.preset);
   protectedShelves.observe(content,Boolean(connected.session?.coverArtwork)&&state.section!=='settings',state.view==='spine'?192:shelfSize());
+  if(started)navigationMetrics.duration('layout',performance.now()-started);
   if(diagnostics&&state.section!=='settings'&&!state.selected)lastBrowseCases=content.querySelectorAll('.media-card').length;
 }
 
@@ -1221,6 +1263,7 @@ function restoreShelves(): void {
 }
 
 function leaveCase(): void {
+  releaseCaseTurn();
   connectedRequest?.abort();episodeRequest?.abort();connectedDetails=undefined;connectedEdition=undefined;episodeNext=null;
   closeBooklet();
   supplementRequest?.abort();
@@ -1335,30 +1378,38 @@ function launchFor(item:Title, request:PlaybackRequest, resume=false, season?:Se
   dialog.addEventListener('cancel',event=>{event.preventDefault();if(nativeId)cancel();else finish();},{once:true});
   dialog.querySelector('[data-native-cancel]')?.addEventListener('click',cancel,{once:true});
   dialog.querySelector('[data-skip]')?.addEventListener('click',finish,{once:true});
-  app.append(dialog);
-  try { dialog.showModal(); }
-  catch { finish(); return; }
-  const currentArtwork=getArtwork(item.id);
-  if(currentArtwork)paintLaunchArtwork(dialog,item,season,override,currentArtwork,still);
-  const discSurface=dialog.querySelector('.launch-moving-disc')!;
-  discSurface.addEventListener('animationend',event=>{
-    if((event as AnimationEvent).animationName==='zeta-disc'&&launchOverlay===dialog)finish();
-  });
-  launchTimer=window.setTimeout(finish,launchDuration[mode]);
-  const shelf=shelfArtwork.get(item.id);
-  const artworkId=season?.id ?? (shelf && shelf===getArtwork(item.id) ? item.id : undefined);
-  if(artworkId||nativeId&&connected.session?.coverArtwork&&!getArtwork(item.id)){
-    const request=new AbortController();
-    launchArtworkRequest=request;
-    const selected=nativeId
-      ?artworkClient.getConnectedManifest(item.id,shelfSize(),request.signal,artworkClient.edition(item.id),false)
-      :artworkClient.getManifest(artworkId!,shelfSize(),request.signal);
-    void selected.then(manifest=>{
-      if(!request.signal.aborted && launchOverlay===dialog && manifest.availability==='ready'){
-        paintLaunchArtwork(dialog,item,season,override,manifest,still);
-      }
-    }).catch(()=>{/* Keep the current edition if the engine is unavailable. */});
-  }
+  const preparation=new AbortController();
+  launchArtworkRequest=preparation;
+  const load=async()=>{
+    let manifest=getArtwork(item.id);
+    if(!manifest&&nativeId&&connected.session?.coverArtwork){
+      manifest=await artworkClient.getConnectedManifest(item.id,shelfSize(),preparation.signal,artworkClient.edition(item.id),false).catch(()=>undefined);
+    }else if(season?.id&&!manifest){
+      manifest=await artworkClient.getManifest(season.id,shelfSize(),preparation.signal).catch(()=>undefined);
+    }
+    if(preparation.signal.aborted)return;
+    if(manifest)paintLaunchArtwork(dialog,item,season,override,manifest,still);
+    return Promise.allSettled([...dialog.querySelectorAll('img')].map(image=>{image.loading='eager';return image.decode();}));
+  };
+  const start=()=>{
+    if(launchOverlay!==dialog||preparation.signal.aborted)return;
+    window.clearTimeout(launchTimer);
+    preparation.abort();
+    for(const image of dialog.querySelectorAll('img')){
+      if(!image.complete||!image.naturalWidth)image.remove();
+    }
+    app.append(dialog);
+    try { dialog.showModal(); }
+    catch { finish(); return; }
+    const shown=performance.now();
+    dialog.querySelector('.launch-moving-disc')?.addEventListener('animationend',event=>{
+      if((event as AnimationEvent).animationName==='zeta-disc'&&launchOverlay===dialog&&performance.now()-shown>=launchDuration[mode]-60)finish();
+    });
+    launchTimer=window.setTimeout(finish,launchDuration[mode]);
+  };
+  // The dialog stays detached until its image sources are decoded or the preparation budget expires.
+  launchTimer=window.setTimeout(start,1150);
+  void load().then(start,start);
 }
 function launch(episodeIndex?:number):void {
   const item=titles.find(entry=>entry.id===state.selected);
@@ -1459,13 +1510,17 @@ function chooseSection(section:Section,libraryId?:string):void {
   if(state.searchOpen)toggleSearch(false,false);
   const library=libraries.find(entry=>libraryId?entry.id===libraryId:entry.kind===section);
   if(libraryId&&!library)return;
+  if(connected.engaged&&state.libraryId&&!state.selected){
+    categoryPosition={library:state.libraryId,top:window.scrollY,focus:state.focusedKey};
+  }
+  restoreCategory=library&&categoryPosition?.library===library.id?categoryPosition:undefined;
   if(!library&&['movies','series','collections','live'].includes(section)&&!connected.engaged)return;
   savedBrowse=undefined;
   leaveCase();
   connectedRail='';collectionName='';relatedFrom=undefined;
   state.section=library?.kind??section;
   state.libraryId=library?.id??null;
-  state.query='';state.collectionId=null;state.focusedKey=null;state.menuOpen=false;state.searchOpen=false;
+  state.query='';state.collectionId=null;state.focusedKey=restoreCategory?.focus??null;state.menuOpen=false;state.searchOpen=false;
   state.libraryPanel=null;state.wallStart=0;state.wallLimit=48;
   const url=new URL(location.href);
   url.searchParams.delete('q');url.hash='';

@@ -119,3 +119,72 @@ test('variant reuse remains scoped after authorization, and server loss returns 
   await stopped.close();
   assert.equal((await call('/probe',{url:stopped.url})).status,502);
 });
+
+test('persistent pages and poster variants survive a gateway restart while scope and revocation remain authoritative',async t=>{
+  const {mkdtemp,rm}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {CatalogCache}=await import('./catalog-cache.ts');
+  const directory=await mkdtemp(join(tmpdir(),'retrofin-persistent-catalog-'));
+  const fixture=await startJellyfinFixture({count:24,moviesOnly:true});
+  const database=new CatalogCache(directory);
+  let server:ReturnType<typeof createServer>|undefined;
+  let origin='';
+  let cookie='';
+  const close=async()=>{
+    const active=server;
+    if(!active)return;
+    active.closeAllConnections();
+    await new Promise<void>(resolve=>active.close(()=>resolve()));
+    server=undefined;
+  };
+  t.after(async()=>{await close();await fixture.close();database.close();await rm(directory,{recursive:true,force:true});});
+  const start=async()=>{
+    const gateway=createCatalogGateway({cache:database});
+    const active=createServer((req,res)=>void gateway(req,res));
+    server=active;
+    await new Promise<void>(resolve=>active.listen(0,'127.0.0.1',resolve));
+    const address=active.address();
+    if(typeof address!=='object'||!address)throw new Error('Address unavailable');
+    origin='http://127.0.0.1:'+address.port;
+  };
+  const connect=async()=>{
+    const response=await fetch(origin+'/connect',{method:'POST',headers:{origin,'content-type':'application/json'},
+      body:JSON.stringify({url:fixture.url,username:'fixture-viewer',password:'fixture-password'})});
+    assert.equal(response.status,200);
+    cookie=response.headers.get('set-cookie')!.split(';')[0]!;
+    return (await response.json() as CatalogSession).libraries[0]!.id;
+  };
+  const get=(path:string,headers:Record<string,string>={})=>fetch(origin+path,{headers:{cookie,...headers}});
+  await start();
+  const library=await connect();
+  const first=await get('/items?library='+library);
+  const etag=first.headers.get('etag')!;
+  const original=await first.json() as CatalogPage;
+  assert.equal(original.source,'upstream');
+  assert.equal((await get('/items?library='+library,{'if-none-match':etag,'x-retrofin-revalidate':'1'})).status,304);
+  const art=original.items.find(item=>item.poster)!.poster!.replace('/catalog-api','')+'?w=192';
+  const picture=await get(art);
+  assert.equal(picture.status,200);
+  const bytes=await picture.arrayBuffer();
+  assert.ok(bytes.byteLength>0);
+  const imageReads=fixture.calls.filter(call=>call.path.includes('/Images/')).length;
+  await close();
+  await start();
+  assert.equal((await get('/items?library='+library)).status,401);
+  const freshLibrary=await connect();
+  const persisted=await (await get('/items?library='+freshLibrary)).json() as CatalogPage;
+  assert.equal(persisted.source,'disk');
+  assert.equal(persisted.items[0]!.title,original.items[0]!.title);
+  assert.notEqual(persisted.items[0]!.id,original.items[0]!.id);
+  assert.equal((await get(art)).status,404);
+  const rebound=persisted.items.find(item=>item.poster)!.poster!.replace('/catalog-api','')+'?w=192';
+  const restored=await get(rebound);
+  assert.equal(restored.status,200);
+  assert.deepEqual(await restored.arrayBuffer(),bytes);
+  assert.equal(fixture.calls.filter(call=>call.path.includes('/Images/')).length,imageReads);
+  fixture.revoke();
+  assert.equal((await get('/items?library='+freshLibrary,{'if-none-match':etag})).status,401);
+  assert.equal((await get(rebound,{'if-none-match':restored.headers.get('etag')!})).status,401);
+  assert.equal((await get('/items?library='+freshLibrary)).status,401);
+});

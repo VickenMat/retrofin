@@ -6,8 +6,13 @@ export interface CasePose {
   revealed:boolean;
 }
 
+const rearHalf=(angle:number)=>{
+  const normalized=(angle%360+360)%360;
+  return normalized>=90&&normalized<270;
+};
+
 export class CaseMotion {
-  private animation?: {motion:Animation; start:number; delta:number; align:boolean};
+  private animation?: {motion:Animation; lid:Animation; start:number; delta:number; align:boolean};
   private observer: IntersectionObserver;
   private visible = false;
   private pointer?: {id: number; x: number; y: number; start: number; moved: boolean};
@@ -40,6 +45,7 @@ export class CaseMotion {
     this.pose.angle=turn.start+turn.delta*elapsed;
     if(!turn.align)this.pose.remaining=Math.max(0,this.pose.remaining-turn.delta*elapsed);
     turn.motion.cancel();
+    turn.lid.cancel();
   }
 
   readonly refresh=():void=>{
@@ -68,7 +74,20 @@ export class CaseMotion {
       [{transform:`rotateY(${start}deg)`},{transform:`rotateY(${start+delta}deg)`}],
       {duration,fill:'both',easing:align?'ease-in-out':'linear'}
     );
-    this.animation={motion,start,delta,align};
+    // WebKit can composite the mirrored lid through the nested 3D scene.
+    // At the edge-on crossings the lid can be culled without affecting the case sides.
+    const frame=(angle:number,offset:number)=>({opacity:rearHalf(angle)?0:1,offset,easing:'steps(1,end)'});
+    const finish=start+delta;
+    const boundaries:number[]=[];
+    const min=Math.min(start,finish),max=Math.max(start,finish);
+    for(let boundary=90+180*Math.ceil((min-90)/180);boundary<max;boundary+=180){
+      if(boundary>min)boundaries.push(boundary);
+    }
+    if(delta<0)boundaries.reverse();
+    const lid=this.stage.querySelector<HTMLElement>('.case-lid')!.animate([
+      frame(start+Math.sign(delta)*.01,0),...boundaries.map(angle=>frame(angle+Math.sign(delta)*.01,(angle-start)/delta)),frame(finish,1)
+    ],{duration,fill:'both',easing:align?'ease-in-out':'linear'});
+    this.animation={motion,lid,start,delta,align};
     this.stage.dataset.rotating='true';
     this.stage.dataset.reveal=align?'align':'turn';
     motion.onfinish=()=>{
@@ -80,7 +99,7 @@ export class CaseMotion {
 
   private paint(): void {
     const staticView = this.options().staticView;
-    this.rotator.style.setProperty('--angle', `${this.pose.angle}deg`);
+    this.paintAngle();
     this.stage.dataset.rotating=String(Boolean(this.animation));
     this.stage.dataset.reveal=this.pose.revealed?'done':'pending';
     this.stage.classList.toggle('case-static', staticView);
@@ -92,6 +111,11 @@ export class CaseMotion {
       toggle.setAttribute('aria-pressed', String(this.pose.open));
     }
     this.stage.querySelector('.case-interaction')?.setAttribute('aria-pressed',String(this.pose.open));
+  }
+
+  private paintAngle():void {
+    this.rotator.style.setProperty('--angle',`${this.pose.angle}deg`);
+    this.stage.dataset.rearHalf=String(!this.pose.open&&rearHalf(this.pose.angle));
   }
 
   pause(): void { this.pose.manual = true; this.refresh(); }
@@ -134,7 +158,7 @@ export class CaseMotion {
     pointer.moved=true;
     if(this.pose.open || this.options().staticView)return;
     this.pose.angle=pointer.start+dx*.7;
-    this.rotator.style.setProperty('--angle',`${this.pose.angle}deg`);
+    this.paintAngle();
   }
 
   readonly end = (event: PointerEvent):void => {

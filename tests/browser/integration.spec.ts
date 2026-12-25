@@ -28,7 +28,7 @@ test('authentic Spectre textures, physical case faces and preserved navigation',
   await page.locator('.case-interaction').focus();
   await shot(page,'spectre-tabletop');
   await expect(page.locator('.viewer-back .authentic-back')).toHaveAttribute('src',/back_1280/);
-  await expect(page.locator('.viewer-stage')).toHaveCSS('--auth-spine-url',/spine_1280/);
+  await expect(page.locator('.viewer-spine .viewer-spine-art')).toHaveAttribute('src',/spine_1280/);
   for(let n=0;n<12;n++) await page.keyboard.press('ArrowRight');
   await shot(page,'spectre-back');
   await page.keyboard.press('Enter');

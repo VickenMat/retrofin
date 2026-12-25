@@ -172,9 +172,6 @@
 #app .beta-tabletop .viewer-case.has-auth-spine .viewer-spine {
   background-size:contain; background-repeat:no-repeat; background-position:center;
 }
-#app .beta-tabletop .viewer-case.has-auth-back .viewer-back {
-  background-size:contain; background-repeat:no-repeat;
-}
 #app .beta-tabletop .viewer-hinge { width:8px; left:-4px; border-radius:6px; }
 #app .beta-tabletop .disc-hub { border-color:#8b9193 #c3c8c8 #5b6265; box-shadow:0 0 0 2px #3c4245; }
 #app .viewer-interior .authentic-disc { object-fit:contain; }

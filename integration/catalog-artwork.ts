@@ -46,12 +46,12 @@ export class CatalogArtwork {
     return response;
   }
 
-  private selected(access:Access,signal:AbortSignal,refresh:boolean):Promise<ArtworkManifest>{
-    const key=[access.serverId,access.userId,access.mediaId,access.edition??''].join(':');
+  private selected(access:Access,size:ArtworkSize,signal:AbortSignal,refresh:boolean):Promise<ArtworkManifest>{
+    const key=[access.serverId,access.userId,access.mediaId,access.edition??'',size].join(':');
     const cached=this.selections.get(key);
     if(!refresh&&cached&&cached.expires>Date.now())return Promise.resolve(cached.manifest);
     return this.pending.read(key,signal,async active=>{
-      const path='v1/media/'+access.mediaId+'/manifest'+(access.edition?'?editionId='+encodeURIComponent(access.edition):'');
+      const path='v1/media/'+access.mediaId+'/manifest?size='+size+(access.edition?'&editionId='+encodeURIComponent(access.edition):'');
       const response=await this.fetch(path,access,active);
       let manifest:ArtworkManifest;
       try{
@@ -72,7 +72,7 @@ export class CatalogArtwork {
   }
 
   async manifest(access:Access,id:string,size:ArtworkSize,signal:AbortSignal,editionId?:string):Promise<ArtworkManifest>{
-    const manifest=await this.selected(access,signal,true);
+    const manifest=await this.selected(access,size,signal,true);
     const textures:ArtworkManifest['textures']={front:null,back:null,spine:null,disc:null,original:null};
     for(const surface of surfaces){
       const ref=manifest.textures[surface];
@@ -98,7 +98,7 @@ export class CatalogArtwork {
 
   async artwork(access:Access,surface:string,size:ArtworkSize,signal:AbortSignal,version?:string){
     if(!surfaces.includes(surface as Surface))throw unavailable();
-    const selected=await this.selected(access,signal,!version);
+    const selected=await this.selected(access,size,signal,!version);
     const kind=surface as Surface;
     if(version&&version!==this.revision(selected,kind))throw unavailable();
     const ref=selected.textures[kind];
