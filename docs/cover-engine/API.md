@@ -170,3 +170,10 @@ The v1 manifest keeps independently selected front, spine, back, disc, and optio
 | `GET` / `POST /v1/admin/generation/redesign` | Return the existing five-title redesign plan or explicitly queue it by media ID. Produces review-only candidates and retains prior versions. |
 
 `generation.composition`, `sources`, `warnings`, `renderMs`, `cpuMs`, and `qualityWarnings` are optional administrator record fields. They do not change the delegated v1 texture format. An uncertain automatic wrap crop requires manual confirmation before approval.
+
+### CE-15 artwork delivery and import
+
+- v1 media manifests include the effective `revision`, per-texture revisions, and a `selection` value of `edition` or `default` on surface provenance. ETags validate exact responses after authorization. Texture URL paths stay compatible with existing readers.
+- `GET /v1/admin/review/:mediaId` includes whether the server accepts viewer grants and any explicitly recorded case format for preview geometry.
+- File import accepts the optional `physicalFormat` query parameter. Approved direct URL import accepts the same field in JSON. Valid values are `dvd`, `bluray` and `uhd_bluray`. This is operator-supplied physical format and guides initial crop suggestions.
+- The release metadata update accepts an optional `upcEan` string. Valid lengths are 8, 12, 13 and 14 digits with a GS1 check digit. An empty string removes the value and omission preserves it. The value records an administrator-supplied identifier for corroboration during edition review.

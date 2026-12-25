@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { basename, dirname, extname } from 'node:path';
 import { suggestedCase, type ArtworkRecord, type MediaIdentity } from './types.ts';
 import { resolveSurface, selectedRank, surfaces } from './artwork-policy.ts';
 import type { JellyfinDetails } from './jellyfin-metadata.ts';
@@ -9,9 +11,14 @@ import { fixtureCatalog } from './catalog.ts';
 
 export const mockCatalog = fixtureCatalog.identities;
 
-export interface TextureRef { url: string; width: number; height: number; bytes: number; format: string; artworkId: string; authenticity: ArtworkRecord['authenticity']; provider: string }
+export function textureRevision(path: string) {
+  return createHash('sha256').update(basename(dirname(path)) + '/' + basename(path)).digest('base64url');
+}
+
+export interface TextureRef { url: string; width: number; height: number; bytes: number; format: string; revision?: string; artworkId: string; authenticity: ArtworkRecord['authenticity']; provider: string }
 export interface ArtworkManifest {
   version: 1;
+  revision?: string;
   mediaId: string;
   suggestedCase: string;
   displayCase?: CaseType;
@@ -24,7 +31,7 @@ export interface ArtworkManifest {
   provenance: { provider: string; sourceUrl?: string; provenanceNote?: string; rightsNotes?: string; release?: ArtworkRecord['release']; acquiredAt: string; hash: string } | null;
   crop: { backEnd: number; spineEnd: number; confidence: number; method: string } | null;
   alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean; template?: string; discNumber?: number }>;
-  surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc' | 'interior', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number }>>;
+  surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc' | 'interior', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number; selection?: 'edition' | 'default' }>>;
   presentation?: 'artwork' | 'basic';
   catalog?: JellyfinDetails & {
     source: 'jellyfin';
@@ -35,7 +42,7 @@ export interface ArtworkManifest {
   };
   generation?: { status: string; template: string } | null;
 }
-export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false, editionId?: string): ArtworkManifest {
+export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basicPoster = false, editionId?: string, primaryTag?: string): ArtworkManifest {
   const all = store.list(media.itemId);
   const { records: selections, edition } = store.presentationRecords(media.itemId, editionId);
   const surface = (kind: ArtworkRecord['kind']) => resolveSurface(selections, kind, edition);
@@ -50,13 +57,18 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     const output = artwork?.derivatives[`${part}_${edge}`] ?? artwork?.derivatives[part];
     if (!output) return null;
     const variant = artwork?.derivatives[`${part}_${edge}`] ? `${part}_${edge}` : part;
-    return { url: `/v1/artwork/${encodeURIComponent(artwork!.id)}/file/${variant}`, width: output.width, height: output.height, bytes: output.bytes, format: variant.endsWith(String(edge)) ? 'webp' : 'png', artworkId: artwork!.id, authenticity: artwork!.authenticity, provider: artwork!.provider };
+    return { url: `/v1/artwork/${encodeURIComponent(artwork!.id)}/file/${variant}`, width: output.width, height: output.height, bytes: output.bytes, format: extname(output.path).slice(1), revision: textureRevision(output.path), artworkId: artwork!.id, authenticity: artwork!.authenticity, provider: artwork!.provider };
   };
   const original = wrap?.derivatives.original;
+  const textures = { front: ref('front'), back: ref('back'), spine: ref('spine'), disc: ref('disc'), ...(resolved.interior ? { interior: ref('interior') } : {}),
+    original: original ? { url: `/v1/artwork/${encodeURIComponent(wrap!.id)}/file/original`, width: original.width, height: original.height, bytes: original.bytes, format: wrap!.format, artworkId: wrap!.id, authenticity: wrap!.authenticity, provider: wrap!.provider } : null };
+  const presentation = basicPoster && !textures.front ? 'basic' : undefined;
+  const revision = createHash('sha256').update(JSON.stringify([media.itemId, displayCase, editionId, presentation, presentation ? primaryTag : undefined,
+    surfaces.map(kind => [textures[kind]?.artworkId, textures[kind]?.revision])])).digest('base64url');
   const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
   for (const part of surfaces) {
     const record = resolved[part];
-    if (record && ref(part)) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber };
+    if (record && textures[part]) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber, selection: edition.has(record.id) ? 'edition' : 'default' };
   }
   let generation: ArtworkManifest['generation'] = null;
   if (store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_requests'").get()) {
@@ -64,13 +76,13 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
     if (row) generation = { status: String(row.status), template: (JSON.parse(String(row.request)) as { template: string }).template };
   }
   return {
-    version: 1, mediaId: media.itemId, suggestedCase: displayCase === 'uhd' ? 'bluray' : displayCase, displayCase, editionId,
+    version: 1, revision, mediaId: media.itemId, suggestedCase: displayCase === 'uhd' ? 'bluray' : displayCase, displayCase, editionId,
     availability: selections.length ? 'ready' : all.length ? 'pending_review' : 'missing',
     acquisitionStatus: all.length ? 'local_imported' : 'not_started',
-    textures: { front: ref('front'), back: ref('back'), spine: ref('spine'), disc: ref('disc'), ...(resolved.interior ? { interior: ref('interior') } : {}), original: original ? { url: `/v1/artwork/${encodeURIComponent(wrap!.id)}/file/original`, width: original.width, height: original.height, bytes: original.bytes, format: wrap!.format, artworkId: wrap!.id, authenticity: wrap!.authenticity, provider: wrap!.provider } : null },
+    textures,
     selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
     provenance: selected ? { provider: selected.provider, sourceUrl: selected.sourceUrl, provenanceNote: selected.provenanceNote, rightsNotes: selected.rightsNotes, release: selected.release, acquiredAt: selected.acquiredAt, hash: selected.hash } : null,
     crop: wrap?.crop ? { ...wrap.crop, confidence: wrap.cropConfidence ?? 0, method: wrap.cropMethod ?? 'unknown' } : null,
-    alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned, template: x.generation?.template, discNumber: x.generation?.discNumber })), surfaceProvenance, generation, presentation: basicPoster && !surfaceProvenance.front ? 'basic' : undefined
+    alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned, template: x.generation?.template, discNumber: x.generation?.discNumber })), surfaceProvenance, generation, presentation
   };
 }

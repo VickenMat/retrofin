@@ -29,3 +29,9 @@ The full [Cover Engine API](API.md) documents the administrator endpoints and ex
 ## Optional display metadata in CE-13
 
 Jellyfin-backed v1 manifests may include `catalog.display`. Its `version: 1` shape provides `title`, optional `localizedTitle`, `originalTitle` and `releaseYear`, and optional normalized provider IDs shaped as `{ provider, source, value }`. `source` records the provider key Jellyfin supplied. `title` is the value suitable for display and generated packaging. `catalog.versions` keeps independent media-source IDs. Existing manifests, texture routes and viewer authorization keep the same v1 contract.
+
+## Delivery revisions in CE-15
+
+The v1 manifest adds a `revision` representing the effective selection, edition, display case and current Jellyfin front fallback. Each selected texture adds a `revision` that changes when its underlying object changes, including a manual recrop at the same URL. Readers may ignore these additive fields. Accept both default and edition-specific selections and keep URL shapes unchanged.
+
+Manifest responses use `Cache-Control: no-store` and provide an ETag for the exact representation returned to that caller. Texture responses provide ETags and use `private, no-store` for viewer grants and `private, no-cache` for administrator sessions. A conditional request still requires current authorization and a readable file. The grant representation excludes drafts, private provenance and originals. For the live pilot and operator configuration, see [CE-15 live artwork delivery](CE-15-INTEGRATION.md).

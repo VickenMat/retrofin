@@ -9,7 +9,7 @@ export { preparePackagingDesign, type Composition } from './packaging-design.ts'
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 5;
+export const templateVersion = 7;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
   classic_dvd: { label: 'Classic DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b' },
@@ -28,6 +28,9 @@ export function suggestTemplate(meta: NormalizedMediaMetadata): TemplateId {
   if (meta.identity.caseOverride === 'uhd') return 'modern_uhd';
   if (meta.identity.caseOverride === 'bluray') return 'modern_bluray';
   if (meta.identity.caseOverride === 'dvd') return 'classic_dvd';
+  if (meta.identity.physicalFormat === 'uhd_bluray') return 'modern_uhd';
+  if (meta.identity.physicalFormat === 'bluray') return 'modern_bluray';
+  if (meta.identity.physicalFormat === 'dvd') return 'classic_dvd';
   if (meta.identity.kind === 'season' || meta.identity.kind === 'series') return 'television_season';
   return meta.identity.kind === 'collection' ? 'collectors_edition' : 'classic_dvd';
 }
@@ -77,14 +80,14 @@ async function renderFront(meta: NormalizedMediaMetadata, artwork: GenerationArt
 }
 async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId], discNumber: number, design: PackagingDesign) {
   const size = 1000;
-  const source = artwork.disc ?? artwork.poster ?? artwork.season;
+  const source = artwork.disc ?? design.images[0] ?? artwork.poster ?? artwork.season;
   const base = source ? await imageLayer(source, size, size, 'cover') : await sharp({ create: { width: size, height: size, channels: 4, background: t.bg } }).png(losslessPng).toBuffer();
   const title = lines(meta.identity.title, 23, 2);
   let body = `<defs><linearGradient id="ink" x2="0" y2="1"><stop offset=".48" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".75" stop-color="${t.bg}" stop-opacity=".96"/></linearGradient></defs>
     <circle cx="500" cy="500" r="480" fill="url(#ink)" stroke="${t.accent}" stroke-width="8"/>
     <circle cx="500" cy="500" r="82" fill="none" stroke="${t.accent}" stroke-width="3"/>
     <path d="M320 645H680" stroke="${t.accent}" stroke-width="3"/>`;
-  const logo = await wordmarkLayer(design, 220, 661, 560, 125);
+  const logo = await wordmarkLayer(design, 235, 671, 530, 115);
   if (logo && !design.logoLight) body += '<rect x="195" y="651" width="610" height="140" rx="8" fill="#fff6e4"/>';
   if (!logo) body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');
   const detail = [meta.identity.year, meta.discCount ? `DISC ${String(discNumber).padStart(2, '0')}` : undefined].filter(Boolean).join(' · ');

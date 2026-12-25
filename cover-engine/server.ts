@@ -1,12 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest } from './manifest.ts';
+import { artworkManifest, textureRevision } from './manifest.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { AdminPosters } from './admin-posters.ts';
@@ -33,6 +34,23 @@ const json = (res: ServerResponse, status: number, value: unknown) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
   res.end(body);
 };
+function matchesEtag(req: IncomingMessage, etag: string) {
+  return req.headers['if-none-match']?.split(',').some(value => {
+    const tag = value.trim().replace(/^W\//, '');
+    return tag === '*' || tag === etag;
+  });
+}
+function manifestJson(req: IncomingMessage, res: ServerResponse, value: unknown) {
+  const payload = JSON.stringify(value);
+  const etag = `"${createHash('sha256').update(payload).digest('base64url')}"`;
+  res.setHeader('etag', etag);
+  if (matchesEtag(req, etag)) {
+    res.writeHead(304, { 'cache-control': 'no-store' });
+    return res.end();
+  }
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
+  return res.end(payload);
+}
 async function body(req: IncomingMessage, max: number) {
   if (Number(req.headers['content-length'] ?? 0) > max) throw new HttpError(413, 'Request too large');
   const chunks: Buffer[] = [];
@@ -53,10 +71,27 @@ async function jsonBody(req: IncomingMessage, max = 4096) {
   } catch (error) { if (error instanceof HttpError) throw error; throw new HttpError(400, 'Invalid JSON'); }
 }
 class HttpError extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+function physicalFormat(value: unknown): NonNullable<ArtworkRecord['release']>['physicalFormat'] {
+  if (value === '' || value === null || value === undefined) return undefined;
+  if (value === 'dvd' || value === 'bluray' || value === 'uhd_bluray') return value;
+  throw new HttpError(400, 'Choose a supported case format.');
+}
+function releaseBarcode(value: unknown) {
+  if (value === '') return undefined;
+  if (typeof value !== 'string' || !/^(?:\d{8}|\d{12,14})$/.test(value)) throw new HttpError(400, 'Enter a valid UPC or EAN.');
+  const digits = [...value].reverse().map(Number);
+  if (digits.reduce((sum, digit, index) => sum + digit * (index % 2 ? 3 : 1), 0) % 10 !== 0) {
+    throw new HttpError(400, 'Check the barcode digits against the physical release.');
+  }
+  return value;
+}
+const importFormat = (format: ReturnType<typeof physicalFormat>) => format ? {
+  release: { physicalFormat: format }, caseFormat: format === 'dvd' ? 'dvd' as const : 'bluray' as const
+} : {};
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[] }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[]; buildRevision?: string }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
@@ -84,7 +119,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const identities = catalog.identities;
   const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
-  const manifest = (media: typeof identities[string], editionId?: string) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId);
+  const manifest = (media: typeof identities[string], editionId?: string) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary);
   const selectedEdition = (mediaId: string, value: unknown) => {
     if (value === null || value === undefined || value === '') return undefined;
     if (typeof value !== 'string' || !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === value)) {
@@ -154,7 +189,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (!target.startsWith('/') || target.startsWith('//') || target.includes('\\')) throw new HttpError(400, 'Invalid request target');
       const url = new URL(target, requestOrigin);
       const method = req.method ?? 'GET';
-      if (method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok' });
+      if (method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok', revision: options.buildRevision });
       if (method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
         res.writeHead(200, {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -363,7 +398,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const rejected = new Set(store.db.prepare('SELECT r.artwork_id FROM artwork_rejected r JOIN artwork a ON a.id=r.artwork_id WHERE a.media_id=?').all(mediaId).map(row => row.artwork_id));
           const records = store.list(mediaId).filter(record => !rejected.has(record.id)).slice(-96).reverse().map(record => ({ ...safeRecord(record), approved: store.isApproved(record.id) }));
           const current = manifest(identities[mediaId]!, editionId);
-          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current,
+          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current, delivery: { grantsConfigured: Boolean(options.artworkGrantSecret) }, previewCase: identities[mediaId]!.physicalFormat ?? identities[mediaId]!.caseOverride,
             versions: catalog.entries.get(mediaId)?.jellyfin?.versions ?? [], history: store.history(mediaId, editionId),
             poster: current.presentation === 'basic' && catalog.entries.get(mediaId)?.jellyfin?.imageTags?.Primary ? `/v1/admin/posters/${mediaId}?load=1` : null });
         }
@@ -402,11 +437,12 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           throw new HttpError(400, 'Choose a visible title, an artwork surface and confirm usage rights.');
         }
         const mediaId = input.mediaId;
+        const format = importFormat(physicalFormat(input.physicalFormat));
         const record = await serialize(async () => {
           const { data, sourceUrl } = await fetchApprovedImage(input.url, imageImportOrigins, AbortSignal.timeout(12000));
           if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
           return importArtwork(store, { mediaItemId: mediaId, kind: input.kind as ArtworkRecord['kind'], data, sourceUrl,
-            provider: 'manual_url', authenticity: 'user_supplied', rightsNotes: 'Administrator confirmed permission to use this source.' });
+            provider: 'manual_url', authenticity: 'user_supplied', ...format, rightsNotes: 'Administrator confirmed permission to use this source.' });
         });
         return json(res, 201, safeRecord(record));
       }
@@ -480,23 +516,24 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
             result.provenance = null;
             result.textures.original = null;
           }
-          if (!sync?.configured) return json(res, 200, result);
+          if (!sync?.configured) return manifestJson(req, res, result);
           const entry = catalog.entries.get(media.itemId);
           result.catalog = {
             source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
             versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [], episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
             caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: sync.manifestStatus()
           };
-          return json(res, 200, result);
+          return manifestJson(req, res, result);
         }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
           const kind = url.searchParams.get('kind') ?? 'full_wrap';
           if (!['full_wrap', 'front', 'back', 'spine', 'disc', 'interior'].includes(kind)) throw new HttpError(400, 'Invalid artwork kind');
+          const format = importFormat(physicalFormat(url.searchParams.get('physicalFormat')));
           const record = await serialize(async () => {
             const data = await body(req, defaultLimits.maxBytes);
             if (!visible(media.itemId)) throw new HttpError(403, 'Media access denied');
-            return importArtwork(store, { mediaItemId: media.itemId, data, kind: kind as ArtworkRecord['kind'], provider: 'local', authenticity: 'user_supplied' });
+            return importArtwork(store, { mediaItemId: media.itemId, data, kind: kind as ArtworkRecord['kind'], provider: 'local', authenticity: 'user_supplied', ...format });
           });
           return json(res, 201, safeRecord(record));
         }
@@ -518,8 +555,16 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
             await file.handle.close();
             throw new HttpError(403, 'Media access denied');
           }
-          const contentType = variant === 'original' ? ({ jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif', tiff: 'image/tiff' } as Record<string, string>)[record.format] : variant.endsWith('.png') || ['front', 'back', 'spine'].includes(variant) ? 'image/png' : 'image/webp';
-          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, 'cache-control': grant ? 'private, no-store' : 'private, max-age=300', 'x-content-type-options': 'nosniff' });
+          const contentType = ({ '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.tiff': 'image/tiff', '.tif': 'image/tiff' } as Record<string, string>)[extname(output.path)];
+          const cacheControl = grant ? 'private, no-store' : 'private, no-cache';
+          const etag = `"${textureRevision(output.path)}"`;
+          if (matchesEtag(req, etag)) {
+            await file.handle.close();
+            res.writeHead(304, { etag, 'cache-control': cacheControl });
+            return res.end();
+          }
+          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, etag,
+            'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
           return await pipeline(file.handle.createReadStream(), res);
         }
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
@@ -537,10 +582,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if ([input.edition, input.region].some(value => typeof value !== 'string' || value.length > 120 || /[\x00-\x1f\x7f]/.test(value))) {
             throw new HttpError(400, 'Enter an edition and region of at most 120 characters each');
           }
-          const physical = input.physicalFormat;
-          if (physical && !['dvd', 'bluray', 'uhd_bluray'].includes(String(physical))) throw new HttpError(400, 'Choose a supported case format.');
+          const physical = physicalFormat(input.physicalFormat);
           record.release = { ...record.release, edition: String(input.edition).trim() || undefined, region: String(input.region).trim() || undefined,
-            ...(typeof physical === 'string' && physical ? { physicalFormat: physical as 'dvd' | 'bluray' | 'uhd_bluray' } : {}) };
+            ...(physical ? { physicalFormat: physical } : {}), ...(input.upcEan === undefined ? {} : { upcEan: releaseBarcode(input.upcEan) }) };
           if (input.verified === true && record.authenticity !== 'verified_retail') {
             if (record.authenticity === 'generated' || !record.release.edition || !record.release.physicalFormat || store.isApproved(record.id)) {
               throw new HttpError(400, 'Authentic packaging verification requires an unapproved import with a known format and exact edition.');

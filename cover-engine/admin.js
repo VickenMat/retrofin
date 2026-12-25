@@ -310,6 +310,7 @@ function show(record) {
   $('pin').checked = record.pinned;
   $('release-form').hidden = false;
   $('release-edition').value = record.release?.edition ?? '';
+  $('release-barcode').value = record.release?.upcEan ?? '';
   $('release-region').value = record.release?.region ?? '';
   $('release-format').value = record.release?.physicalFormat ?? '';
   $('verify-release').checked = false;
@@ -640,21 +641,27 @@ const reviewChecks = new Set();
 const surfaceLabel = kind => kind === 'interior' ? 'Paper insert' : label(kind);
 const variantUrl = (record, kind) => record?.variants?.[`${kind}_640`]?.url ?? record?.variants?.[kind]?.url;
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 5 ? 'Redesign' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '') {
-  if (!url) return element('div', `No ${surfaceLabel(kind)} available`, 'review-placeholder');
+  const missing = () => element('div', `No ${surfaceLabel(kind).toLowerCase()}`, 'packaging-placeholder');
+  if (!url) return missing();
   const image = element('img');
   image.alt = alt;
   image.decoding = 'async';
+  image.addEventListener('error', () => image.replaceWith(missing()), { once: true });
   image.src = url;
   return image;
 }
 
 function packagingStage(data, proposed) {
   const surface = kind => variantUrl(proposed.get(kind), kind) ?? data.current.textures[kind]?.url ?? (kind === 'front' ? data.poster : undefined);
-  const containers = element('div', undefined, 'packaging-views');
+  const currentRelease = data.records.find(record => record.id === data.current.selectedArtworkId)?.release;
+  const format = proposed.get('back')?.release?.physicalFormat ?? proposed.get('back')?.generation?.template
+    ?? currentRelease?.physicalFormat ?? data.previewCase;
+  const formatClass = /bluray|uhd/.test(format ?? '') ? 'packaging-bluray' : 'packaging-dvd';
+  const containers = element('div', undefined, `packaging-views ${formatClass}`);
   const view = (heading, cls, parts) => {
     const figure = element('figure', undefined, 'packaging-view');
     const frame = element('div', undefined, cls);
@@ -667,7 +674,7 @@ function packagingStage(data, proposed) {
     return figure;
   };
   containers.append(view('Assembled wrap', 'packaging-wrap', ['back','spine','front']),
-    view('Closed case', 'packaging-closed', ['front','spine']), view('Open case', 'packaging-open', ['interior','disc']));
+    view('Closed case', 'packaging-closed', ['spine','front']), view('Open case', 'packaging-open', ['interior','disc']));
   $('packaging-stage').replaceChildren(containers);
 }
 
@@ -677,7 +684,7 @@ function packagingCards(data) {
   host.replaceChildren();
   for (const kind of reviewParts) {
     const choices = data.records.filter(record => !record.approved && record.kind === kind);
-    const old = data.records.find(record => record.kind === kind && record.generation && record.generation.templateVersion < 5);
+    const old = data.records.find(record => record.kind === kind && record.generation?.templateVersion === 5);
     const current = data.current.textures[kind];
     const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
     const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
@@ -709,8 +716,12 @@ function packagingCards(data) {
       figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind), element('figcaption', labelText));
       return figure;
     };
-    compare.append(tile(baseline ?? variantUrl(old, kind), baseline ? (current ? `Current · ${label(current.authenticity)}` : 'Current · Jellyfin poster') : old ? 'Previous · CE-13' : 'Current'));
-    if (baseline && old && kind !== 'front') compare.append(tile(variantUrl(old, kind), 'Previous · CE-13'));
+    const currentLabel = current ? `Current · ${label(current.authenticity)} · ${data.current.surfaceProvenance?.[kind]?.selection ?? 'default'}`
+      : baseline ? 'Current · Jellyfin poster' : 'Current';
+    compare.append(tile(baseline, currentLabel));
+    if (old && kind !== 'front' && old.id !== pick?.id && old.id !== current?.artworkId) {
+      compare.append(tile(variantUrl(old, kind), 'Previous · CE-14'));
+    }
     if (pick) compare.append(tile(variantUrl(pick, kind), reviewCandidateLabel(pick)));
     article.append(heading, compare, choicesLabel, checkLabel);
     if (pick) {
@@ -728,7 +739,7 @@ function packagingCards(data) {
     }
     host.append(article);
   }
-  packagingStage(data, proposed);
+  packagingStage(data, $('packaging-layer').value === 'current' ? new Map() : proposed);
   reviewButtons();
 }
 
@@ -747,6 +758,8 @@ async function packagingLoad() {
     $('packaging-title').textContent = 'Packaging review';
     $('packaging-summary').textContent = 'Import artwork or generate candidates to review a title.';
     $('packaging-actions').hidden = true;
+    $('packaging-delivery').textContent = '';
+    $('packaging-layer').disabled = true;
     for (const id of ['packaging-stage', 'packaging-surfaces', 'packaging-wraps']) $(id).replaceChildren();
     $('packaging-history').hidden = true;
     $('packaging-wordmark').hidden = true;
@@ -756,6 +769,14 @@ async function packagingLoad() {
   const data = await get(reviewEdition ? `${route}?editionId=${encodeURIComponent(reviewEdition)}` : route);
   if (version !== reviewLoad) return;
   reviewModel = data;
+  $('packaging-layer').disabled = false;
+  const delivered = reviewParts.filter(kind => data.current.textures[kind]).map(surfaceLabel);
+  $('packaging-delivery').textContent = [
+    data.delivery.grantsConfigured ? 'Viewer bridge ready for Project A' : 'Viewer bridge requires server configuration',
+    delivered.length ? `Approved delivery: ${delivered.join(', ')}` : 'No approved textures',
+    data.poster ? 'Front: Jellyfin Primary' : '',
+    data.current.revision ? `Revision ${data.current.revision.slice(0, 12)}` : ''
+  ].filter(Boolean).join(' · ');
   $('packaging-title').textContent = data.title;
   $('packaging-summary').textContent = [data.year, data.current.displayCase && label(data.current.displayCase), `${data.records.filter(record => !record.approved).length} candidates`].filter(Boolean).join(' · ');
   editionOptions($('packaging-edition'), data.versions, reviewEdition);
@@ -812,8 +833,10 @@ for (const [id, step] of [['packaging-prev', -1], ['packaging-next', 1]]) {
 $('packaging-edition').addEventListener('change', action(async () => {
   reviewEdition = $('packaging-edition').value;
   reviewChecks.clear();
+  reviewPicks.clear();
   await packagingLoad();
 }));
+$('packaging-layer').addEventListener('change', () => { if (reviewModel) packagingCards(reviewModel); });
 $('packaging-zoom').addEventListener('change', () => { $('packaging-canvas').dataset.zoom = $('packaging-zoom').value; });
 $('packaging-wordmark-save').addEventListener('click', action(async () => {
   const file = $('packaging-wordmark-file').files[0];
@@ -1359,8 +1382,8 @@ $('import').addEventListener('click', action(async () => {
   const url = $('image-url').value.trim();
   if (!media || (!file && !url) || (file && url)) throw new Error('Choose a title and one image file or URL.');
   status('Processing image…');
-  const uploaded = url ? await post('/v1/admin/artwork/import-url', { mediaId: media, kind: $('import-kind').value, url, authorized: $('image-rights').checked })
-    : await call(`/v1/media/${encodeURIComponent(media)}/artwork?kind=${$('import-kind').value}`, {
+  const uploaded = url ? await post('/v1/admin/artwork/import-url', { mediaId: media, kind: $('import-kind').value, physicalFormat: $('import-format').value, url, authorized: $('image-rights').checked })
+    : await call(`/v1/media/${encodeURIComponent(media)}/artwork?${new URLSearchParams({ kind: $('import-kind').value, physicalFormat: $('import-format').value })}`, {
     method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file
   });
   $('file').value = '';
@@ -1403,7 +1426,7 @@ $('release-form').addEventListener('submit', event => {
   void action(async () => {
     if (!current) return;
     const response = await call(`/v1/artwork/${current.id}/release`, { method: 'PUT', headers: jsonHeaders,
-      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value, physicalFormat: $('release-format').value, verified: $('verify-release').checked }) });
+      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value, upcEan: $('release-barcode').value, physicalFormat: $('release-format').value, verified: $('verify-release').checked }) });
     show(await response.json());
     status('Edition details saved.');
   })();

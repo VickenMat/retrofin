@@ -16,8 +16,10 @@ export interface PackagingDesign {
   muted: string;
   titleFace: string;
   bodyFace: string;
+  classic: boolean;
   wordmark?: Buffer;
   logoLight?: boolean;
+  wordmarkAspect?: number;
   images: Buffer[];
   warnings: string[];
 }
@@ -96,6 +98,7 @@ export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art:
   const warnings: string[] = [];
   let wordmark: Buffer | undefined;
   let logoLight: boolean | undefined;
+  let wordmarkAspect: number | undefined;
   if (art.logo) {
     const logo = await sharp(art.logo).ensureAlpha().resize({ width: 800, height: 280, fit: 'inside', withoutEnlargement: true })
       .png(png).toBuffer();
@@ -104,12 +107,23 @@ export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art:
       const { data, info } = await sharp(logo).raw().toBuffer({ resolveWithObject: true });
       let light = 0;
       let count = 0;
+      let left = info.width, right = 0, top = info.height, bottom = 0;
       for (let offset = 0; offset < data.length; offset += info.channels) {
-        if (data[offset + 3]! >= 180) { light += luminance([data[offset]!, data[offset + 1]!, data[offset + 2]!]); count++; }
+        const opacity = data[offset + 3]!;
+        if (opacity >= 32) {
+          const pixel = offset / info.channels;
+          const x = pixel % info.width, y = Math.floor(pixel / info.width);
+          left = Math.min(left, x); right = Math.max(right, x);
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+        if (opacity >= 180) { light += luminance([data[offset]!, data[offset + 1]!, data[offset + 2]!]); count++; }
       }
       if (count >= 40) {
         logoLight = light / count >= 125;
-        wordmark = await sharp(logo).trim({ background: '#00000000', threshold: 5 }).png(png).toBuffer();
+        left = Math.max(0, left - 2); right = Math.min(info.width - 1, right + 2);
+        top = Math.max(0, top - 2); bottom = Math.min(info.height - 1, bottom + 2);
+        wordmarkAspect = (right - left + 1) / (bottom - top + 1);
+        wordmark = await sharp(logo).extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png(png).toBuffer();
       }
     }
     if (!wordmark) warnings.push('Supplied title logo has no usable transparent silhouette.');
@@ -119,7 +133,7 @@ export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art:
   return { title, dark: color(mix(fromHex(template.bg), tone, .16)), accent: color(mix(tone, [241, 214, 163], .52)),
     paper: color(mix([244, 231, 204], tone, .06)), muted: color(mix([98, 66, 45], tone, .12)),
     titleFace: classic ? serif : /family|animation/.test(genres) ? sans : condensed, bodyFace: classic ? serif : sans,
-    wordmark, logoLight, images, warnings };
+    wordmark, logoLight, wordmarkAspect, images, warnings, classic };
 }
 
 async function imageLayer(image: Buffer, x: number, y: number, width: number, height: number, position: 'centre' | 'attention' = 'centre'): Promise<Layer> {
@@ -155,24 +169,25 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   const w = t.spine;
   const h = t.height;
   const collector = variant === 'collector';
-  const field = d.wordmark ? d.logoLight ? d.dark : d.paper : collector ? d.paper : d.dark;
+  // Compact emblems stay legible on the back. A narrow spine needs a horizontal wordmark or typeset title.
+  const spineWordmark = d.wordmark && (d.wordmarkAspect ?? 0) >= 4.5;
+  const field = spineWordmark ? d.logoLight ? d.dark : d.paper : collector ? d.paper : d.dark;
   const letters = field === d.paper ? ink : cream;
-  const mark = d.images[1] ?? d.images[0] ?? art.poster ?? art.season;
-  const secondary = (d.images[0] && d.images[0] !== mark ? d.images[0] : undefined) ?? (art.poster !== mark ? art.poster : undefined);
-  const margin = collector ? 14 : 8;
+  const mark = collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
+  const margin = Math.max(5, Math.round(w * .055));
   const panelWidth = w - margin * 2;
-  const upper = Math.round(h * .23);
-  const lower = secondary ? Math.round(h * .19) : Math.round(h * .085);
-  const y = upper + 19;
-  const track = h - y - lower - 20;
+  const upper = mark ? Math.round(h * .15) : Math.round(h * .065);
+  const heel = Math.round(h * .048);
+  const y = upper + 10;
+  const track = h - y - heel - 13;
   const images: Layer[] = [];
   if (mark) images.push(await imageLayer(mark, margin, margin, panelWidth, upper - margin, 'attention'));
-  if (secondary) images.push(await imageLayer(secondary, margin, h - lower, panelWidth, lower - margin, 'attention'));
-  let print = rect(0, 0, margin, h, d.dark) + rect(w - margin, 0, margin, h, d.dark);
-  print += rect(margin, upper, panelWidth, h - upper - lower, field);
-  print += rule(margin, upper, panelWidth, d.accent, 7) + rule(margin, h - lower - 5, panelWidth, d.accent, 5);
-  if (!mark) print += rect(margin + 10, margin + 12, panelWidth - 20, upper - 28, 'none', `stroke="${d.accent}" stroke-width="2"`);
-  const logo = await wordmarkLayer(d, margin + 7, y, panelWidth - 14, track, true);
+  const tint = field === d.paper ? d.muted : d.accent;
+  let print = `<defs><linearGradient id="spineInk" x2="0%" y2="100%"><stop stop-color="${tint}" stop-opacity=".15"/><stop offset="48%" stop-color="${field}" stop-opacity="0"/><stop offset="100%" stop-color="${tint}" stop-opacity=".21"/></linearGradient></defs>`;
+  print += rect(0, 0, margin, h, d.dark) + rect(w - margin, 0, margin, h, d.dark);
+  print += rect(margin, upper, panelWidth, h - upper, 'url(#spineInk)');
+  print += rule(margin, upper, panelWidth, tint, 4) + rule(margin * 2, h - heel, w - 4 * margin, tint, 4);
+  const logo = spineWordmark ? await wordmarkLayer(d, margin + 1, y, panelWidth - 2, track, true) : undefined;
   const marks = logo ? [logo] : [];
   if (!logo) {
     const lettering = nameplate(d, track, panelWidth, 0, 0, letters, variant);
@@ -211,65 +226,71 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const paper = collector ? d.paper : d.dark;
   const fg = collector ? ink : cream;
   const accent = collector ? d.muted : d.accent;
-  const margin = collector ? 66 : 52;
+  const margin = Math.round(w * .055);
   const width = w - margin * 2;
   const hero = d.images[0] ?? art.poster ?? art.season;
-  const alternateHero = collector ? d.images[1] ?? art.poster ?? hero : hero;
-  const heroBottom = Math.round(h * (collector ? .49 : .47));
-  const plateHeight = Math.round(h * .12);
-  const plateY = heroBottom - plateHeight;
+  const stills = d.images.slice(1, 3);
   const images: Layer[] = [];
-  if (alternateHero) images.push(await imageLayer(alternateHero, collector ? margin : 0, collector ? 56 : 0,
-    collector ? width : w, collector ? heroBottom - 56 : heroBottom, 'attention'));
+  const artBottom = Math.round(h * (collector ? .54 : .89));
+  if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
+    collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
   else warnings.push('No authorized hero artwork was available.');
-  let lettering = collector ? rect(28, 27, w - 56, h - 54, 'none', `stroke="${accent}" stroke-width="2"`) : '';
-  lettering += `<defs><linearGradient id="heroShade" x2="0%" y2="100%"><stop offset="8%" stop-color="${d.dark}" stop-opacity="0"/><stop offset="95%" stop-color="${d.dark}"/></linearGradient></defs>`;
-  if (!collector) lettering += rect(0, heroBottom - 320, w, 320, 'url(#heroShade)');
-  lettering += rect(margin, plateY, width, plateHeight, d.wordmark && !d.logoLight ? d.paper : d.dark, `opacity="${collector ? '.97' : '.93'}"`);
-  lettering += rule(margin, heroBottom - 4, width, d.accent, 4);
-  const tagline = meta.tagline?.trim();
-  const logo = await wordmarkLayer(d, margin + 56, plateY + 16, width - 112, plateHeight - (tagline ? 66 : 32));
-  if (!logo) lettering += nameplate(d, width - 60, plateHeight - (tagline ? 48 : 0), margin + 30, plateY, cream, variant);
-  if (tagline) {
-    const size = displaySize(tagline, width - 95, 27);
-    lettering += type(tagline, w / 2, heroBottom - 23, size, d.wordmark && !d.logoLight ? ink : cream, serif, `${centered} font-style="italic"`);
+  const titleTop = Math.round(h * (collector ? .405 : .34));
+  const titleHeight = Math.round(h * .112);
+  let lettering = '';
+  if (collector) {
+    lettering += rect(27, 27, w - 54, h - 54, 'none', `stroke="${accent}" stroke-width="2"`);
+    lettering += rect(margin, titleTop, width, titleHeight + 15, d.wordmark && d.logoLight ? d.dark : paper);
+  } else {
+    lettering += `<defs><linearGradient id="heroShade" x2="0%" y2="100%"><stop stop-color="${d.dark}" stop-opacity="0"/><stop offset="36%" stop-color="${d.dark}" stop-opacity=".47"/><stop offset="66%" stop-color="${d.dark}" stop-opacity=".93"/><stop offset="100%" stop-color="${d.dark}"/></linearGradient></defs>`;
+    const fadeTop = Math.round(h * .23);
+    lettering += rect(0, fadeTop, w, artBottom - fadeTop + 1, 'url(#heroShade)');
+    if (d.wordmark && !d.logoLight) lettering += rect(margin, titleTop, width, titleHeight, d.paper, 'opacity=".95"');
   }
-  const strip = d.images.filter(image => image !== alternateHero).slice(0, 3);
-  let bodyTop = heroBottom + 64;
-  if (strip.length >= 2) {
-    const gap = 10;
-    const tileWidth = Math.floor((width - (strip.length - 1) * gap) / strip.length);
-    const tileHeight = Math.round(h * .118);
-    for (const [i, image] of strip.entries()) images.push(await imageLayer(image, margin + i * (tileWidth + gap), heroBottom + 18, tileWidth, tileHeight));
-    lettering += rule(margin, heroBottom + 12, width, accent) + rule(margin, heroBottom + 25 + tileHeight, width, accent);
-    bodyTop += tileHeight;
-  } else if (d.images.length < 3) warnings.push('Fewer than three distinct authorized stills.');
-  const footerTop = h - Math.round(h * .097);
-  const creditTop = footerTop - Math.round(h * .128);
-  const secondary = collector && d.images.length < 3 && art.poster && art.poster !== alternateHero ? art.poster : undefined;
-  if (secondary) images.push(await imageLayer(secondary, w - margin - 220, bodyTop - 30, 220, Math.max(110, creditTop - bodyTop - 24), 'attention'));
-  const textWidth = width - (secondary ? 252 : 0);
+  const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
+  if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
+  let bodyTop = Math.round(h * (collector ? .574 : .51));
+  const tagline = meta.tagline?.trim();
+  if (tagline) {
+    const size = displaySize(tagline, width - 30, 35);
+    lettering += type(tagline, w / 2, bodyTop - 31, size, fg, serif, `${centered} font-style="italic"`);
+    bodyTop += 14;
+  }
+  lettering += rule(margin, bodyTop, width, accent, 3);
+  bodyTop += 48;
+  const footerTop = Math.round(h * .893);
+  const creditTop = Math.round(h * .77);
+  const inset = collector && art.poster && art.poster !== hero ? art.poster : collector ? stills[0] : undefined;
+  const insetWidth = Math.round(w * (collector ? .245 : .27));
+  if (inset) {
+    const at = creditTop - bodyTop;
+    if (at > 110) images.push(await imageLayer(inset, w - margin - insetWidth, bodyTop - 26, insetWidth, at, 'attention'));
+  }
+  const textWidth = width - (inset ? insetWidth + 35 : 0);
   const synopsis = meta.seasonSynopsis ?? meta.synopsis;
   if (synopsis) {
-    const size = collector ? 31 : 30;
-    const rows = Math.max(2, Math.floor((creditTop - bodyTop - 20) / (size * 1.30)) + 1);
-    const paragraphText = paragraph(synopsis, margin, bodyTop, textWidth, size, rows, fg, collector ? serif : d.bodyFace, 1.30);
-    lettering += paragraphText.svg;
-    if (paragraphText.shortened) warnings.push('Synopsis excerpt fitted to the printable back panel.');
+    const bodyFace = collector || d.classic ? serif : d.bodyFace;
+    const available = creditTop - bodyTop - 16;
+    let size = collector || d.classic ? 37 : 36;
+    let output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.26)) + 1, fg, bodyFace, 1.26);
+    if (output.shortened) {
+      size = 32;
+      output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.24)) + 1, fg, bodyFace, 1.24);
+    }
+    lettering += output.svg;
+    if (output.shortened) warnings.push('Synopsis excerpt fitted to the printable back panel.');
   } else warnings.push('No verified synopsis was available.');
-  lettering += rule(margin, creditTop - 10, width, accent);
+  lettering += rule(margin, creditTop + 16, width, accent);
   for (const [i, line] of credits(meta).entries()) {
-    const size = displaySize(line, width - 22, i ? 26 : 33);
-    lettering += type(line, w / 2, creditTop + 38 + i * 43, size, fg, condensed, `${centered} ${i ? '' : bold}`);
+    const size = displaySize(line, width - 16, i ? 27 : 35);
+    lettering += type(line, w / 2, creditTop + 55 + i * 42, size, fg, condensed, `${centered} ${i ? '' : bold}`);
   }
   const facts = technical(meta);
   if (facts.titleFacts || facts.specs.length) {
-    lettering += rule(margin, footerTop, width, accent, 4);
-    if (facts.titleFacts) lettering += type(facts.titleFacts, margin + 12, footerTop + 39, 28, fg, condensed, bold);
-    if (facts.specs.length) {
-      const digital = `File: ${facts.specs.join('  •  ')}`;
-      lettering += paragraph(digital, margin + 12, footerTop + (facts.titleFacts ? 83 : 39), width - 24, 22, 2, fg, condensed).svg;
-    }
+    lettering += rule(margin, footerTop, width, accent, 3);
+    if (facts.titleFacts) lettering += type(facts.titleFacts, margin + 2, footerTop + 39, 28, fg, condensed, bold);
+    if (facts.specs.length) lettering += paragraph(`File: ${facts.specs.join('  •  ')}`, margin + 2,
+      footerTop + (facts.titleFacts ? 82 : 39), width - 4, 24, 2, fg, condensed).svg;
   }
   return compose(w, h, paper, images, lettering, logo ? [logo] : []);
 }

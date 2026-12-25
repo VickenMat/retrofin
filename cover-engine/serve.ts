@@ -30,7 +30,9 @@ const artworkGrantSecret = grantPath ? await protectedSecret(grantPath) : undefi
 if (artworkGrantSecret && artworkGrantSecret === token) throw new Error('Use a separate secret for Project A artwork grants');
 const dataDirectory = process.env.COVER_ENGINE_DATA ?? (localDevelopment ? '.cover-engine-data/dev' : '.cover-engine-data');
 const releaseVolume = await acquireVolumeLease(dataDirectory);
+const buildRevision = process.env.COVER_ENGINE_BUILD_REVISION;
 const service = await startCoverServer({
+  buildRevision: buildRevision && /^[a-f0-9]{40}$/.test(buildRevision) ? buildRevision : undefined,
   jellyfin, token, artworkGrantSecret,
   jellyfinSetup: {
     allowedOrigins: (process.env.COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean),
