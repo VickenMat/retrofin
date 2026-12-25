@@ -15,7 +15,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Eta, open the integration preview at http://127.0.0.1:5175/. See the [live review guide](docs/INTEGRATION.md#live-eta-review) and [measured performance](docs/PERFORMANCE.md#live-eta-performance-and-rendering).
+For Live Theta, open the integration preview at http://127.0.0.1:5175/. See the [live review guide](docs/INTEGRATION.md#live-theta-review) and [measured performance](docs/PERFORMANCE.md#live-theta-performance-and-pagination).
 
 ## What is here
 

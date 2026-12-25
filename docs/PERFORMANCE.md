@@ -499,3 +499,61 @@ One isolated Chromium trace alternated 774 and 100,000 synthetic titles over eig
 The gzip production entry is 65.81 kB JavaScript and 35.87 kB CSS. Diagnostics are a separate 1.11 kB gzip chunk.
 
 Phone, 1080p and 4K television checks used emulated viewport dimensions and directional input. Those checks cover layout and control behavior. Low-powered device performance remains unmeasured.
+
+## Live Theta performance and pagination
+
+### What blocked the Movies click
+
+The first real Eta trace reproduced a 5.56 s shelf wait and a 9.17 s wait for the visible covers. The exact reported 15 s was not observed. The initial 24-record Jellyfin listing returned headers after 779 ms, but its 48.6 kB decoded body did not finish until 5,526 ms. The gateway parsed and normalized that response before the browser could render the first shelf. Layout and style used approximately 15 ms across the measured journey. Artwork then waited for separately authorized requests. One batch authorization took 2.32 s and one late item lookup took 3.56 s. An uncached HTTPS probe reached DNS at 4 ms, TCP at 122 ms, TLS at 271 ms and public response headers at 393 ms. These figures separate observed network and body intervals. They do not isolate server application processing from the remote proxy or network.
+
+Eta reported the upstream 774 total on the first page. That count was independent of the progressively retained case window. Its bottom sentinel requested one more 48-item window only when the observer scheduled it. Repeated jumps to the bottom exposed just a subset of items, and the alphabetical window could discard earlier rows. Theta gives the complete index its own readiness state and replaces that continuation path in Movies with explicit, numbered pages. The visible case count never stands in for the catalog count.
+
+### Live cold and warm journeys
+
+The browser journeys exercised the actual Movies button with the same 774-title account and authorized HTTPS origin. The harness used an existing read-only login token through the gateway and excluded a fresh password exchange. Gateway timings, browser timings and transfer are observed separately. Fresh and disk-restored runs are distinct. The recordings and per-request waterfalls are held locally. The CSV separates time to response headers from body transfer. Browser offsets begin at each click and upstream offsets use the first click as their reference.
+
+Two additional empty-cache trials per build measured the following ranges. The longer Eta recording above is a separate cold observation. With two samples, nearest-rank p95 and the worst observation are the same.
+
+| Movies milestone | Eta empty cache | Theta empty cache |
+| --- | ---: | ---: |
+| First shelf | 1,480–1,715 ms | 588–821 ms |
+| First visible decoded cover | 2,248–2,430 ms | 1,620–2,505 ms |
+| Visible cover completion | 3,132–3,697 ms | 1,854–2,505 ms |
+| Browser catalog requests through completion | 10 | 3 |
+| Browser catalog transfer through completion | 96.0 kB | 41.2 kB |
+
+The two empty-cache Theta scans completed in approximately 15.4 and 20.5 seconds from the click, including overlapping Home preparation and first shelf loading. This transfers roughly 1.3 MB of decoded Jellyfin listing data in the background. The first shelf used the 18-record response, which returned about 30 kB uncompressed in those traces. The same index is retained for page switches and stored in normalized chunks for the next session. The amount to prefetch was limited after observing live body transfer, and there is no automatic preparation of 774 posters.
+
+### Page coverage, rendering and artwork
+
+The 774-movie account produced 774 unique records independently at each A-Z page size. The browser mounted the first and last case on every page. The observed live mounted peak across those checks was 34 cases. Genre traversal at 500 also returned 774 unique records and exposed a continued heading. New automated index regressions cover both orders at 48, 100, 101, 200, 500, 774, 1,000, 10,000 and 100,000 titles, including the final record. Search beyond the first page, filter staging and read-only permission revocation are also covered.
+
+CE-17 supplies compact shelf manifests. The small artwork manifest exposes front and spine only. The case and Disc Launch continue to request authorized larger case textures as needed. A replacement shelf texture is decoded before it displaces the displayed image. A failed poster keeps the sleeve and can retry as a smaller derivative. The landscape sleeve retains its original aspect ratio. The live Dune recording covers the front, spine, rear, angled views, open case and Disc Launch. Native playback was blocked for the recordings.
+
+
+### Repeat visits and presentation
+
+Ten recorded Home-to-Movies repeats per build produced the following median and nearest-rank p95. With ten samples, p95 is also the worst observation. The browser counts include completed catalog and artwork requests through the last visible decode.
+
+| Warm Movies milestone | Eta p50 / p95 | Theta p50 / p95 |
+| --- | ---: | ---: |
+| First shelf | 8.7 / 40.0 ms | 3.1 / 7.8 ms |
+| First decoded poster | 25.3 / 3,225.2 ms | 19.7 / 24.5 ms |
+| Visible cover completion | 42.1 / 3,691.8 ms | 36.4 / 1,521.1 ms |
+| Requests through visible completion | 0 / 10 | 0 / 5 |
+| Transfer through visible completion | 0 / 67.4 kB | 0 / 20.5 kB |
+| JavaScript heap | 5.24 / 5.69 MB | 6.03 / 6.92 MB |
+
+Eight Eta repeats and nine Theta repeats recorded no completed catalog transfers before the last visible decode. A separately recorded warm return reached the first shelf before the next sampled frame while recovering the index from disk. The first cover arrived at 604 ms and all visible covers at 2,503 ms. A subsequent reload in that trace reached the shelf before the next frame, with covers at 1,732 and 2,916 ms. Reload timing varied with the active catalog and artwork requests. Some of the additional transfer on the disk run was the full browser page arriving while the initial preview was visible. The completed disk-restored index was visible about 3.7 s after the first click. That result includes live reauthorization.
+
+The cold first-shelf target held for the two measured Theta empty-cache samples, and the warm first-shelf and first-poster budgets held across ten repeats. The warm visible-completion p95 missed 250 ms because one of the ten journeys waited for new poster requests. The final normalized 774-title index occupied approximately 0.62 MB of SQLite payload. The observed poster store contained about 14 MB across 720 variants accumulated through multiple coverage runs. Mounted decoded pixel estimates increased from about 1.0 MB to 3.0 MB in the compared views. Those estimates assume RGBA allocations per mounted image and exclude GPU and browser-level reuse.
+
+At the matched 1,600 px viewport, the A-Z DVD face measured 133 px wide in Eta and 160 px in Theta, a 20% increase. The spine grew from 189 to 212 px, about 12%. The comparison includes close size alternatives and retains the existing density scale. The shelf lift still uses the existing 200 ms setting at the default motion intensity.
+
+Ten warm live page switches on the newly synchronized index had a 12.6 ms median and 23.9 ms p95. Ten Genre/A-Z switches had a 12.8 ms median and 19.4 ms p95. Both p95 observations were also the worst in their groups. A separate 500-item-page test after the authorization reuse window measured 3,206 ms. Earlier uncached page verification in the coverage run reached 22.1 s before combining larger permission batches and deduplicating verified windows. Exact latency still depends on the remote Jellyfin response. Refresh also retries a smaller upstream partition if a response body is interrupted.
+
+The synthetic 100,000-title first-scroll comparison used three immediate and three settled trials per build. The immediate first interval was 150.1–183.2 ms in Eta and 149.9–166.7 ms in Theta. After six settled animation frames, intervals peaked at 16.8 ms in both builds. The rebuild-to-first-scroll spike remains. The production entry uses 69.12 kB gzip of JavaScript and 36.43 kB gzip of CSS. Diagnostics remain a separate 1.11 kB gzip chunk.
+
+The simulated desktop Chrome Disc Launch ran in Eco, Balanced and Ultra in both builds. Theta frame p95 was 16.7, 16.7 and 16.8 ms respectively. All six trials had a maximum frame interval of 16.8 ms and no interval over 25 ms. Visible duration was about 5.30 seconds. The live approved-disc recording verified the artwork and handoff boundary. The frame test used the local demo and does not establish low-powered device performance.
+
+The two TypeScript checks, production build, 103 automated tests and dependency audit passed. Each browser suite had 93 applicable scenarios. Chrome retried a browser-context startup timeout, and Firefox reran a legacy synthetic wheel test serially. Both retries passed. The opt-in timing scenarios are separate from the standard browser suite.

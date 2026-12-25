@@ -190,3 +190,13 @@ The existing authorized 774-title Movies account supplied the live artwork. Chro
 The renderer retains one decoded node for each unchanged surface. Rich metadata may update the synopsis and poster, while the mounted back, spine, disc and insert retain their decoded image data. During manual inspection and the automatic turn, the front lid is culled in the rear-facing half. This fixes WebKit compositing a mirrored front over the rear. The timed turn gives images a short preparation window, then shows the basic case if the server is slow or the artwork service is unavailable. Disc Launch prepares images before showing the animation and uses the existing Skip, Cancel and reduced-motion controls.
 
 The private preview config, server catalog cache and local live captures are Git-ignored and denied through the preview web server. Exported diagnostics contain time, status and cache counters.
+
+## Live Theta review
+
+Open http://127.0.0.1:5175/ and reconnect your existing account under **Settings → Profile → Jellyfin connection**. Open **Movies** from Home. The selected **Genre** or **A-Z** control is marked beside Filters. The range and numbered pages appear above and below the shelves. **Titles per page** offers 100, 200 and 500. For 774 movies those settings produce eight, four and two pages. A genre that crosses a page boundary displays a continuation heading. Cover, Spine and Showcase are still in the top navigation.
+
+The first shelf can appear while the initial authorized catalog index is still being assembled. Page controls become available when the index is complete. Coming back to Movies can restore the prior page and shelf focus. The page-size preference survives a reload. Search and filters cover the viewer's available titles, including titles beyond the current page.
+
+Search for **Dune: Part Two**, let the artwork finish and turn the case through 90°, 150°, 180° and 210°. **Open case** reveals the approved paper and printed disc. Disc Launch uses the selected disc and can be cancelled before the Jellyfin handoff. The live read-only verification used the existing authorized account and delegated Cover Engine bridge. Chrome, Firefox and WebKit displayed the 904 px approved rear. The dedicated CE-17 contract check covered changing approved artwork and editions. Browser UI checks used desktop, mobile and television-sized viewports. Physical television hardware was outside this verification.
+
+Files under `test-artifacts/live-theta/private/` contain local recordings, before and after captures, page coverage and request timings. The integration preview denies access to the evidence, cache and private bridge configuration over HTTP.
