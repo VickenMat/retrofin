@@ -79,6 +79,7 @@ try {
   const restartStarted = performance.now();
   service = await startCoverServer(options);
   const restartMs = Number((performance.now() - restartStarted).toFixed(2));
+  const freshRssBytes = process.memoryUsage.rss();
   const databaseBefore = databaseSize(service.store);
   const app = service;
   const base = app.url;
@@ -130,6 +131,21 @@ try {
   const login = await fetch(base + '/v1/session', { method: 'POST', headers: admin, body: JSON.stringify({ token }) });
   assert.equal(login.status, 200);
   const headers = { ...admin, Cookie: login.headers.get('set-cookie')!.split(';')[0]! };
+  const policy = await fetch(base + '/v1/admin/generation/policy', { method: 'POST', headers, body: '{"bulk":true}' });
+  assert.ok(policy.status === 200 || policy.status === 404);
+  await policy.arrayBuffer();
+  const overviewLatency = [];
+  const caseManifestLatency = [];
+  for (let i = 0; i < 36; i++) {
+    const begin = performance.now();
+    const response = await fetch(base + '/v1/admin/overview', { headers });
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+    if (i) overviewLatency.push(performance.now() - begin);
+    const id = workload[i % workload.length]!;
+    caseManifestLatency.push((await wire(`/v1/media/${id}/manifest?profile=case`, id)).ms);
+  }
+  const idleRssBytes = process.memoryUsage.rss();
   const start = performance.now();
   const cpu = process.cpuUsage();
   const ioBefore = process.resourceUsage();
@@ -242,7 +258,9 @@ try {
   console.log(JSON.stringify({ restartMs, batches, contention, fileSystem: { reads: io.fsRead, writes: io.fsWrite }, databaseBefore, databaseGrowth:databaseAfter-databaseBefore,profileBench, platform: platform(), arch: arch(), node: process.version, seedMs,
     coldManifest: summarize(coldManifest), coldTexture: summarize(coldTexture), warmManifest: summarize(warmManifest),
     warmTexture: summarize(warmTexture), conditional: summarize(checks), concurrentShelf: summarize(concurrent),
-    concurrentOpenDuringGeneration: summarize(opens), shelfRequests, shelfBytes, requests, downloadBytes, conditionalHits,
+    concurrentOpenDuringGeneration: summarize(opens), warmOverview: summarize(overviewLatency),
+    warmCaseManifest: summarize(caseManifestLatency.slice(workload.length)), idleRssBytes, freshRssBytes,
+    shelfRequests, shelfBytes, requests, downloadBytes, conditionalHits,
     viewerManifestCache: overview.viewerManifestCache ?? null, generationMs: Math.round(generationMs),
     cpuMs: Math.round((usage.user + usage.system) / 1000), peakRssBytes: peak,
     generatedOriginalBytes: storage.filter(row => row.kind === 'original').reduce((sum, row) => sum + Number(row.bytes), 0),

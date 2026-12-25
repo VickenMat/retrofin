@@ -72,7 +72,7 @@ export class ProcessingBudget {
 
 export function installActivity(store: ArtworkStore) {
   store.db.exec(`CREATE TABLE IF NOT EXISTS processing_settings (id INTEGER PRIMARY KEY CHECK (id=1), paused INTEGER NOT NULL);
-    INSERT OR IGNORE INTO processing_settings VALUES(1,0);
+    INSERT OR IGNORE INTO processing_settings(id, paused) VALUES(1,0);
     CREATE TABLE IF NOT EXISTS job_activity (
       id TEXT PRIMARY KEY, priority INTEGER NOT NULL DEFAULT 0, started INTEGER, finished INTEGER, updated INTEGER NOT NULL,
       progress INTEGER NOT NULL DEFAULT 0, total INTEGER, cancel_requested INTEGER NOT NULL DEFAULT 0
@@ -95,6 +95,9 @@ export function installActivity(store: ArtworkStore) {
     if (!store.db.prepare('PRAGMA table_info(job_activity)').all().some(row => row.name === name)) {
       store.db.exec(`ALTER TABLE job_activity ADD COLUMN ${name} ${declaration}`);
     }
+  }
+  if (!store.db.prepare('PRAGMA table_info(processing_settings)').all().some(row => row.name === 'allow_bulk')) {
+    store.db.exec('ALTER TABLE processing_settings ADD COLUMN allow_bulk INTEGER NOT NULL DEFAULT 0');
   }
   for (const [table, running, terminal, now] of [
     ['jobs', "'running'", "'complete','not_found','failed','cancelled'", "CAST(unixepoch('subsec') * 1000 AS INTEGER)"],
@@ -119,6 +122,11 @@ export function paused(store: ArtworkStore) {
 
 export function setPaused(store: ArtworkStore, value: boolean) {
   store.db.prepare('UPDATE processing_settings SET paused=? WHERE id=1').run(Number(value));
+}
+
+export function bulkGeneration(store: ArtworkStore, enabled?: boolean): boolean {
+  if (enabled !== undefined) store.db.prepare('UPDATE processing_settings SET allow_bulk=? WHERE id=1').run(Number(enabled));
+  return Boolean(store.db.prepare('SELECT allow_bulk FROM processing_settings WHERE id=1').get()?.allow_bulk);
 }
 
 export function cancellationRequested(store: ArtworkStore, id: string) {

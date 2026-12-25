@@ -18,29 +18,41 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
       if (!selected.has(record.mediaItemId)) selected.set(record.mediaItemId, []);
       selected.get(record.mediaItemId)!.push(record);
     }
-    const uniqueFiles = new Map<string, { bytes: number; original: boolean }>();
+    const categories = ['rejected', 'candidate', 'previous', 'approved'] as const;
+    const uniqueFiles = new Map<string, { bytes: number; original: boolean; category: number }>();
     const imported = new Set<string>();
     const reviews = new Set<string>();
+    const approvals = new Set<string>();
+    let rejectedArtwork = 0;
     let importedArtwork = 0;
-    for (const row of store.db.prepare(`SELECT a.record, s.artwork_id IS NULL AND r.artwork_id IS NULL AND NOT EXISTS
-        (SELECT 1 FROM edition_selections e WHERE e.artwork_id=a.id) AND NOT EXISTS
-        (SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) AS candidate
-      FROM artwork a LEFT JOIN selections s ON s.artwork_id=a.id LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`).iterate()) {
+    for (const row of store.db.prepare(`SELECT a.record, CASE
+        WHEN a.pinned OR EXISTS(SELECT 1 FROM selections s WHERE s.artwork_id=a.id) OR EXISTS
+          (SELECT 1 FROM edition_selections e WHERE e.artwork_id=a.id) THEN 3
+        WHEN EXISTS(SELECT 1 FROM artwork_history h WHERE h.artwork_id=a.id) THEN 2
+        WHEN r.artwork_id IS NULL THEN 1 ELSE 0 END AS category
+      FROM artwork a LEFT JOIN artwork_rejected r ON r.artwork_id=a.id`).iterate()) {
       const record = JSON.parse(String(row.record)) as ArtworkRecord;
       if (!catalog.entries.has(record.mediaItemId)) continue;
       imported.add(record.mediaItemId);
       importedArtwork++;
-      if (row.candidate) reviews.add(record.mediaItemId);
+      const category = Number(row.category);
+      if (category === 3 && store.isApproved(record.id)) approvals.add(record.mediaItemId);
+      if (category === 1) reviews.add(record.mediaItemId);
+      if (category === 0) rejectedArtwork++;
       for (const [variant, output] of Object.entries(record.derivatives)) {
-        uniqueFiles.set(output.path, { bytes: output.bytes, original: variant === 'original' });
+        if ((uniqueFiles.get(output.path)?.category ?? -1) < category) {
+          uniqueFiles.set(output.path, { bytes: output.bytes, original: variant === 'original', category });
+        }
       }
     }
     let missingArtwork = 0;
     let complete = 0;
+    let jellyfinPosters = 0;
     for (const [id, entry] of catalog.entries) {
       counts[entry.metadata.identity.kind]++;
       const records = selected.get(id);
       const basic = hasBasicArtwork(catalog, id);
+      if (entry.jellyfin?.imageTags?.Primary) jellyfinPosters++;
       let usable = 0;
       let coreUsable = 0;
       for (const kind of surfaces) {
@@ -59,12 +71,16 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
     }
     let originalBytes = 0;
     let derivativeBytes = 0;
+    const storage = Object.fromEntries(categories.map(category => [category, { originalBytes: 0, derivativeBytes: 0 }])) as
+      Record<typeof categories[number], { originalBytes: number; derivativeBytes: number }>;
     for (const file of uniqueFiles.values()) {
       if (file.original) originalBytes += file.bytes;
       else derivativeBytes += file.bytes;
+      storage[categories[file.category]!][file.original ? 'originalBytes' : 'derivativeBytes'] += file.bytes;
     }
     const catalogItems = catalog.entries.size;
     return { catalogItems, counts, coverage, importedArtwork, titlesWithArtwork: imported.size, missingArtwork,
+      jellyfinPosters, approvedTitles: approvals.size, rejectedArtwork, storage,
       needsReview: reviews.size, originalBytes, derivativeBytes, trackedCacheBytes: originalBytes + derivativeBytes,
       summary: { total: catalogItems, complete, maximumSurfaces: 4, completePercent: catalogItems ? Math.round(complete / catalogItems * 1000) / 10 : null,
         missing: { front: coverage.front.missing, back: coverage.back.missing, spine: coverage.spine.missing, disc: coverage.disc.missing } } };
@@ -77,14 +93,15 @@ export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
 }
 
 const jobs = `SELECT j.id, j.media_id, NULL AS source, 'generation' AS type, j.status, j.attempts, j.error,
-    COALESCE(a.updated,0) AS updated, a.started, a.finished, COALESCE(a.priority,0) AS priority, a.progress, a.total, a.cancel_requested
+    COALESCE(a.updated,0) AS updated, a.started, a.finished, COALESCE(a.priority,0) AS priority, a.progress, a.total, a.cancel_requested,
+    CASE WHEN j.status='running' AND a.progress<a.total THEN json_extract(r.request,'$.kinds[' || a.progress || ']') END AS surface
   FROM jobs j JOIN generation_requests r ON r.job_id=j.id LEFT JOIN job_activity a ON a.id=j.id
   UNION ALL
   SELECT j.id,j.media_id,j.source,'import',
     CASE j.status WHEN 'pending' THEN 'queued' WHEN 'validating' THEN 'running' WHEN 'matching' THEN 'running'
       WHEN 'processing' THEN 'running' WHEN 'completed' THEN 'complete' WHEN 'duplicate' THEN 'complete' ELSE j.status END,
     j.attempts,j.error,j.updated_at,a.started,a.finished,COALESCE(a.priority,0),
-    CASE j.status WHEN 'matching' THEN 1 WHEN 'processing' THEN 2 WHEN 'completed' THEN 3 WHEN 'needs_review' THEN 3 ELSE 0 END, 3, a.cancel_requested
+    CASE j.status WHEN 'matching' THEN 1 WHEN 'processing' THEN 2 WHEN 'completed' THEN 3 WHEN 'needs_review' THEN 3 ELSE 0 END, 3, a.cancel_requested, NULL
   FROM import_jobs j LEFT JOIN job_activity a ON a.id=j.id`;
 
 export function activityReader(store: ArtworkStore, catalog: CoverCatalog) {

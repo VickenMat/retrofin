@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
-import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, wrapPart, validateCrop, type ImageLimits } from './image.ts';
+import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, printedWrap, wrapPart, validateCrop, type ImageLimits } from './image.ts';
 import type { ArtworkKind, ArtworkRecord, Authenticity, Crop } from './types.ts';
 
 export interface ImportRequest {
@@ -28,12 +28,13 @@ const derivativeVersion = 'raster-pyramid-v1'; // longest edge, pixels
 function wrapWarnings(width: number, height: number, crop: Crop, confidence: number, format?: 'dvd' | 'bluray') {
   const warnings: string[] = [];
   if (confidence < .65) warnings.push('Spine seams are uncertain. Check the guides and apply manual crop boundaries before approval.');
-  const heights = [crop.backEnd / height, (width - crop.spineEnd) / height];
+  const print = printedWrap(crop, width, height);
+  const heights = [print.backEnd / print.height, (print.width - print.spineEnd) / print.height];
   const target = format === 'bluray' ? 135 / 171 : 129 / 184;
   if (heights.some(ratio => Math.abs(ratio - target) > (format ? .135 : .18))) warnings.push('Front or back proportions differ from the selected case. Check rotation, format and seams.');
-  const spine = (crop.spineEnd - crop.backEnd) / height;
+  const spine = (print.spineEnd - print.backEnd) / print.height;
   if (spine < .025 || spine > .18) warnings.push('Spine width is unusual for a single case. Check the printed folds.');
-  if (width < 1800 || height < 1200) warnings.push('Wrap resolution is below the recommended 1800 × 1200 for print-sized inspection.');
+  if (print.width < 1800 || print.height < 1200) warnings.push('Wrap resolution is below the recommended 1800 × 1200 for print-sized inspection.');
   return warnings;
 }
 async function writePreviews(store: ArtworkStore, hash: string, part: string, data: Buffer,
@@ -47,10 +48,9 @@ async function writePreviews(store: ArtworkStore, hash: string, part: string, da
   // All higher tiers can share the first output already at native resolution.
   const native = sizes.find(edge => edge >= sourceEdge);
   const required = native ? sizes.filter(edge => edge <= native) : sizes;
-  // Large scans reuse a bounded raster. For small/generated sources the direct
-  // Sharp path avoids retaining an additional raw frame across four encodes.
-  if (source.width * source.height > 4_000_000) {
-    for await (const { edge, data: optimized, info } of derivativePyramid(data, required, maxPixels)) {
+  // Reuse a small, bounded raster for generation instead of repeatedly decoding its PNG.
+  if (source.width * source.height > 4_000_000 || (beforeEncode && required.length >= 3)) {
+    for await (const { edge, data: optimized, info } of derivativePyramid(data, required, maxPixels, beforeEncode)) {
       await write(edge, optimized, info.width, info.height);
     }
   } else {
@@ -94,7 +94,7 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
   const meta = await inspectImage(request.data, limits, false);
   const existing = store.findDuplicate(request.mediaItemId, meta.hash, request.kind);
   if (existing) return existing;
-  const detection = request.kind === 'full_wrap' ? (request.crop ? { crop: validateCrop(request.crop, meta.width), confidence: 1, method: 'manual' as const } : await detectCrop(request.data, request.caseFormat, meta)) : undefined;
+  const detection = request.kind === 'full_wrap' ? (request.crop ? { crop: validateCrop(request.crop, meta.width, meta.height), confidence: 1, method: 'manual' as const } : await detectCrop(request.data, request.caseFormat, meta)) : undefined;
   const chosenCrop = detection?.crop;
   const outputHash = createHash('sha256').update(`${derivativeVersion}:${meta.hash}:${request.kind}:${JSON.stringify(chosenCrop)}`).digest('hex');
   const reused = await reuseDerivatives(store, meta.hash, request.kind, outputHash);
@@ -147,7 +147,7 @@ async function correctedImage(original: Buffer, record: ArtworkRecord, orientati
 async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, orientation?: Orientation, crop?: Crop) {
   const image = await correctedImage(await store.readFile(record.derivatives.original.path), record, orientation);
   const detection = record.kind !== 'full_wrap' ? undefined : crop
-    ? { crop: validateCrop(crop, image.width), confidence: 1, method: 'manual' as const }
+    ? { crop: validateCrop(crop, image.width, image.height), confidence: 1, method: 'manual' as const }
     : await detectCrop(image.data, record.release?.physicalFormat && record.release.physicalFormat !== 'dvd' ? 'bluray' : 'dvd', image);
   const outputHash = createHash('sha256').update(JSON.stringify([derivativeVersion, record.hash, record.kind, orientation, detection?.crop])).digest('hex');
   // Preserve original metadata and references for rollback and independent rights review.

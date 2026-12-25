@@ -277,7 +277,19 @@ window.addEventListener('hashchange', () => {
   void refresh();
 });
 
+const bleedEdges = ['left', 'top', 'right', 'bottom'];
+const readBleed = () => Object.fromEntries(bleedEdges.map(edge => [edge, Number($(`bleed-${edge}`).value)]));
+
 function cuts() {
+  const print = $('print-area');
+  print.hidden = !current?.crop;
+  if (current?.crop) {
+    const values = readBleed();
+    for (const edge of bleedEdges) {
+      const total = ['left', 'right'].includes(edge) ? current.correctedWidth ?? current.width : current.correctedHeight ?? current.height;
+      print.style[edge] = `${values[edge] / total * 100}%`;
+    }
+  }
   for (const [id, input] of [['back-cut', 'back-end'], ['spine-cut', 'spine-end']]) {
     $(id).hidden = !current?.crop;
     if (current?.crop) $(id).style.left = `${Number($(input).value) / (current.correctedWidth ?? current.width) * 100}%`;
@@ -295,6 +307,8 @@ function show(record) {
   $('preview-empty').hidden = true;
   $('crop-fields').hidden = record.kind !== 'full_wrap';
   $('reprocess').hidden = record.kind !== 'full_wrap';
+  $('bleed-fields').hidden = record.kind !== 'full_wrap';
+  for (const edge of bleedEdges) $(`bleed-${edge}`).value = record.crop?.trim?.[edge] ?? 0;
   const warnings = [...(record.qualityWarnings ?? []), ...(record.generation?.warnings ?? [])];
   $('inspection-warnings').replaceChildren(...warnings.map(warning => element('li', warning)));
   $('inspection-warnings').hidden = !warnings.length;
@@ -313,6 +327,11 @@ function show(record) {
   $('release-barcode').value = record.release?.upcEan ?? '';
   $('release-region').value = record.release?.region ?? '';
   $('release-format').value = record.release?.physicalFormat ?? '';
+  $('release-package').value = record.release?.packageType ?? '';
+  $('release-language').value = record.release?.language ?? '';
+  $('release-disc-label').hidden = record.kind !== 'disc' || Boolean(record.generation);
+  $('release-disc').disabled = Boolean(record.approved || record.pinned);
+  $('release-disc').value = record.release?.discNumber ?? '';
   $('verify-release').checked = false;
   $('verify-release-control').hidden = ['generated','verified_retail'].includes(record.authenticity);
   $('details').textContent = JSON.stringify(record, null, 2);
@@ -587,7 +606,8 @@ const seconds = ms => typeof ms === 'number' ? `${(ms / 1000).toLocaleString(und
 async function renderOverview() {
   clearTimeout(overviewTimer);
   const data = await get('/v1/admin/overview');
-  const totals = [['Movies', data.counts.movie], ['Series', data.counts.series], ['Seasons', data.counts.season], ['Collections', data.counts.collection]];
+  const totals = [['Movies', data.counts.movie], ['Series', data.counts.series], ['Seasons', data.counts.season], ['Collections', data.counts.collection],
+    ['Jellyfin posters', data.jellyfinPosters], ['Titles with approvals', data.approvedTitles], ['No usable artwork', data.missingArtwork]];
   const processing = [['Awaiting review', data.needsReview], ['Queued', (data.jobs.queued ?? 0) + (data.jobs.retry ?? 0)],
     ['Running', data.jobs.running], ['Completed', data.jobs.complete], ['Failed', data.jobs.failed]];
   for (const [section, metrics] of [['overview-metrics', totals], ['overview-jobs', processing]]) {
@@ -603,10 +623,13 @@ async function renderOverview() {
     })), 'No artwork coverage available.');
   const connection = data.jellyfin;
   $('overview-jellyfin').textContent = connection
-    ? `${connection.ready ? 'Catalog connected' : 'Catalog unavailable'} · Last sync ${date(connection.lastSync)} · Next sync ${date(connection.nextSync)}`
+    ? `${connection.ready ? 'Catalog connected' : 'Catalog unavailable'} · Last sync ${date(connection.lastSync)} · ${connection.automatic ? `Next sync ${date(connection.nextSync)}` : 'Scheduled sync off'}`
     : 'No Jellyfin server configured.';
   $('overview-resources').replaceChildren(...[
-    ['Tracked artwork', size(data.trackedCacheBytes)], ['Cached derivatives', size(data.cacheBytes)], ['SQLite data', size(data.resources.databaseBytes)],
+    ['Source originals', size(data.originalBytes)], ['Approved derivatives', size(data.storage?.approved.derivativeBytes)],
+    ['Candidate artwork', size((data.storage?.candidate.originalBytes ?? 0) + (data.storage?.candidate.derivativeBytes ?? 0))],
+    ['Rejected artwork', size((data.storage?.rejected.originalBytes ?? 0) + (data.storage?.rejected.derivativeBytes ?? 0))],
+    ['Tracked derivatives', size(data.cacheBytes)], ['SQLite data', size(data.resources.databaseBytes)],
     ['Process memory', size(data.resources.rss)], ['Process CPU', data.resources.cpuPercent === null ? 'Awaiting sample' : `${data.resources.cpuPercent}%`],
     ['Uptime', seconds(data.resources.uptimeMs)], ['Processing profile', `${data.resources.profile} · ${data.resources.workers} worker(s)`]
   ].flatMap(([name, value]) => [element('dt', name), element('dd', value)]));
@@ -645,7 +668,7 @@ const textureFacts = texture => texture
   ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
   : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 12 ? 'CE-20' : record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -676,9 +699,10 @@ function packagingStage(data, proposed) {
     const figure = element('figure', undefined, 'packaging-view');
     const frame = element('div', undefined, cls);
     if (cls === 'packaging-wrap' && wrap?.crop) {
-      const [back, spine, front] = [wrap.crop.backEnd, wrap.crop.spineEnd - wrap.crop.backEnd,
-        (wrap.correctedWidth ?? wrap.width) - wrap.crop.spineEnd];
-      const height = wrap.correctedHeight ?? wrap.height;
+      const trim = wrap.crop.trim ?? {};
+      const [back, spine, front] = [wrap.crop.backEnd - (trim.left ?? 0), wrap.crop.spineEnd - wrap.crop.backEnd,
+        (wrap.correctedWidth ?? wrap.width) - wrap.crop.spineEnd - (trim.right ?? 0)];
+      const height = (wrap.correctedHeight ?? wrap.height) - (trim.top ?? 0) - (trim.bottom ?? 0);
       if ([back, spine, front, height].every(n => Number.isFinite(n) && n > 0)) {
         frame.style.gridTemplateColumns = [back, spine, front].map(value => `minmax(0,${value}fr)`).join(' ');
         frame.style.aspectRatio = `${back + spine + front} / ${height}`;
@@ -725,7 +749,7 @@ function packagingCards(data, changedKind) {
   if (!changedKind) host.replaceChildren();
   for (const kind of changedKind ? [changedKind] : reviewParts) {
     const choices = data.records.filter(record => !record.approved && record.kind === kind);
-    const old = data.records.find(record => record.kind === kind && [8,9,10].includes(record.generation?.templateVersion));
+    const old = data.records.find(record => record.kind === kind && [9,10,11].includes(record.generation?.templateVersion));
     const current = data.current.textures[kind];
     const baseline = current?.url ?? (kind === 'front' ? data.poster : undefined);
     const pick = choices.find(record => record.id === reviewPicks.get(kind)) ??
@@ -737,7 +761,7 @@ function packagingCards(data, changedKind) {
     const choicesLabel = element('label', `${surfaceLabel(kind)} candidate`);
     const select = element('select');
     select.disabled = !choices.length;
-    select.replaceChildren(...(choices.length ? choices.map((row, index) => new Option(`${reviewCandidateLabel(row)} · ${index + 1}`, row.id, false, row.id === pick?.id)) : [new Option('No proposed artwork', '')]));
+    select.replaceChildren(...(choices.length ? choices.map((row, index) => new Option(`${reviewCandidateLabel(row)}${(row.release?.discNumber ?? row.generation?.discNumber) > 1 ? ` · Disc ${row.release?.discNumber ?? row.generation?.discNumber}` : ''} · ${index + 1}`, row.id, false, row.id === pick?.id)) : [new Option('No proposed artwork', '')]));
     select.addEventListener('change', () => { reviewPicks.set(kind, select.value); packagingCards(data, kind); $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus(); });
     select.dataset.picker = kind;
     choicesLabel.append(select);
@@ -1009,7 +1033,7 @@ async function renderQueue() {
   $('queue-retry').disabled = selectedJobs.size === 0;
   table('job-list', ['Title or file', 'Job', 'Status', 'Attempts', 'Progress', 'Duration', 'Priority', 'Details', 'Actions'], data.items.map(row => ({
     row, values: [row.title ?? row.filename ?? row.media_id, label(row.type), row.cancel_requested && row.status === 'running' ? 'Cancelling' : label(row.status), row.attempts,
-      row.total ? `${row.progress ?? 0}/${row.total}` : '—', seconds(row.durationMs), row.priority ? 'High' : 'Normal', row.error]
+      row.total ? `${row.progress ?? 0}/${row.total}${row.surface ? ` · ${surfaceLabel(row.surface)}` : ''}` : '—', seconds(row.durationMs), row.priority ? 'High' : 'Normal', row.error]
   })), 'No jobs match this view.', (row, td) => {
     if (row.status === 'failed') {
       const input = element('input');
@@ -1391,6 +1415,23 @@ for (const command of ['inspect','refresh','prepare','pause','resume','cancel'])
   }));
 }
 
+async function renderBulkPolicy() {
+  const { bulk } = await get('/v1/admin/generation/policy');
+  $('bulk-policy').checked = bulk;
+  $('bulk-policy').disabled = false;
+  for (const id of ['wanted-generate','generate-bulk']) {
+    $(id).disabled = !bulk;
+    $(id).title = bulk ? '' : 'Bulk generation is disabled in Settings';
+  }
+}
+
+$('bulk-policy').addEventListener('change', action(async () => {
+  const bulk = $('bulk-policy').checked;
+  $('bulk-policy').disabled = true;
+  try { await post('/v1/admin/generation/policy', { bulk }); }
+  finally { await renderBulkPolicy(); }
+}));
+
 let pendingRefresh = 0;
 const refresh = action(async () => {
   pendingRefresh++;
@@ -1399,19 +1440,19 @@ const refresh = action(async () => {
   switch (activeView) {
     case 'overview': await renderOverview(); break;
     case 'library': await renderLibrary(); break;
-    case 'wanted': await renderWanted(); break;
-    case 'queue': await renderQueue(); break;
+    case 'wanted': await Promise.all([renderWanted(), renderBulkPolicy()]); break;
+    case 'queue': await Promise.all([renderQueue(), renderBulkPolicy()]); break;
     case 'review': await renderReview(); break;
     case 'import-media': await Promise.all([renderDirectories(), searchPicker('media')]); break;
     case 'providers': {
       const providers = await get('/v1/admin/providers');
-      table('provider-list', ['Provider', 'Enabled', 'Availability', 'Usage'], providers.map(row => ({
-        values: [row.id, row.enabled ? 'Yes' : 'No', label(row.availability), row.usageNotes]
+      table('provider-list', ['Provider', 'Enabled', 'Availability', 'Available artwork', 'Usage'], providers.map(row => ({
+        values: [row.id, row.enabled ? 'Yes' : 'No', label(row.availability), row.artworkTypes.map(label).join(', ') || '—', row.usageNotes]
       })), 'No providers configured.');
       break;
     }
     case 'jellyfin': await renderJellyfin(); break;
-    case 'settings': await Promise.all([renderShelfCache(), searchPicker('shelf-title')]); break;
+    case 'settings': await Promise.all([renderShelfCache(), searchPicker('shelf-title'), renderBulkPolicy()]); break;
   }
   } finally {
     pendingRefresh--;
@@ -1433,9 +1474,12 @@ debounced($('shelf-title-search'), action(() => searchPicker('shelf-title')));
 
 for (const [control, remove] of [['cache-preview', false], ['cache-prune', true]]) {
   $(control).addEventListener('click', action(async () => {
-    if (remove && !await confirmAction('Remove derivatives that are no longer referenced by any artwork record?')) return;
-    const result = await (await post('/v1/admin/cache', { remove })).json();
-    status(`${numeric(result.files)} unused derivatives ${remove ? 'removed' : 'found'} · ${size(result.bytes)}`);
+    const preview = await (await post('/v1/admin/cache', { remove: false })).json();
+    const describe = (result, action) => `${numeric(result.files)} unused derivatives and ${numeric(result.temporaryFiles)} stale temporary files ${action} · ${size(result.bytes + result.temporaryBytes)}`;
+    if (!remove || !(preview.files + preview.temporaryFiles)) return status(describe(preview, 'found'));
+    if (!await confirmAction(`${describe(preview, 'found')}. Remove eligible files?`)) return;
+    const result = await (await post('/v1/admin/cache', { remove: true })).json();
+    status(describe(result, 'removed'));
   }));
 }
 $('case-edition').addEventListener('change', action(async () => {
@@ -1571,7 +1615,7 @@ $('load').addEventListener('click', action(async () => {
 $('reprocess').addEventListener('click', action(async () => {
   if (!current) return;
   const response = await call(`/v1/artwork/${current.id}/crop`, { method: 'PUT', headers: jsonHeaders,
-    body: JSON.stringify({ backEnd: Number($('back-end').value), spineEnd: Number($('spine-end').value) }) });
+    body: JSON.stringify({ backEnd: Number($('back-end').value), spineEnd: Number($('spine-end').value), trim: readBleed() }) });
   show(await response.json());
 }));
 $('confirm').addEventListener('click', action(async () => {
@@ -1595,7 +1639,7 @@ $('release-form').addEventListener('submit', event => {
   void action(async () => {
     if (!current) return;
     const response = await call(`/v1/artwork/${current.id}/release`, { method: 'PUT', headers: jsonHeaders,
-      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value, upcEan: $('release-barcode').value, physicalFormat: $('release-format').value, verified: $('verify-release').checked }) });
+      body: JSON.stringify({ edition: $('release-edition').value, region: $('release-region').value, upcEan: $('release-barcode').value, physicalFormat: $('release-format').value, packageType: $('release-package').value, language: $('release-language').value, ...($('release-disc-label').hidden || $('release-disc').disabled ? {} : { discNumber: $('release-disc').value }), verified: $('verify-release').checked }) });
     show(await response.json());
     status('Edition details saved.');
   })();
@@ -1607,7 +1651,7 @@ $('reject').addEventListener('click', action(async () => {
   status('Artwork candidate rejected.');
   await renderReview();
 }));
-for (const id of ['back-end', 'spine-end']) $(id).addEventListener('input', cuts);
+for (const id of ['back-end', 'spine-end', ...bleedEdges.map(edge => `bleed-${edge}`)]) $(id).addEventListener('input', cuts);
 
 async function unlock(mode) {
   $('login-section').hidden = true;

@@ -3,17 +3,21 @@ WORKDIR /opt/retrofin
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim AS runtime
+FROM debian:bookworm-slim AS runtime
 WORKDIR /opt/retrofin
 ENV NODE_ENV=production \
     COVER_ENGINE_CONTAINER=1 \
     COVER_ENGINE_DATA=/var/lib/retrofin \
+    XDG_CACHE_HOME=/tmp \
     MALLOC_ARENA_MAX=2
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && apt-get install -y --no-install-recommends ca-certificates fontconfig fonts-dejavu-core libatomic1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1000 node \
+    && useradd --uid 1000 --gid node --no-create-home --shell /usr/sbin/nologin node \
     && install -d -o node -g node -m 0700 /var/lib/retrofin \
     && mkdir /imports
+COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 COPY --from=dependencies /opt/retrofin/node_modules ./node_modules
 COPY cover-engine/ ./cover-engine/
 USER node

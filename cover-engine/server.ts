@@ -17,16 +17,17 @@ import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 import { JellyfinSetup, type JellyfinSetupOptions } from './jellyfin-setup.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
 import { activityReader, coverageReader } from './operations.ts';
-import { installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
+import { bulkGeneration, installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
 import { pruneDerivatives } from './cache-maintenance.ts';
 import { ShelfPreparation } from './shelf-preparation.ts';
 import { WantedArtwork } from './wanted.ts';
 import { defaultLimits } from './image.ts';
-import type { ArtworkRecord } from './types.ts';
+import { packageTypes, type ArtworkRecord, type PackageType } from './types.ts';
 import { WatchedArtwork } from './watched.ts';
 import { GenerationService } from './generation-service.ts';
 import { PackagingAssets } from './packaging-assets.ts';
 import { fetchApprovedImage } from './url-import.ts';
+import { selectionSlot } from './artwork-policy.ts';
 import { templates, type TemplateId } from './generator.ts';
 import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
@@ -95,7 +96,7 @@ const importFormat = (format: ReturnType<typeof physicalFormat>) => format ? {
 const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes, format: extname(output.path).slice(1), revision: textureRevision(output.path) }])) });
 
-export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[]; buildRevision?: string }) {
+export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; cacheRetentionHours?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[]; buildRevision?: string }) {
   if (options.localDevelopment && (options.container || process.env.NODE_ENV === 'production')) {
     throw new Error('Automatic local administration requires a loopback development server');
   }
@@ -108,6 +109,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const sessions = new AdminSessions();
   const derivativeMiB = options.derivativeLimitMiB ?? 4096;
   if (!Number.isInteger(derivativeMiB) || derivativeMiB < 1 || derivativeMiB > 1_000_000) throw new Error('Invalid derivative budget in MiB');
+  const cacheRetentionHours = options.cacheRetentionHours ?? 0;
+  if (!Number.isInteger(cacheRetentionHours) || cacheRetentionHours < 0 || cacheRetentionHours > 8760) throw new Error('Invalid cache retention in hours');
   let cleaning = false;
   const workers = options.generationWorkers;
   const budget = new ProcessingBudget(options.processingProfile ?? (workers && workers > 1 ? 'balanced' : 'eco'), workers);
@@ -124,6 +127,25 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
   const viewerManifests = new ViewerManifests();
+  const smallReads = new Map<string, Promise<Buffer>>();
+  const readSmall = (path: string, bytes: number) => {
+    const key = `${path}:${bytes}`;
+    const pending = smallReads.get(key);
+    if (pending) return pending;
+    const read = async () => {
+      const file = await store.openFile(path);
+      try {
+        if (file.size !== bytes) throw new HttpError(409, 'Stored texture size does not match its artwork record');
+        const data = await file.handle.readFile();
+        if (data.length !== bytes) throw new HttpError(409, 'Texture changed during delivery');
+        return data;
+      } finally { await file.handle.close(); }
+    };
+    if (smallReads.size >= 64) return read();
+    const result = read().finally(() => smallReads.delete(key));
+    smallReads.set(key, result);
+    return result;
+  };
   const foreground = (res: ServerResponse) => {
     const release = budget.beginDelivery();
     res.once('finish', release);
@@ -396,7 +418,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const selectedSync = sync?.configured ? sync.status() : undefined;
         return json(res, 200, { ...data, jobs, pendingJobs: (jobs.queued ?? 0) + (jobs.running ?? 0) + (jobs.retry ?? 0),
           failedJobs: jobs.failed ?? 0, cacheBytes: store.cacheBytes(), viewerManifestCache: viewerManifests.stats(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, resources: resources(),
-          jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync, nextSync: selectedSync.nextSync } : null,
+          jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync,
+            nextSync: selectedSync.nextSync, automatic: selectedSync.settings.automatic } : null,
           recent: activity.list(new URLSearchParams({ limit: '6' })).items });
       }
       if (method === 'POST' && url.pathname === '/v1/admin/cache') {
@@ -404,7 +427,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (typeof input.remove !== 'boolean') throw new HttpError(400, 'Choose a cache operation');
         if (cleaning) throw new HttpError(409, 'Cache maintenance is already running');
         cleaning = true;
-        try { return json(res, 200, await budget.run(() => pruneDerivatives(store, input.remove === true), true)); }
+        try { return json(res, 200, await budget.run(() => pruneDerivatives(store, input.remove === true, cacheRetentionHours), true)); }
         finally { cleaning = false; }
       }
       if (method === 'GET' && url.pathname === '/v1/admin/generation/estimate') return json(res, 200, activity.estimate());
@@ -547,7 +570,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const records = new Map(store.list(mediaId).map(record => [record.id, record]));
           const selected = ids.map(id => records.get(id));
           if (selected.some(record => !record)) throw new HttpError(404, 'Artwork does not belong to this title.');
-          if (input.action === 'approve' && new Set(selected.map(record => record!.kind)).size !== selected.length) {
+          if (input.action === 'approve' && new Set(selected.map(record => selectionSlot(record!))).size !== selected.length) {
             throw new HttpError(400, 'Choose only one candidate for each surface.');
           }
           if (input.action === 'restore' && (selected.length !== 1 || !store.history(mediaId, editionId).some(row => row.artworkId === ids[0]))) {
@@ -594,12 +617,21 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         return json(res, 202, { jobs: generation.enqueuePilot(movies) });
       }
       if (method === 'GET' && url.pathname === '/v1/admin/generation/templates') return json(res, 200, Object.entries(templates).map(([id, value]) => ({ id, label: value.label, width: value.width, height: value.height, spine: value.spine })));
+      if (url.pathname === '/v1/admin/generation/policy') {
+        if (method === 'GET') return json(res, 200, { bulk: bulkGeneration(store) });
+        if (method === 'POST') {
+          const input = await jsonBody(req, 1024);
+          if (typeof input.bulk !== 'boolean') throw new HttpError(400, 'Choose whether to enable bulk generation');
+          return json(res, 200, { bulk: bulkGeneration(store, input.bulk) });
+        }
+      }
       if (method === 'GET' && url.pathname === '/v1/admin/generation/jobs') return json(res, 200, generation.listJobs().filter(job => !catalog.scoped || visible(job.mediaId)));
       if (method === 'POST' && (url.pathname === '/v1/admin/generation' || url.pathname === '/v1/admin/generation/bulk')) {
         const input = await jsonBody(req, 32 * 1024);
         const options = { template: input.template as TemplateId | undefined, kinds: input.kinds as GeneratedKind[] | undefined, explicit: input.explicit === true,
           review: input.review !== false, useCatalogPoster: input.useCatalogPoster === true, alternate: input.alternate === true };
         if (url.pathname.endsWith('/bulk')) {
+          if (!bulkGeneration(store)) throw new HttpError(409, 'Bulk generation is disabled. Enable it in Settings before submitting selected titles.');
           if (!Array.isArray(input.mediaIds) || input.mediaIds.some(x => typeof x !== 'string' || !identities[x])) throw new HttpError(400, 'Invalid media IDs');
           return json(res, 202, { jobs: await generation.enqueueBulk(input.mediaIds, options) });
         }
@@ -636,7 +668,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/providers') return json(res, 200, [{ id: 'watched_local', enabled: watched.directories().some(x => x.enabled), priority: 1, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: 'available', usageNotes: 'Administrator-authorized local artwork' },
         { id: 'manual_url', enabled: imageImportOrigins.length > 0, priority: 2, artworkTypes: ['full_wrap','front','back','spine','disc','interior'], authenticationRequired: false, availability: imageImportOrigins.length ? 'available' : 'unconfigured', usageNotes: 'Direct raster images from deployment-approved HTTPS origins' },
         { id: 'jellyfin', enabled: Boolean(sync?.configured), priority: 3, artworkTypes: ['poster','logo','backdrop','thumb','disc'], authenticationRequired: true, availability: sync?.configured ? 'available' : 'unconfigured', usageNotes: 'Scoped existing library imagery for presentation and administrator-requested generation' },
-        ...['mymovies','disq','fanart','tmdb'].map(id => ({ id, enabled: false, priority: 4, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Provider account and permitted image use require review' }))]);
+        ...['mymovies','disq','fanart','tmdb','thetvdb'].map(id => ({ id, enabled: false, priority: 4, artworkTypes: [], authenticationRequired: true, availability: 'unconfigured', usageNotes: 'Provider account and permitted image use require review' })),
+        ...['covercity','dvd_covers','bluray_com'].map(id => ({ id, enabled: false, priority: 5, artworkTypes: [], authenticationRequired: false, availability: 'manual research', usageNotes: 'Manual release research. Automated image retrieval is unavailable.' }))]);
       const mediaRoute = url.pathname.match(/^\/v1\/media\/([a-z0-9_-]+)\/(manifest|artwork|artwork-history)$/);
       if (mediaRoute) {
         if (grant && grant.mediaId !== mediaRoute[1]) throw new HttpError(403, 'Media access denied');
@@ -677,32 +710,32 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const mediaId = String(texture.media_id);
           if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
           if (typeof texture.path !== 'string') throw new HttpError(404, 'Variant not found');
-          const file = await store.openFile(texture.path);
           const cacheControl = grant ? 'private, no-store' : 'private, no-cache';
           const etag = `"${textureRevision(texture.path)}"`;
           const unchanged = matchesEtag(req, etag);
-          let small: Buffer | undefined;
+          // Only overlap identical in-flight reads. Authorization and validators remain request-scoped.
+          if (!unchanged && typeof texture.bytes === 'number' && texture.bytes <= 64 * 1024) {
+            const data = await readSmall(texture.path, texture.bytes);
+            if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) throw new HttpError(403, 'Media access denied');
+            res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream',
+              'content-length': data.length, etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
+            return res.end(data);
+          }
+          const file = await store.openFile(texture.path);
           try {
             if (file.size !== texture.bytes) throw new HttpError(409, 'Stored texture size does not match its artwork record');
-            // Keep small shelf responses out of stream setup. There is no image
-            // cache or encoding work in this path, and each request is authorized.
-            if (!unchanged && file.size <= 64 * 1024) {
-              small = await file.handle.readFile();
-              if (small.length !== file.size) throw new HttpError(409, 'Texture changed during delivery');
-            }
             if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) throw new HttpError(403, 'Media access denied');
           } catch (error) {
             await file.handle.close();
             throw error;
           }
-          if (unchanged || small) await file.handle.close();
           if (unchanged) {
+            await file.handle.close();
             res.writeHead(304, { etag, 'cache-control': cacheControl });
             return res.end();
           }
           res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream', 'content-length': file.size,
             etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
-          if (small) return res.end(small);
           return await pipeline(file.handle.createReadStream(), res);
         }
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkId);
@@ -712,7 +745,12 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
           const input = await jsonBody(req);
-          const updated = await serialize(() => correctCrop(store, record.id, { backEnd: Number(input.backEnd), spineEnd: Number(input.spineEnd) }));
+          const rawTrim = input.trim as Record<string, unknown> | undefined;
+          if (rawTrim !== undefined && (!rawTrim || typeof rawTrim !== 'object' || ['left','top','right','bottom'].some(edge => !Number.isInteger(rawTrim[edge])))) {
+            throw new HttpError(400, 'Enter four integer bleed margins in corrected-image pixels');
+          }
+          const trim = rawTrim && { left: Number(rawTrim.left), top: Number(rawTrim.top), right: Number(rawTrim.right), bottom: Number(rawTrim.bottom) };
+          const updated = await serialize(() => correctCrop(store, record.id, { backEnd: Number(input.backEnd), spineEnd: Number(input.spineEnd), trim }));
           return json(res, 200, safeRecord(updated));
         }
         if (method === 'PUT' && artworkRoute[2] === 'orientation') {
@@ -726,7 +764,22 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
             throw new HttpError(400, 'Enter an edition and region of at most 120 characters each');
           }
           const physical = physicalFormat(input.physicalFormat);
+          if (input.packageType !== undefined && input.packageType !== '' && !packageTypes.includes(input.packageType as PackageType)) {
+            throw new HttpError(400, 'Choose a supported physical package type');
+          }
+          if (input.language !== undefined && (typeof input.language !== 'string' || !/^(?:|[a-z]{2,3}(?:-[a-z\d]{2,8}){0,2})$/i.test(input.language))) {
+            throw new HttpError(400, 'Enter an artwork language code such as en or en-GB');
+          }
+          const discNumber = input.discNumber === '' || input.discNumber === undefined ? undefined : Number(input.discNumber);
+          if (input.discNumber !== undefined && (record.kind !== 'disc' || record.generation ||
+            (discNumber !== undefined && (!Number.isInteger(discNumber) || discNumber < 1 || discNumber > 12)) ||
+            (store.isApproved(record.id) && discNumber !== record.release?.discNumber))) {
+            throw new HttpError(400, 'Set the verified disc number (1–12) on an unapproved disc import');
+          }
           record.release = { ...record.release, edition: String(input.edition).trim() || undefined, region: String(input.region).trim() || undefined,
+            ...(input.packageType === undefined ? {} : { packageType: packageTypes.find(value => value === input.packageType) }),
+            ...(input.language === undefined ? {} : { language: input.language || undefined }),
+            ...(input.discNumber === undefined ? {} : { discNumber }),
             ...(physical ? { physicalFormat: physical } : {}), ...(input.upcEan === undefined ? {} : { upcEan: releaseBarcode(input.upcEan) }) };
           if (input.verified === true && record.authenticity !== 'verified_retail') {
             if (record.authenticity === 'generated' || !record.release.edition || !record.release.physicalFormat || store.isApproved(record.id)) {

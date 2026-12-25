@@ -2,10 +2,10 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { displayTitle } from './display-metadata.ts';
 import type { NormalizedMediaMetadata } from './generation-metadata.ts';
-import type { GenerationArtwork } from './generator.ts';
+import type { GenerationArtwork, templates } from './generator.ts';
 
 export type Composition = 'cinematic' | 'collector';
-export type Dimensions = { width: number; height: number; spine: number; bg: string; accent: string };
+export type Dimensions = { width: number; height: number; spine: number; bg: string; accent: string; layout: (typeof templates)[keyof typeof templates]['layout'] };
 export type Layer = { input: Buffer; left: number; top: number };
 type RGB = [number, number, number];
 export interface PackagingDesign {
@@ -82,6 +82,45 @@ async function palette(data?: Buffer) {
   return best > 23 ? pick : undefined;
 }
 
+function trimSolidMatte(pixels: Buffer, width: number, height: number) {
+  const count = width * height;
+  if (count < 100 || pixels.some((value, offset) => offset % 4 === 3 && value < 250)) return;
+  const matches = (index: number) => {
+    const offset = index * 4;
+    return Math.abs(pixels[offset]! - pixels[0]!) <= 12 && Math.abs(pixels[offset + 1]! - pixels[1]!) <= 12 &&
+      Math.abs(pixels[offset + 2]! - pixels[2]!) <= 12;
+  };
+  if (![width - 1, count - width, count - 1].every(matches)) return;
+  const seen = new Uint8Array(count);
+  const queue = new Uint32Array(count);
+  let next = 0;
+  const offer = (index: number) => {
+    if (seen[index] || !matches(index)) return;
+    seen[index] = 1;
+    queue[next++] = index;
+  };
+  offer(0);
+  for (let cursor = 0; cursor < next; cursor++) {
+    const index = queue[cursor]!;
+    const x = index % width;
+    if (x > 0) offer(index - 1);
+    if (x + 1 < width) offer(index + 1);
+    if (index >= width) offer(index - width);
+    if (index + width < count) offer(index + width);
+  }
+  // Require all edges to be predominantly the same flat matte and enough ink to survive.
+  let edgeCount = 0;
+  let clearEdges = 0;
+  for (let index = 0; index < count; index++) {
+    const x = index % width;
+    if (x > 0 && x + 1 < width && index >= width && index + width < count) continue;
+    edgeCount++;
+    clearEdges += seen[index]!;
+  }
+  if (clearEdges / edgeCount < .96 || next / count < .25 || next / count > .96) return;
+  for (let cursor = 0; cursor < next; cursor++) pixels[queue[cursor]! * 4 + 3] = 0;
+}
+
 export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art: GenerationArtwork, template: Dimensions): Promise<PackagingDesign> {
   const title = displayTitle(meta.identity.title, meta.identity.originalTitle);
   const raw = art.backdrops ?? (art.backdrop ? [art.backdrop] : []);
@@ -100,11 +139,10 @@ export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art:
   let logoLight: boolean | undefined;
   let wordmarkAspect: number | undefined;
   if (art.logo) {
-    const logo = await sharp(art.logo).ensureAlpha().resize({ width: 800, height: 280, fit: 'inside', withoutEnlargement: true })
-      .png(png).toBuffer();
-    const alpha = (await sharp(logo).stats()).channels[3];
-    if (alpha && alpha.min < 40 && alpha.max > 220) {
-      const { data, info } = await sharp(logo).raw().toBuffer({ resolveWithObject: true });
+    const { data, info } = await sharp(art.logo).toColourspace('srgb').ensureAlpha()
+      .resize({ width: 800, height: 280, fit: 'inside', withoutEnlargement: true }).raw().toBuffer({ resolveWithObject: true });
+    trimSolidMatte(data, info.width, info.height);
+    if (data.some((value, offset) => offset % 4 === 3 && value < 40)) {
       let light = 0;
       let count = 0;
       let left = info.width, right = 0, top = info.height, bottom = 0;
@@ -123,7 +161,8 @@ export async function preparePackagingDesign(meta: NormalizedMediaMetadata, art:
         left = Math.max(0, left - 2); right = Math.min(info.width - 1, right + 2);
         top = Math.max(0, top - 2); bottom = Math.min(info.height - 1, bottom + 2);
         wordmarkAspect = (right - left + 1) / (bottom - top + 1);
-        wordmark = await sharp(logo).extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png(png).toBuffer();
+        wordmark = await sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } })
+          .extract({ left, top, width: right - left + 1, height: bottom - top + 1 }).png(png).toBuffer();
       }
     }
     if (!wordmark) warnings.push('Supplied title logo has no usable transparent silhouette.');
@@ -165,19 +204,19 @@ function nameplate(design: PackagingDesign, width: number, height: number, x: nu
   return titleLines.map((line, i) => type(line, center ? x + width / 2 : x, top + i * lineHeight, size, color, face, `${center ? centered : ''} ${bold}`)).join('');
 }
 
-export async function printSpine(art: GenerationArtwork, t: Dimensions, d: PackagingDesign, variant: Composition) {
+export async function printSpine(art: GenerationArtwork, t: Dimensions, d: PackagingDesign, variant: Composition, format?: NormalizedMediaMetadata['identity']['physicalFormat']) {
   const w = t.spine;
   const h = t.height;
   const collector = variant === 'collector';
   // Compact emblems stay legible on the back. A narrow spine needs a horizontal wordmark or typeset title.
-  const spineWordmark = d.wordmark && (d.wordmarkAspect ?? 0) >= 4.5;
+  const spineWordmark = d.wordmark && (d.wordmarkAspect ?? 0) >= (collector ? 4.3 : 3);
   const field = spineWordmark ? d.logoLight ? d.dark : d.paper : collector ? d.paper : d.dark;
   const letters = field === d.paper ? ink : cream;
   const mark = collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
   const margin = Math.max(5, Math.round(w * .055));
   const panelWidth = w - margin * 2;
-  const upper = mark ? Math.round(h * (collector ? .14 : .115)) : Math.round(h * .065);
-  const heel = Math.round(h * (d.wordmark && !spineWordmark ? .09 : .048));
+  const upper = mark ? Math.round(h * (collector ? .125 : .095)) : Math.round(h * .065);
+  const heel = Math.round(h * (format ? .095 : .048));
   const y = upper + 8;
   const track = h - y - heel - 9;
   const images: Layer[] = [];
@@ -187,18 +226,16 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   print += rect(0, 0, margin, h, d.dark) + rect(w - margin, 0, margin, h, d.dark);
   print += rect(margin, upper, panelWidth, h - upper, 'url(#spineInk)');
   print += rect(margin, upper, 2, h - upper, tint, 'opacity=".38"');
-  print += rule(margin, upper, panelWidth, tint, 4) + rule(margin * 2, h - heel, w - 4 * margin, tint, 4);
+  print += rule(margin, upper, panelWidth, tint, 5) + rule(margin * 2, h - heel, w - 4 * margin, tint, 4);
   const logo = spineWordmark ? await wordmarkLayer(d, margin + 1, y, panelWidth - 2, track, true) : undefined;
   const marks = logo ? [logo] : [];
   if (!logo) {
     const lettering = nameplate(d, track, panelWidth, 0, 0, letters, variant);
     marks.push({ input: await sharp(svg(track, panelWidth, lettering)).rotate(90).png(png).toBuffer(), left: margin, top: y });
-    if (d.wordmark) {
-      const panel = d.logoLight ? d.dark : d.paper;
-      print += rect(margin, h - heel + 7, panelWidth, heel - 18, panel);
-      const imprint = await wordmarkLayer(d, margin + 7, h - heel + 10, panelWidth - 14, heel - 24);
-      if (imprint) marks.push(imprint);
-    }
+  }
+  if (format) {
+    const formatLabel = { dvd: 'DVD', bluray: 'BLU-RAY', uhd_bluray: 'UHD' }[format];
+    print += type(formatLabel, w / 2, h - Math.round(heel * .38), displaySize(formatLabel, panelWidth * .93, 25), letters, condensed, `${centered} ${bold}`);
   }
   return compose(w, h, field, images, print, marks);
 }
@@ -227,88 +264,92 @@ function technical(meta: NormalizedMediaMetadata) {
   return { titleFacts, specs };
 }
 
+const layouts = {
+  retail: { hero: .60, mark: .335, body: .54, margin: .063, framed: false, light: false, stills: 'side' },
+  panoramic: { hero: .455, mark: .32, body: .51, margin: .058, framed: false, light: false, stills: 'side' },
+  premium: { hero: .47, mark: .065, body: .55, margin: .077, framed: true, light: false, stills: 'none' },
+  collector: { hero: .465, mark: .46, body: .625, margin: .083, framed: true, light: true, stills: 'none' },
+  vintage: { hero: .455, mark: .082, body: .52, margin: .08, framed: true, light: true, stills: 'side' },
+  ensemble: { hero: .425, mark: .105, body: .55, margin: .065, framed: true, light: false, stills: 'grid' }
+} as const;
+
 export async function printBack(meta: NormalizedMediaMetadata, art: GenerationArtwork, t: Dimensions, d: PackagingDesign, variant: Composition, warnings: string[]) {
   const { width: w, height: h } = t;
-  const collector = variant === 'collector';
-  const paper = collector ? d.paper : d.dark;
-  const fg = collector ? ink : cream;
-  const accent = collector ? d.muted : d.accent;
-  const margin = Math.round(w * .055);
+  const style = variant === 'collector' ? 'collector' : t.layout;
+  const layout = layouts[style];
+  const bg = layout.light ? d.paper : d.dark;
+  const fg = layout.light ? ink : cream;
+  const accent = layout.light ? d.muted : d.accent;
+  const margin = Math.round(w * layout.margin);
   const width = w - margin * 2;
+  const at = (fraction: number) => Math.round(h * fraction);
+  const markTop = at(layout.mark);
+  const markHeight = at(style === 'collector' ? .104 : .115);
   const hero = d.images[0] ?? art.poster ?? art.season;
   const stills = d.images.slice(1, 3);
-  const images: Layer[] = [];
-  const artBottom = Math.round(h * (collector ? .59 : d.classic ? .71 : .78));
-  if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
-    collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
-  else warnings.push('No authorized hero artwork was available.');
-  const titleTop = Math.round(h * (collector ? .405 : d.classic ? .252 : .289));
-  const titleHeight = Math.round(h * (collector ? .108 : .123));
+  const layers: Layer[] = [];
+  const marks: Layer[] = [];
   let lettering = '';
-  if (collector) {
-    lettering += rect(27, 27, w - 54, h - 54, 'none', `stroke="${accent}" stroke-width="2"`);
-    lettering += rect(margin, titleTop, width, titleHeight + 15, d.wordmark && d.logoLight ? d.dark : paper);
-  } else {
-    lettering += `<defs><linearGradient id="heroShade" x2="0%" y2="100%"><stop stop-color="${d.dark}" stop-opacity="0"/><stop offset="36%" stop-color="${d.dark}" stop-opacity=".62"/><stop offset="66%" stop-color="${d.dark}" stop-opacity=".98"/><stop offset="100%" stop-color="${d.dark}"/></linearGradient></defs>`;
-    const fadeTop = Math.round(h * (d.classic ? .17 : .22));
-    lettering += rect(0, fadeTop, w, artBottom - fadeTop + 1, 'url(#heroShade)');
-    if (d.wordmark && !d.logoLight) lettering += rect(margin, titleTop, width, titleHeight, d.paper, 'opacity=".95"');
-  }
-  const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
-  if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
-  let bodyTop = Math.round(h * (collector ? .573 : d.classic ? .425 : .449));
-  const tagline = meta.tagline?.trim();
-  if (tagline) {
-    const size = displaySize(tagline, width - 30, 35);
-    lettering += type(tagline, w / 2, bodyTop - 31, size, fg, serif, `${centered} font-style="italic"`);
-    bodyTop += 14;
-  }
-  lettering += rule(margin, bodyTop, width, accent, 3);
-  bodyTop += 46;
-  const footerTop = Math.round(h * .893);
-  const creditTop = Math.round(h * .749);
-  const inset = collector && art.poster && art.poster !== hero ? art.poster : stills[0];
-  const insetWidth = Math.round(w * (collector ? .257 : .27));
-  if (inset) {
-    const at = creditTop - bodyTop;
-    if (at > 110) images.push(await imageLayer(inset, w - margin - insetWidth, bodyTop - 26, insetWidth, at, 'attention'));
-  }
-  const textWidth = width - (inset ? insetWidth + 32 : collector ? 20 : 80);
-  const synopsis = meta.seasonSynopsis ?? meta.synopsis;
-  if (synopsis) {
-    const bodyFace = collector || d.classic ? serif : d.bodyFace;
-    const available = creditTop - bodyTop - 16;
-    let size = collector || d.classic ? 40 : 42;
-    let output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.26)) + 1, fg, bodyFace, 1.26);
-    if (output.shortened) {
-      size = 34;
-      output = paragraph(synopsis, margin, bodyTop, textWidth, size, Math.floor(available / (size * 1.24)) + 1, fg, bodyFace, 1.24);
+  if (style === 'vintage') lettering += rect(0, 0, Math.round(margin * .43), h, accent);
+  if (style === 'collector' || style === 'premium') lettering += rect(margin - 18, at(.028), width + 36, at(.944), 'none', `stroke="${accent}" stroke-width="2"`);
+  const insetHero = style === 'premium' || style === 'vintage' || style === 'ensemble';
+  const heroTop = insetHero ? at(.21) : layout.framed ? at(.045) : 0;
+  const heroBottom = at(layout.hero) + (insetHero ? at(.07) : 0);
+  if (hero) {
+    const images = layout.stills === 'grid' ? [hero, ...stills] : [hero];
+    const gap = 9;
+    const imageWidth = Math.floor(((layout.framed ? width : w) - gap * (images.length - 1)) / images.length);
+    for (const [index, image] of images.entries()) {
+      layers.push(await imageLayer(image, (layout.framed ? margin : 0) + (imageWidth + gap) * index, heroTop, imageWidth, heroBottom - heroTop, 'attention'));
     }
+    if (!layout.framed) {
+      const start = at(style === 'retail' ? .26 : .20);
+      lettering += `<defs><linearGradient id="fade" x2="0%" y2="100%"><stop stop-color="${bg}" stop-opacity="0"/><stop offset="57%" stop-color="${bg}" stop-opacity=".91"/><stop offset="100%" stop-color="${bg}"/></linearGradient></defs>`;
+      lettering += rect(0, start, w, heroBottom - start + 1, 'url(#fade)');
+    }
+  } else warnings.push('No authorized hero artwork was available.');
+  const markPanel = d.logoLight ? d.dark : d.paper;
+  if (d.wordmark && ((layout.light && d.logoLight) || (!layout.light && !d.logoLight))) {
+    lettering += rect(margin + 12, markTop, width - 24, markHeight, markPanel);
+  }
+  const logo = await wordmarkLayer(d, margin + 44, markTop + 11, width - 88, markHeight - 22);
+  if (logo) marks.push(logo);
+  else lettering += nameplate(d, width, markHeight, margin, markTop, fg, variant);
+  let bodyTop = at(layout.body);
+  if (meta.tagline?.trim()) {
+    const top = Math.max(markTop + markHeight + 27, bodyTop - 43);
+    lettering += paragraph(meta.tagline.trim(), margin, top, width, 28, 2, fg, serif, 1.07).svg;
+    bodyTop = Math.max(bodyTop, top + 64);
+  }
+  const creditTop = at(.805);
+  const footerTop = at(.915);
+  const inset = layout.stills === 'side' ? stills[0] : undefined;
+  const insetWidth = Math.round(width * (style === 'vintage' ? .31 : .29));
+  if (inset && creditTop - bodyTop > 140) layers.push(await imageLayer(inset, w - margin - insetWidth, bodyTop - 28, insetWidth, creditTop - bodyTop + 6, 'attention'));
+  const synopsis = meta.seasonSynopsis ?? meta.synopsis;
+  const bodyWidth = inset && creditTop - bodyTop > 140 ? width - insetWidth - 34 : width;
+  if (synopsis) {
+    const bodyFace = layout.light || d.classic ? serif : d.bodyFace;
+    let output = paragraph(synopsis, margin, bodyTop, bodyWidth, 40, Math.max(1, Math.floor((creditTop - bodyTop - 18) / 49) + 1), fg, bodyFace, 1.22);
+    if (output.shortened) output = paragraph(synopsis, margin, bodyTop, bodyWidth, 35, Math.max(1, Math.floor((creditTop - bodyTop - 18) / 42) + 1), fg, bodyFace, 1.2);
     lettering += output.svg;
     if (output.shortened) warnings.push('Synopsis excerpt fitted to the printable back panel.');
   } else warnings.push('No verified synopsis was available.');
-  const lines = credits(meta);
-  if (lines.length) {
-    lettering += rule(margin, creditTop + 16, width, accent);
-    lettering += rule(margin + width * .34, creditTop + 20, width * .32, accent, 2);
-  }
-  for (const [i, line] of lines.entries()) {
-    const size = displaySize(line, width - 16, i ? 27 : 35);
-    lettering += type(line, w / 2, creditTop + 53 + i * 44, size, fg, condensed, `${centered} ${i ? '' : bold}`);
+  const creditsList = credits(meta);
+  for (const [index, line] of creditsList.entries()) {
+    lettering += type(line, margin, creditTop + 25 + index * 31, displaySize(line, width, index ? 27 : 32), fg, condensed, index ? '' : bold);
   }
   const facts = technical(meta);
   if (facts.titleFacts || facts.specs.length) {
-    lettering += rule(margin, footerTop, width, accent, 3);
-    if (facts.titleFacts) {
-      lettering += type(facts.titleFacts, w / 2, footerTop + 39, 29, fg, condensed, `${centered} ${bold}`);
-    }
+    lettering += rule(margin, footerTop - 13, width, accent, 2);
+    if (facts.titleFacts) lettering += type(facts.titleFacts, margin, footerTop + 20, 28, fg, condensed, bold);
     if (facts.specs.length) {
-      const detailsTop = footerTop + (facts.titleFacts ? 81 : 39);
-      lettering += type('SOURCE FILE', margin + 2, detailsTop, 21, accent, condensed, bold);
-      lettering += paragraph(facts.specs.join('  •  '), margin + 184, detailsTop, width - 188, 24, 2, fg, condensed).svg;
+      const details = footerTop + (facts.titleFacts ? 56 : 20);
+      lettering += type('DIGITAL SOURCE', margin, details, 20, accent, condensed, bold);
+      lettering += paragraph(facts.specs.join('  •  '), margin + 192, details, width - 197, 23, 2, fg, condensed, 1.12).svg;
     }
   }
-  return compose(w, h, paper, images, lettering, logo ? [logo] : []);
+  return compose(w, h, bg, layers, lettering, marks);
 }
 
 function paperTexture(w: number, h: number, title: string) {
@@ -327,7 +368,7 @@ export async function printInsert(meta: NormalizedMediaMetadata, art: Generation
   const { width: w, height: h } = t;
   const margin = 86;
   const width = w - margin * 2;
-  const stripY = 256;
+  const stripY = Math.round(h * (t.layout === 'collector' ? .18 : .147));
   const story = d.images.slice(0, 2);
   if (!story.length && (art.poster ?? art.season)) story.push((art.poster ?? art.season)!);
   const guide = meta.episodes?.length ? meta.episodes.map(episode => [String(episode.number).padStart(2, '0'), episode.title] as const) :
@@ -375,7 +416,7 @@ export async function printInsert(meta: NormalizedMediaMetadata, art: Generation
       if (body.shortened) warnings.push('Liner notes use a synopsis excerpt.');
     } else warnings.push('No verified chapter guide or synopsis was available.');
   }
-  lettering += rule(margin, foot, width, d.muted, 2) + rule(margin + 18, foot + 8, width - 36, d.muted, 1);
+  lettering += rule(margin, foot, width, d.muted, 2);
   const credit = [meta.director, ...(meta.cast ?? []).slice(0, 2).map(person => person.name)].filter(Boolean).join('   •   ');
   if (credit) lettering += type(credit, w / 2, foot + 49, displaySize(credit, width, 28), ink, serif, centered);
   const facts = [meta.identity.year, meta.runtimeMinutes ? `${meta.runtimeMinutes} min` : undefined].filter(Boolean).join('   •   ');

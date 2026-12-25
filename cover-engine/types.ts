@@ -21,7 +21,9 @@ export interface MediaIdentity {
   caseOverride?: CaseType;
   productionCountries?: string[];
 }
-export interface Crop { backEnd: number; spineEnd: number }
+export interface Crop { backEnd: number; spineEnd: number; trim?: { left: number; top: number; right: number; bottom: number } }
+export const packageTypes = ['standard', 'steelbook', 'collector', 'transparent', 'digipak', 'multi_disc', 'season_set', 'franchise'] as const;
+export type PackageType = typeof packageTypes[number];
 export interface Candidate {
   id: string;
   provider: string;
@@ -44,7 +46,7 @@ export interface ArtworkRecord {
   sourceUrl?: string;
   provenanceNote?: string;
   rightsNotes?: string;
-  release?: { upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string };
+  release?: { upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string; discNumber?: number };
   generation?: { template: string; templateVersion: number; cacheKey: string; discNumber?: number; sourceHashes: string[];
     composition?: 'cinematic' | 'collector'; warnings?: string[]; sources?: { role: string; provider: string }[]; renderMs?: number; cpuMs?: number };
   qualityWarnings?: string[];

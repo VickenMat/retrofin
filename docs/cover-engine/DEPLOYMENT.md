@@ -59,7 +59,7 @@ Start with Eco on the UGREEN DXP4800 Plus. Create a separate Compose project and
 | `COVER_ENGINE_DATA` | Required persistent runtime storage. Compose sets `/var/lib/retrofin`. |
 | `COVER_ENGINE_CATALOG` | Optional local version 1 catalog snapshot for direct launches. Use this only without a configured Jellyfin adapter. |
 
-One service process may own a data volume at a time. The entrypoint uses a separate SQLite lock file released by the OS when that process exits. Stop any older Cover Engine process before migrating its volume. The volume contains `cover.sqlite` and SQLite journals, and an `objects/` tree logically divided into immutable originals and content-addressed derivatives. Cache accounting covers existing referenced derivatives and files written by CE-9. Old untracked derivative files can be detected by the cleanup scan. New byte reservations are enforced before derivative writes. Cleanup removes orphan derivatives and preserves all records, originals and sources. Keep an independent storage quota or alert for originals and database growth. Container logs live in Docker's rotated logging store. The service never needs a Jellyfin media mount.
+One service process may own a data volume at a time. The entrypoint uses a separate SQLite lock file released by the OS when that process exits. Stop the older Cover Engine process before migrating its volume. The volume contains `cover.sqlite`, SQLite journals and `objects/`, which holds immutable originals and content-addressed derivatives. Derivative writes reserve their byte count against `COVER_ENGINE_DERIVATIVE_LIMIT_MIB` before processing. **Settings → Check reclaimable space** previews expired orphan derivatives and interrupted temporary writes. Compose defaults `COVER_ENGINE_CACHE_RETENTION_HOURS` to 24. Temporary writes have a minimum grace period of 24 hours. Deletion requires an admin request and a fresh check. Originals, pinned files, previous approvals and referenced candidates, including rejected records, are retained. The derivative limit is separate from the filesystem quota and from Docker's rotated container logs. Cover Engine requires no Jellyfin media mount.
 
 ## Backup, upgrade and rollback
 
@@ -68,8 +68,8 @@ One service process may own a data volume at a time. The entrypoint uses a separ
   ```sh
   umask 077
   docker compose -f cover-engine/compose.yaml stop cover-engine
-  docker compose -f cover-engine/compose.yaml run --rm --no-deps --entrypoint tar cover-engine \
-    -C /var/lib/retrofin -czf - . > cover-engine-backup.tar.gz
+  docker compose -f cover-engine/compose.yaml run --rm --no-deps -T --entrypoint tar cover-engine \
+    -C /var/lib/retrofin --exclude='./.cover-engine-owner.sqlite*' -czf - . > cover-engine-backup.tar.gz
   tar -tzf cover-engine-backup.tar.gz >/dev/null
   ```
 
@@ -80,3 +80,13 @@ One service process may own a data volume at a time. The entrypoint uses a separ
 ## Verified local container exercise
 
 CE-11 built and ran under local Linux/amd64 emulation and passed its health probe on port 43211. A synthetic pinned artwork record survived a graceful restart. The runtime refused a second owner of the same volume. A stopped-volume backup restored into a fresh volume at the same container data path, and the restored service on port 43212 returned the same pinned artwork. An actual Intel NAS deployment and playback-coexistence test remain separate.
+
+## CE-20 on UGREEN NASync DXP4800 Plus
+
+UGOS Pro provides Docker and a Compose project view on this model. Use `cover-engine/compose.yaml` and optionally `cover-engine/compose.integration.yaml` for the Project A bridge. Choose a fresh project name, a loopback port and a local persistent volume. The integration override needs the separate grant file as well as a protected administrator token file. Mount both files read-only and make them readable to the runtime UID 1000 with the narrowest host permissions your NAS supports. Keep import directories separate and read-only to the container. Preserve `/var/lib/retrofin` as the restore target. [UGREEN Docker and Compose guide](https://ai.ugreen.com/blogs/knowledge/docker-docker-compose-ugreen-nas)
+
+The default Compose limits are 1.5 CPUs, 768 MiB, 128 PIDs and 64 MiB temporary space. Keep Eco at one worker while the NAS is shared with Jellyfin. Balanced defaults to two and Performance or Ultra to four. The optional worker setting can reduce the profile's maximum. These settings affect the background engine and leave Jellyfin hardware acceleration and libraries under the owner's existing configuration. The runtime filesystem is read-only, the service is non-root, logging rotates, and the stop grace period is 60 seconds. Bulk generation and scheduled sync start disabled. Confirm NAS playback responsiveness before changing the resource limits.
+
+Start on the private host with token sign-in. If remote administration is needed, place the existing authenticated TLS reverse proxy in front of the listener and set the exact `COVER_ENGINE_PUBLIC_ORIGIN`. Configure `COVER_ENGINE_JELLYFIN_ALLOWED_ORIGINS` only for the exact HTTPS Jellyfin origin. A publicly accessible artwork port is unnecessary when Project A can reach the service on a trusted local route. Back up the stopped volume and keep the previous image before changing versions. Current schema updates are additive. Rolling back to the previous image uses the previous backup because older versions do not understand the newer queue setting and secondary disc slots.
+
+CE-20 was exercised in an isolated Linux/amd64 container on an Apple Silicon Mac. A fictional pinned asset, its signed shelf receipt and validator survived graceful restart and restoration to a separate fresh volume. The restored SQLite database passed `PRAGMA integrity_check`. This establishes the container/volume workflow under emulation. Physical NAS throughput, sustained resource pressure and media playback coexistence remain to be tested on the actual hardware.

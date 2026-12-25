@@ -18,11 +18,22 @@ export async function inspectImage(data: Buffer, limits = defaultLimits, verifyP
   return { width, height, format, hash: createHash('sha256').update(data).digest('hex'), bytes: data.length };
 }
 
-export function validateCrop(crop: Crop, width: number): Crop {
-  if (!Number.isInteger(crop.backEnd) || !Number.isInteger(crop.spineEnd) || crop.backEnd < 1 || crop.spineEnd <= crop.backEnd || crop.spineEnd >= width) {
+const noTrim = { left: 0, top: 0, right: 0, bottom: 0 };
+
+export function validateCrop(crop: Crop, width: number, height = 0): Crop {
+  const trim = crop.trim ?? noTrim;
+  if (Object.values(trim).some(value => !Number.isInteger(value) || value < 0) ||
+    (crop.trim && (trim.top + trim.bottom >= height || trim.left + trim.right >= width))) throw new Error('Invalid wrap bleed margins');
+  if (!Number.isInteger(crop.backEnd) || !Number.isInteger(crop.spineEnd) || crop.backEnd <= trim.left || crop.spineEnd <= crop.backEnd || crop.spineEnd >= width - trim.right) {
     throw new Error('Invalid crop boundaries');
   }
-  return crop;
+  return { backEnd: crop.backEnd, spineEnd: crop.spineEnd, ...(Object.values(trim).some(Boolean) ? { trim } : {}) };
+}
+
+export function printedWrap(crop: Crop, width: number, height: number) {
+  const trim = crop.trim ?? noTrim;
+  return { width: width - trim.left - trim.right, height: height - trim.top - trim.bottom,
+    backEnd: crop.backEnd - trim.left, spineEnd: crop.spineEnd - trim.left };
 }
 
 export function estimateCrop(width: number, height: number, format: 'dvd' | 'bluray' = 'dvd') {
@@ -37,14 +48,20 @@ export function estimateCrop(width: number, height: number, format: 'dvd' | 'blu
 export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd', dimensions?: { width: number; height: number }) {
   const meta = dimensions ?? await inspectImage(data);
   const estimate = estimateCrop(meta.width, meta.height, format);
-  const resized = await sharp(data).resize({ width: Math.min(meta.width, 1024), height: 320, fit: 'fill' }).grayscale().raw().toBuffer({ resolveWithObject: true });
-  const { width, height } = resized.info;
+  const resized = await sharp(data).resize({ width: Math.min(meta.width, 1024), height: 256, fit: 'fill' })
+    .toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = resized.info;
   const profile = new Float64Array(width);
   for (let x = 1; x < width; x++) {
     let sum = 0;
     let support = 0;
     for (let y = 8; y < height - 8; y++) {
-      const contrast = Math.abs(resized.data[y * width + x] - resized.data[y * width + x - 1]);
+      const offset = (y * width + x) * channels;
+      // Equal-luminance ink changes still mark a fold. Ignore isolated short edges.
+      const previous = offset - channels;
+      const contrast = (Math.abs(resized.data[offset]! - resized.data[previous]!) +
+        Math.abs(resized.data[offset + 1]! - resized.data[previous + 1]!) +
+        Math.abs(resized.data[offset + 2]! - resized.data[previous + 2]!)) / 3;
       sum += Math.min(contrast, 75);
       if (contrast >= 12) support++;
     }
@@ -75,7 +92,7 @@ export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd',
 
 export async function segmentWrap(data: Buffer, crop: Crop, maxPixels = defaultLimits.maxPixels, dimensions?: { width: number; height: number }) {
   const { width, height } = dimensions ?? await inspectImage(data, { ...defaultLimits, maxPixels });
-  validateCrop(crop, width);
+  validateCrop(crop, width, height);
   const back = await wrapPart(data, 'back', crop, { width, height }, maxPixels);
   const spine = await wrapPart(data, 'spine', crop, { width, height }, maxPixels);
   const front = await wrapPart(data, 'front', crop, { width, height }, maxPixels);
@@ -84,20 +101,23 @@ export async function segmentWrap(data: Buffer, crop: Crop, maxPixels = defaultL
 
 export async function wrapPart(data: Buffer, kind: 'back' | 'spine' | 'front', crop: Crop,
   dimensions: { width: number; height: number }, maxPixels = defaultLimits.maxPixels) {
-  const positions = { back: [0, crop.backEnd], spine: [crop.backEnd, crop.spineEnd], front: [crop.spineEnd, dimensions.width] };
+  const trim = crop.trim ?? noTrim;
+  const positions = { back: [trim.left, crop.backEnd], spine: [crop.backEnd, crop.spineEnd], front: [crop.spineEnd, dimensions.width - trim.right] };
   const [left, right] = positions[kind] as [number, number];
   return sharp(data, { failOn: 'error', limitInputPixels: maxPixels })
-    .extract({ left, top: 0, width: right - left, height: dimensions.height }).png().toBuffer();
+    .extract({ left, top: trim.top, width: right - left, height: dimensions.height - trim.top - trim.bottom }).png().toBuffer();
 }
 
-export async function* derivativePyramid(data: Buffer, edges: readonly number[], maxPixels = defaultLimits.maxPixels) {
+export async function* derivativePyramid(data: Buffer, edges: readonly number[], maxPixels = defaultLimits.maxPixels, beforeEncode?: () => Promise<void>) {
   // Materialize at most 1280 × 1280 pixels once. Smaller previews reuse the full-size
   // thumbnail raster without re-decoding the original or transcoding an intermediate WebP.
+  if (beforeEncode) await beforeEncode();
   const master = await sharp(data, { failOn: 'error', limitInputPixels: maxPixels })
     .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
     .toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
   const raw = { width: master.info.width, height: master.info.height, channels: master.info.channels };
   for (const edge of edges) {
+    if (beforeEncode) await beforeEncode();
     const result = await sharp(master.data, { raw })
       .resize({ width: edge, height: edge, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82, effort: 3 }).toBuffer({ resolveWithObject: true });

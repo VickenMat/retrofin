@@ -51,3 +51,6 @@ The [CE-18 shelf delivery contract](CE-18-SHELVES.md) adds a bounded batch of in
 ## CE-19 batch window and six-face cases
 
 See [CE-19 delivery and texture contract](CE-19-DELIVERY.md) for the larger signed shelf window, measured profile stages, cache ownership, material-independent texture references and optional corrected wrap geometry. The case shell's top, bottom and opening edge remain renderer-owned plastic.
+## CE-20 additions
+
+Use the existing item-scoped shelf and case requests. CE-20 adds optional physical package metadata, numbered approved disc references and bleed-trimmed wrap geometry to the case profile. Legacy texture URLs and `textures.disc` remain valid. See [CE-20 frontend integration](CE-20-INTEGRATION.md) for edition fallback rules, units and the native Jellyfin installation path.

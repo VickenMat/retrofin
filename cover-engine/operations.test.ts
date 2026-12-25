@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, symlink, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, unlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -52,6 +52,9 @@ test('queue persists pause, prioritizes eligible work, preserves history and app
   let service = await startCoverServer({ dataDirectory: root, token });
   try {
     let http = await admin(service);
+    assert.equal((await json(await http.get('/v1/admin/generation/policy'))).bulk, false);
+    assert.equal((await http.change('/v1/admin/generation/bulk', { mediaIds: [title] })).status, 409);
+    assert.equal((await http.change('/v1/admin/generation/policy', { bulk: true })).status, 200);
     assert.equal((await http.change('/v1/admin/activity', { paused: true })).status, 200);
     const first = await json(await http.change('/v1/admin/generation', { mediaId: title, kinds: ['interior'] }));
     const second = await json(await http.change('/v1/admin/generation', { mediaId: 'fictional-blue-orbit', kinds: ['spine'] }));
@@ -61,6 +64,8 @@ test('queue persists pause, prioritizes eligible work, preserves history and app
     await service.close();
     service = await startCoverServer({ dataDirectory: root, token });
     http = await admin(service);
+    assert.equal((await json(await http.get('/v1/admin/generation/policy'))).bulk, true);
+    assert.equal((await http.change('/v1/admin/generation/policy', { bulk: false })).status, 200);
     const prior = await json(await http.get('/v1/admin/activity?status=queued'));
     assert.equal(prior.paused, true);
     assert.equal(prior.items.length, 2);
@@ -138,6 +143,37 @@ test('rotation preserves streamed originals, library metadata, prior selections 
     await symlink(current.derivatives.original!.path, path);
     assert.equal((await http.get(corrected.variants.front_400.url)).status, 400);
     assert.deepEqual(await readFile(current.derivatives.original!.path), art);
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('cache preview applies retention and separates interrupted temporary files from protected storage', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ce20-retention-'));
+  const service = await startCoverServer({ dataDirectory: root, token, cacheRetentionHours: 12 });
+  try {
+    const http = await admin(service);
+    const source = await sharp({ create: { width: 64, height: 96, channels: 3, background: '#395267' } }).png().toBuffer();
+    const artwork = await json(await http.upload('front', source));
+    await http.change(`/v1/artwork/${artwork.id}/confirm`, { pin: true });
+    const young = await service.store.putFile('a'.repeat(64), 'back_400.webp', Buffer.from('fresh'));
+    const old = await service.store.putFile('a'.repeat(64), 'back_640.webp', Buffer.from('stale'));
+    const temp = join(old, '..', '.12345678-1234-1234-1234-123456789abc.tmp');
+    await writeFile(temp, 'interrupted');
+    const since = new Date(Date.now() - 36 * 3_600_000);
+    await utimes(old, since, since);
+    await utimes(temp, since, since);
+    const preview = await json(await http.change('/v1/admin/cache', { remove: false }));
+    assert.equal(preview.files, 1);
+    assert.equal(preview.temporaryFiles, 1);
+    assert.equal((await readFile(temp)).length, 11);
+    const removed = await json(await http.change('/v1/admin/cache', { remove: true }));
+    assert.equal(removed.bytes + removed.temporaryBytes, 16);
+    await assert.rejects(readFile(old), { code: 'ENOENT' });
+    await assert.rejects(readFile(temp), { code: 'ENOENT' });
+    assert.equal((await readFile(young)).length, 5);
+    assert.equal((await http.get(artwork.variants.original.url)).status, 200);
+    const overview = await json(await http.get('/v1/admin/overview'));
+    assert.equal(overview.approvedTitles, 1);
+    assert.equal(overview.storage.approved.originalBytes, source.length);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });
 

@@ -257,3 +257,20 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
 .shelf-surface h4,.shelf-surface p { margin:0 0 .45rem; }
 .shelf-surface p { color:var(--muted); }
 .shelf-surface dd { overflow-wrap:anywhere; }
+
+#wrap-box #print-area { position:absolute; border:1px dashed var(--accent); pointer-events:none; }
+#bleed-fields { border:1px solid var(--line); margin:.65rem 0; min-width:0; }
+#bleed-fields input { width:100%; }
+.packaging-actions { position:sticky; top:0; z-index:3; background:var(--panel); padding:.45rem 0; }
+.packaging-panel :is(button, select, input) { scroll-margin-top:7rem; }
+@media (min-width: 1500px) {
+  .content:has(#packaging-review:not([hidden])) { width:100%; }
+  #packaging-stage > .packaging-views { grid-template-columns:minmax(0, 1.75fr) minmax(0, 1fr); }
+  .packaging-cases { grid-template-columns:minmax(0, .75fr) minmax(0, 1fr); align-items:start; }
+  .packaging-wrap { width:min(100%, 65vh * 1.54); }
+}
+@media (max-width: 710px) {
+  .packaging-actions button { font-size:.78rem; padding:.34rem .45rem; }
+  .packaging-actions { gap:.32rem; }
+  .packaging-panel :is(button, select, input) { scroll-margin-top:10rem; }
+}

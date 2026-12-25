@@ -9,15 +9,18 @@ export { preparePackagingDesign, type Composition } from './packaging-design.ts'
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 11;
-export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition';
-export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
-  classic_dvd: { label: 'Classic DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b' },
-  modern_bluray: { label: 'Modern Blu-ray', width: 1200, height: 1530, spine: 115, ink: '#f5f7f8', bg: '#12202c', accent: '#79b9d0' },
-  modern_uhd: { label: 'UHD case', width: 1200, height: 1530, spine: 115, ink: '#f8f5eb', bg: '#1b1b20', accent: '#dcca91' },
-  minimalist: { label: 'Minimalist', width: 1200, height: 1620, spine: 125, ink: '#f1eee7', bg: '#272723', accent: '#c8c2b5' },
-  television_season: { label: 'Television season', width: 1200, height: 1700, spine: 180, ink: '#f5f1e8', bg: '#202a2b', accent: '#b8a77c' },
-  collectors_edition: { label: "Collector's edition", width: 1200, height: 1700, spine: 200, ink: '#f3ede2', bg: '#211d23', accent: '#c9ae79' }
+export const templateVersion = 13;
+export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition' | 'vintage_rental' | 'franchise_box';
+type BackLayout = 'retail' | 'panoramic' | 'premium' | 'collector' | 'vintage' | 'ensemble';
+export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string; layout: BackLayout }> = {
+  classic_dvd: { label: 'Classic retail DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b', layout: 'retail' },
+  modern_bluray: { label: 'Cinematic Blu-ray', width: 1200, height: 1530, spine: 115, ink: '#f5f7f8', bg: '#12202c', accent: '#79b9d0', layout: 'panoramic' },
+  modern_uhd: { label: 'Premium UHD', width: 1200, height: 1530, spine: 115, ink: '#f8f5eb', bg: '#1b1b20', accent: '#dcca91', layout: 'premium' },
+  minimalist: { label: 'Minimal print', width: 1200, height: 1620, spine: 125, ink: '#f1eee7', bg: '#272723', accent: '#c8c2b5', layout: 'collector' },
+  television_season: { label: 'Television season', width: 1200, height: 1700, spine: 180, ink: '#f5f1e8', bg: '#202a2b', accent: '#b8a77c', layout: 'ensemble' },
+  collectors_edition: { label: "Minimal collector’s edition", width: 1200, height: 1700, spine: 200, ink: '#f3ede2', bg: '#211d23', accent: '#c9ae79', layout: 'collector' },
+  vintage_rental: { label: 'Vintage rental-era DVD', width: 1200, height: 1700, spine: 155, ink: '#fff0d7', bg: '#432922', accent: '#d49958', layout: 'vintage' },
+  franchise_box: { label: 'Franchise or box set', width: 1200, height: 1700, spine: 230, ink: '#f3f0e5', bg: '#20262b', accent: '#bb985e', layout: 'ensemble' }
 };
 export interface GenerationArtwork { poster?: Buffer; logo?: Buffer; backdrop?: Buffer; backdrops?: Buffer[]; season?: Buffer; disc?: Buffer }
 export interface GeneratedSurface { kind: Exclude<ArtworkKind, 'full_wrap'>; png: Buffer; width: number; height: number; sourceHashes: string[]; warnings: string[] }
@@ -32,7 +35,7 @@ export function suggestTemplate(meta: NormalizedMediaMetadata): TemplateId {
   if (meta.identity.physicalFormat === 'bluray') return 'modern_bluray';
   if (meta.identity.physicalFormat === 'dvd') return 'classic_dvd';
   if (meta.identity.kind === 'season' || meta.identity.kind === 'series') return 'television_season';
-  return meta.identity.kind === 'collection' ? 'collectors_edition' : 'classic_dvd';
+  return meta.identity.kind === 'collection' ? 'franchise_box' : 'classic_dvd';
 }
 export function generationKey(meta: NormalizedMediaMetadata, art: GenerationArtwork, template: TemplateId, kind: ArtworkKind, discNumber = 1, composition: Composition = 'cinematic') {
   return hash(canonical({ meta, template, templateVersion, kind, discNumber, composition, art: Object.fromEntries(Object.entries(art).filter(([, data]) => Boolean(data)).map(([name, data]) => [name, Array.isArray(data) ? data.map(hash) : hash(data as Buffer)])) }));
@@ -85,6 +88,7 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const title = lines(meta.identity.title, 23, 2);
   let body = `<defs><linearGradient id="ink" x2="0" y2="1"><stop offset=".48" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".75" stop-color="${t.bg}" stop-opacity=".96"/></linearGradient></defs>
     <circle cx="500" cy="500" r="480" fill="url(#ink)" stroke="${t.accent}" stroke-width="8"/>
+    <circle cx="500" cy="500" r="468" fill="none" stroke="${design.accent}" stroke-width="2" opacity=".6"/>
     <circle cx="500" cy="500" r="86" fill="none" stroke="${design.accent}" stroke-width="2" opacity=".8"/>
     <circle cx="500" cy="500" r="69" fill="none" stroke="${t.ink}" stroke-width="2" opacity=".36"/>
     <path d="M374 644H626" stroke="${design.accent}" stroke-width="3"/>`;
@@ -94,7 +98,7 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const detail = [meta.identity.year, meta.discCount ? `DISC ${String(discNumber).padStart(2, '0')}` : undefined].filter(Boolean).join(' · ');
   if (detail) body += text(500, 814, detail, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
   const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }, ...(logo ? [logo] : [])]).png(losslessPng).toBuffer();
-  const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 438 a62 62 0 1 1 0 124 a62 62 0 1 1 0 -124" fill="white" fill-rule="evenodd"/>');
+  const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 440 a60 60 0 1 1 0 120 a60 60 0 1 1 0 -120" fill="white" fill-rule="evenodd"/>');
   return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png(losslessPng).toBuffer();
 }
 export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId,
@@ -114,7 +118,7 @@ export async function renderSurface(meta: NormalizedMediaMetadata, artwork: Gene
   const palette = { ...t, bg: design.dark, accent: design.accent };
   const warnings = [...design.warnings];
   if (kind === 'spine' && !design.wordmark) warnings.push('Title uses fallback lettering because a transparent title logo was unavailable.');
-  const png = kind === 'spine' ? await printSpine(safe, palette, design, composition)
+  const png = kind === 'spine' ? await printSpine(safe, palette, design, composition, meta.identity.physicalFormat)
     : kind === 'back' ? await printBack(print, safe, palette, design, composition, warnings)
     : kind === 'interior' ? await printInsert(print, safe, palette, design, warnings)
     : kind === 'disc' ? await renderDisc(print, safe, palette, discNumber, design)

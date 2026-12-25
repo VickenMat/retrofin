@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
-import { generationKey, renderSurface } from './generator.ts';
+import { generationKey, preparePackagingDesign, renderSurface, templates } from './generator.ts';
 import { fictionalMetadata } from './generation-metadata.ts';
 import { JellyfinClient } from './jellyfin.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
@@ -39,6 +39,25 @@ test('paper, cinematic and collector compositions are deterministic, differentia
   assert.equal(center[3], 0);
   const noSources = await renderSurface(meta, {}, 'classic_dvd', 'spine');
   assert.match(noSources.warnings.join(' '), /fallback lettering/);
+});
+
+test('retail layouts differ and a flat border can be removed without replacing the title artwork', async () => {
+  const meta = fictionalMetadata['fictional-copper-planet']!;
+  const logo = await sharp(await wordmark()).flatten({ background: '#446573' }).png().toBuffer();
+  const art = { logo, backdrop: await image(440, 230, '#8e5f37') };
+  const design = await preparePackagingDesign(meta, art, templates.classic_dvd);
+  assert.ok(design.wordmark);
+  assert.ok((design.wordmarkAspect ?? 0) > 4);
+  const logoPixels = await sharp(design.wordmark).stats();
+  assert.equal(logoPixels.channels[3]?.min, 0);
+  const ids = ['classic_dvd', 'modern_bluray', 'modern_uhd', 'collectors_edition', 'vintage_rental', 'franchise_box'] as const;
+  const images = new Set<string>();
+  for (const id of ids) {
+    const { png } = await renderSurface(meta, art, id, 'back');
+    const grid = await sharp(png).resize(10, 12, { fit: 'fill' }).raw().toBuffer();
+    images.add(grid.toString('base64'));
+  }
+  assert.equal(images.size, ids.length);
 });
 
 test('Jellyfin logo acquisition is scoped, reuses tagged assets and tolerates missing images', async () => {

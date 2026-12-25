@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { basename, dirname, extname } from 'node:path';
-import { suggestedCase, type ArtworkRecord, type MediaIdentity } from './types.ts';
-import { resolveSurface, selectedRank, surfaces } from './artwork-policy.ts';
+import { packageTypes, suggestedCase, type ArtworkRecord, type Crop, type MediaIdentity, type PackageType } from './types.ts';
+import { discNumber, resolveSurface, selectedRank, surfaces } from './artwork-policy.ts';
 import type { JellyfinDetails } from './jellyfin-metadata.ts';
 import type { EpisodeMetadata } from './generation-metadata.ts';
 import type { CaseType } from './types.ts';
 import type { ArtworkStore } from './store.ts';
 
 import { fixtureCatalog } from './catalog.ts';
+import { printedWrap } from './image.ts';
 
 export const mockCatalog = fixtureCatalog.identities;
 
@@ -29,12 +30,14 @@ export interface ArtworkManifest {
   selectedArtworkId: string | null;
   authenticity: ArtworkRecord['authenticity'] | null;
   provenance: { provider: string; sourceUrl?: string; provenanceNote?: string; rightsNotes?: string; release?: ArtworkRecord['release']; acquiredAt: string; hash: string } | null;
-  crop: { backEnd: number; spineEnd: number; confidence: number; method: string } | null;
+  crop: (Crop & { confidence: number; method: string }) | null;
   alternates: Array<{ id: string; kind: string; authenticity: string; width: number; height: number; pinned: boolean; template?: string; discNumber?: number }>;
   surfaceProvenance?: Partial<Record<'front' | 'back' | 'spine' | 'disc' | 'interior', { artworkId: string; provider: string; authenticity: ArtworkRecord['authenticity']; template?: string; discNumber?: number; selection?: 'edition' | 'default' }>>;
   presentation?: 'artwork' | 'basic';
   profile?: DeliveryProfile;
   wrapGeometry?: { width: number; height: number; backEnd: number; spineEnd: number };
+  packaging?: { format?: NonNullable<ArtworkRecord['release']>['physicalFormat']; packageType?: PackageType; selection: 'edition' | 'default' };
+  discs?: { number: number; texture: TextureRef }[];
   readiness?: Record<DeliverySurface, 'stored' | 'catalog' | 'missing' | 'deferred'>;
   catalog?: JellyfinDetails & {
     source: 'jellyfin';
@@ -60,16 +63,26 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   size: ArtworkSize = 1280, delegated = false, profile?: DeliveryProfile): ArtworkManifest {
   const compact = delegated || Boolean(profile);
   const all = compact ? [] : store.list(media.itemId);
-  const { records: selections, edition } = store.presentationRecords(media.itemId, editionId);
+  const { records: approved, edition } = store.presentationRecords(media.itemId, editionId);
+  const explicitRelease = approved.find(record => edition.has(record.id) && record.authenticity === 'verified_retail' && record.release?.physicalFormat)?.release;
+  const incompatible = (record: ArtworkRecord) => {
+    const release = record.release;
+    return Boolean(explicitRelease && release && record.authenticity === 'verified_retail' && !edition.has(record.id) &&
+      ((release.physicalFormat && explicitRelease.physicalFormat !== release.physicalFormat) ||
+       (release.upcEan && explicitRelease.upcEan && release.upcEan !== explicitRelease.upcEan) ||
+       (release.packageType && explicitRelease.packageType && release.packageType !== explicitRelease.packageType)));
+  };
+  const selections = explicitRelease ? approved.filter(record => !incompatible(record)) : approved;
   const surface = (kind: ArtworkRecord['kind']) => resolveSurface(selections, kind, edition);
+  const numbers = [...new Set(selections.filter(record => record.kind === 'disc').map(discNumber))].sort((a, b) => a - b);
   const wrap = surface('full_wrap');
   const selected = [...selections].sort((a, b) => selectedRank(a, edition.has(a.id)) - selectedRank(b, edition.has(b.id)))[0];
   const resolved = {
-    front: surface('front'), back: surface('back'), spine: surface('spine'), disc: surface('disc'), interior: surface('interior')
+    front: surface('front'), back: surface('back'), spine: surface('spine'),
+    disc: numbers[0] ? resolveSurface(selections, 'disc', edition, numbers[0]) : undefined, interior: surface('interior')
   };
   const displayCase = suggestedCase(media);
-  const ref = (part: keyof typeof resolved, edge: ArtworkSize): TextureRef | null => {
-    const artwork = resolved[part];
+  const ref = (part: keyof typeof resolved, edge: ArtworkSize, artwork = resolved[part]): TextureRef | null => {
     if (!artwork) return null;
     const key = (tier: ArtworkSize) => `${part}_${tier}`;
     const above = artworkSizes.find(tier => tier >= edge && artwork.derivatives[key(tier)]);
@@ -95,12 +108,22 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   const readiness = profile ? Object.fromEntries(surfaces.map(kind => [kind,
     textures[kind] ? 'stored' : effective[kind] ? 'deferred' : kind === 'front' && basicPoster ? 'catalog' : 'missing'
   ])) as ArtworkManifest['readiness'] : undefined;
+  const declaredPackage = wrap ?? resolved.front ?? resolved.spine ?? resolved.back;
+  const release = declaredPackage?.release;
+  const packageType = packageTypes.find(value => value === release?.packageType);
+  const packaging: ArtworkManifest['packaging'] = profile === 'case' && declaredPackage && (release?.physicalFormat || packageType)
+    ? { format: release?.physicalFormat, packageType, selection: edition.has(declaredPackage.id) ? 'edition' : 'default' } : undefined;
+  const discs = profile === 'case' && (numbers.length > 1 || (numbers[0] ?? 1) > 1) ? numbers.flatMap(number => {
+    const texture = ref('disc', 640, resolveSurface(selections, 'disc', edition, number));
+    return texture ? [{ number, texture }] : [];
+  }) : undefined;
   const revision = createHash('sha256').update(JSON.stringify([media.itemId, displayCase, editionId, presentation, presentation ? primaryTag : undefined,
-    surfaces.map(kind => [effective[kind]?.artworkId, effective[kind]?.revision])])).digest('hex').slice(0, 24);
+    surfaces.map(kind => [effective[kind]?.artworkId, effective[kind]?.revision]), ...(packaging ? [packaging] : []),
+    ...(discs ? [discs.map(disc => [disc.number, disc.texture.revision])] : [])])).digest('hex').slice(0, 24);
   const surfaceProvenance: NonNullable<ArtworkManifest['surfaceProvenance']> = {};
   for (const part of surfaces) {
     const record = resolved[part];
-    if (record && textures[part]) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.generation?.discNumber, selection: edition.has(record.id) ? 'edition' : 'default' };
+    if (record && textures[part]) surfaceProvenance[part] = { artworkId: record.id, provider: record.provider, authenticity: record.authenticity, template: record.generation?.template, discNumber: record.release?.discNumber ?? record.generation?.discNumber, selection: edition.has(record.id) ? 'edition' : 'default' };
   }
   let generation: ArtworkManifest['generation'] = null;
   if (!profile && store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='generation_requests'").get()) {
@@ -111,14 +134,14 @@ export function artworkManifest(store: ArtworkStore, media: MediaIdentity, basic
   // Mixed-source faces retain their individual pixel dimensions only.
   const wrapGeometry = profile === 'case' && wrap?.crop && resolved.back?.id === wrap.id &&
     resolved.spine?.id === wrap.id && resolved.front?.id === wrap.id && effective.back && effective.spine && effective.front
-    ? { width: wrap.correctedWidth ?? wrap.width, height: wrap.correctedHeight ?? wrap.height, ...wrap.crop } : undefined;
+    ? printedWrap(wrap.crop, wrap.correctedWidth ?? wrap.width, wrap.correctedHeight ?? wrap.height) : undefined;
   const hasArtwork = selections.length || all.length || (compact && store.hasArtwork(media.itemId));
   return {
     version: 1, revision, mediaId: media.itemId, suggestedCase: displayCase === 'uhd' ? 'bluray' : displayCase, displayCase, editionId,
     availability: selections.length ? 'ready' : hasArtwork ? 'pending_review' : 'missing',
     acquisitionStatus: hasArtwork ? 'local_imported' : 'not_started',
     textures,
-    profile, readiness, wrapGeometry, selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
+    profile, readiness, wrapGeometry, packaging, discs, selectedArtworkId: selected?.id ?? null, authenticity: selected?.authenticity ?? null,
     provenance: !compact && selected ? { provider: selected.provider, sourceUrl: selected.sourceUrl, provenanceNote: selected.provenanceNote, rightsNotes: selected.rightsNotes, release: selected.release, acquiredAt: selected.acquiredAt, hash: selected.hash } : null,
     crop: !profile && wrap?.crop ? { ...wrap.crop, confidence: wrap.cropConfidence ?? 0, method: wrap.cropMethod ?? 'unknown' } : null,
     alternates: all.map(x => ({ id: x.id, kind: x.kind, authenticity: x.authenticity, width: x.width, height: x.height, pinned: x.pinned, template: x.generation?.template, discNumber: x.generation?.discNumber })), surfaceProvenance, generation, presentation

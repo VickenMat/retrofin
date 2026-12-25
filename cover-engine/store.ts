@@ -3,7 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { resolveSurface } from './artwork-policy.ts';
+import { resolveSurface, selectionSlot } from './artwork-policy.ts';
 import type { ArtworkKind, ArtworkRecord, Crop } from './types.ts';
 
 export class ArtworkStore {
@@ -156,11 +156,12 @@ export class ArtworkStore {
   select(mediaId: string, artworkId: string, pin = false, editionId?: string, replaceProtected = false) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE id=? AND media_id=?').get(artworkId, mediaId);
     if (!row) throw new Error('Artwork does not belong to media item');
-    const { kind } = JSON.parse(String(row.record)) as ArtworkRecord;
+    const record = JSON.parse(String(row.record)) as ArtworkRecord;
+    const kind = selectionSlot(record);
     const previous = this.selected(mediaId, kind, editionId);
-    const current = editionId ? previous : this.surface(mediaId, kind);
+    const current = editionId || kind !== record.kind ? previous : this.surface(mediaId, record.kind);
     if (current && current.id !== artworkId && (current.pinned || current.authenticity === 'verified_retail') &&
-      !(replaceProtected && current.kind === kind)) {
+      !(replaceProtected && selectionSlot(current) === kind)) {
       throw new Error('Selected artwork is protected');
     }
     // A savepoint also works inside the watched-import approval transaction.

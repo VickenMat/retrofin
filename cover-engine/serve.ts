@@ -39,6 +39,7 @@ const service = await startCoverServer({
     deviceId: process.env.COVER_ENGINE_JELLYFIN_DEVICE_ID,
     allowLoopbackFixture: localDevelopment && process.env.COVER_ENGINE_JELLYFIN_LOOPBACK_FIXTURE === '1'
   },
+  cacheRetentionHours: Number(process.env.COVER_ENGINE_CACHE_RETENTION_HOURS ?? 0),
   derivativeLimitMiB: Number(process.env.COVER_ENGINE_DERIVATIVE_LIMIT_MIB ?? 4096),
   publicOrigin: process.env.COVER_ENGINE_PUBLIC_ORIGIN,
   dataDirectory,

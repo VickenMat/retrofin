@@ -150,6 +150,7 @@ async function processingBenchmark(directory: string, count: number) {
   let engine = await worker('processing', directory, String(count));
   try {
     let headers = await session(engine.url);
+    await read(engine.url, '/v1/admin/generation/policy', headers, { bulk: true });
     const idleState = await idle(engine);
     const adminTimes: number[] = [];
     const frontendTimes: number[] = [];

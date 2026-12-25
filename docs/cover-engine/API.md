@@ -102,7 +102,8 @@ The v1 manifest retains its existing fields and media access checks. `textures.i
 
 | Operation | Behavior |
 | --- | --- |
-| `GET /v1/admin/overview` | Catalog totals by type, per-surface coverage, job counts and recent activity, scoped Jellyfin status, process metrics and tracked storage. SQLite size excludes uncheckpointed WAL bytes. |
+| `GET /v1/admin/overview` | Catalog totals, advertised Jellyfin posters, approved titles, per-surface coverage, recent activity, resource metrics and deduplicated storage by artwork status. SQLite size excludes uncheckpointed WAL bytes. |
+| `GET` and `POST /v1/admin/generation/policy` | Read or change the persistent `{ "bulk": boolean }` setting. Bulk generation is disabled until an administrator enables it. Existing single-title operations and the explicit five-title pilot remain available. |
 | `GET /v1/admin/library/catalog` | Twenty-four catalog titles per page. Filters include `q`, `libraryId`, `mediaType`, `primaryGenre`, `edition`, `region`, `caseFormat`, `provenance`, `pinned`, `complete`, `reviewStatus` and `sort`. `view=ids` returns up to 2,000 IDs and the full match count. |
 | `GET /v1/admin/wanted` | Accepts `issue=generated\|resolution\|aspect\|edition\|unconfirmed\|failed`. Existing usable and authentic coverage views remain available. |
 | `POST /v1/admin/wanted/ignore` | Use `kind: "item"` to suppress or restore all warnings of the given scope on a selected title. An issue name can be used as the scope for non-missing warnings. |
