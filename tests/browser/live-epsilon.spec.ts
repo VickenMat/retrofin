@@ -55,7 +55,7 @@ test('Dune approves independent surfaces, revises an open case and matches its s
     await page.addInitScript(()=>localStorage.setItem('retrofin:settings',JSON.stringify({autoRotate:false,launchMode:'full'})));
     await page.goto(root);
     await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.locator('[data-settings-category="Profile"]').click();
+    await page.locator('[data-settings-category="Account & server"]').click();
     await page.getByLabel('Jellyfin server address').fill(fixture.url);
     await page.getByLabel('Username',{exact:true}).fill('fixture-viewer');
     await page.getByLabel('Password',{exact:true}).fill('fixture-password');
@@ -81,7 +81,7 @@ test('Dune approves independent surfaces, revises an open case and matches its s
     await approve('disc','#63518d');
     await approve('back','#364860');
     await page.locator('.detail-more > summary').click();
-    await page.getByText('Case artwork',{exact:true}).click();
+    await page.locator('.artwork-review > summary').click();
     await page.getByRole('button',{name:'Refresh case artwork'}).click();
     await expect(back).not.toHaveAttribute('src',before!);
     await expect(page.locator('[data-surface-state="insert"]')).toContainText('Approved');

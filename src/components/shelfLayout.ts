@@ -5,7 +5,7 @@ export function shelfInsets(track: HTMLElement): number {
 
 /** Fit complete items into a shelf. Fractional CSS pixels can differ by layout engine. */
 export function shelfCapacity(width: number, itemWidth: number, gap: number, maximum = Infinity): number {
-  if (itemWidth <= 0) return 1;
+  if (!Number.isFinite(itemWidth) || itemWidth <= 0) return 1;
   return Math.max(1, Math.min(maximum, Math.floor((width + gap + 0.01) / (itemWidth + gap))));
 }
 

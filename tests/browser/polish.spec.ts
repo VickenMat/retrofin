@@ -118,14 +118,14 @@ test('settings have one heading and accessible category selection at desktop and
   await page.setViewportSize({width:390,height:844});
   const select=page.getByRole('combobox',{name:'Settings category'});
   await expect(select).toBeVisible();
-  await select.selectOption('RetroFin animations');
+  await select.selectOption('Playback');
   await expect(page.locator('[data-launch-mode]')).toBeVisible();
   await page.locator('[data-launch-mode]').selectOption('full');
   await page.goto('/#night-drive');
   await expect(page.locator('.case-interaction')).toBeVisible();
   await expect(page.getByRole('button',{name:'Inspect case',exact:true})).toHaveCount(0);
   await expect(page.locator('.viewer-panel [data-open-case]')).toHaveCount(1);
-  await expect(page.getByRole('group',{name:'Inspect case edges'})).toBeVisible();
+  await expect(page.getByRole('group',{name:'Inspect case edges'})).toHaveCount(0);
   await page.locator('[data-launch]').click();
   const dialog=page.getByRole('dialog',{name:'Disc Launch demo'});
   await expect(dialog).toHaveCSS('--launch-duration','5290ms');

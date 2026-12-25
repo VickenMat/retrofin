@@ -38,9 +38,9 @@ test('library grouping, wall, filters, sorting, focus restoration and preference
 
 test('home order and performance preset persist',async({page})=>{
  await page.goto('/');await page.getByRole('button',{name:'Settings',exact:true}).click();
- await page.locator('[data-settings-category="Home"]').click();await page.locator('[data-home-move="live"][data-direction="up"]').click();
+ await page.locator('[data-settings-category="Browsing"]').click();await page.locator('[data-home-move="live"][data-direction="up"]').click();
  await page.locator('[data-home-remove="libraries"]').click();
- await page.locator('[data-settings-category="Performance"]').click();await page.locator('[data-performance-preset]').selectOption('performance');
+ await page.locator('[data-settings-category="Performance & storage"]').click();await page.locator('[data-performance-preset]').selectOption('performance');
  await page.reload();await expect(page.locator('#app')).toHaveAttribute('data-preset','performance');
  await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Home'}).click();
  await expect(page.locator('.browse-row').evaluateAll(rows=>rows.map(row=>row.getAttribute('data-shelf')))).resolves.toEqual(['continue','movies','live','series']);

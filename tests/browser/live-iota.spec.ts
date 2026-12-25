@@ -43,13 +43,14 @@ test('the selected DVD has connected exterior planes and a separate moving latch
     })
   ));
   expect(Object.values(planes).every(([transform,visibility])=>transform!=='none'&&visibility==='visible')).toBeTruthy();
-  await page.getByRole('button',{name:'Tilt case up'}).click();
+  await expect(page.locator('.case-tilt')).toHaveCount(0);
+  await pose.press('ArrowUp');
   await expect(stage.locator('.viewer-rotator')).toHaveAttribute('style',/--case-pitch: -20deg/);
   await expect(stage.locator('.viewer-top')).toHaveCSS('background-image',/gradient/);
-  await page.getByRole('button',{name:'Tilt case down'}).click();
-  await page.getByRole('button',{name:'Tilt case down'}).click();
+  await pose.press('ArrowDown');
+  await pose.press('ArrowDown');
   await expect(stage.locator('.viewer-rotator')).toHaveAttribute('style',/--case-pitch: 20deg/);
-  await page.getByRole('button',{name:'Level case'}).click();
+  await pose.press('Home');
   await pose.focus();
   for(let angle=0;angle<360;angle+=15)await pose.press('ArrowRight');
   await expect(stage).toHaveAttribute('data-rear-half','false');
@@ -58,4 +59,5 @@ test('the selected DVD has connected exterior planes and a separate moving latch
   await expect(stage.locator('.case-lid .lid-latch')).toBeAttached();
   await expect(stage.locator('.viewer-outer .tray-latch')).toBeAttached();
   await expect(stage.locator('.lid-liner .case-insert')).toBeAttached();
+  await expect(stage.locator('.lid-liner .booklet-colophon')).toContainText('DVD');
 });

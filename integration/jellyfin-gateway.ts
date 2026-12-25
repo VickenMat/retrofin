@@ -205,7 +205,11 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           const job=active.posters??=new PosterPreparation(catalog);
           if(posterCommand){
             const input=await read(req);
-            send(res,200,await job.command(text(input.action),text(input.library),active.lifetime.signal,()=>active!.images.busy));
+            if(input.action==='limit'){
+              try{catalog.setPosterBudget(Number(input.limit));}
+              catch(error){if(error instanceof RangeError)throw new CatalogError(400,error.message);throw error;}
+              send(res,200,job.snapshot());
+            }else send(res,200,await job.command(text(input.action),text(input.library),active.lifetime.signal,()=>active!.images.busy));
           }else send(res,200,job.snapshot());
           return;
         }

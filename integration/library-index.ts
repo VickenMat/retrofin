@@ -27,6 +27,7 @@ export function libraryChunk(payload:Json):LibraryChunk {
 }
 
 export class LibraryIndex {
+  private groups?:Map<string,{label:string;rows:LibraryRow[]}>;
   private grouping?:LibraryRow[];
   readonly ordered:LibraryRow[];
   readonly total:number;
@@ -37,8 +38,8 @@ export class LibraryIndex {
       throw new CatalogError(409,'The Jellyfin library changed while it was being indexed. Retry to show every title.');
     }
   }
-  private genres():LibraryRow[]{
-    if(this.grouping)return this.grouping;
+  private genreGroups(){
+    if(this.groups)return this.groups;
     const groups=new Map<string,{label:string;rows:LibraryRow[]}>();
     for(const row of this.ordered){
       const label=primaryGenre(row);
@@ -47,16 +48,24 @@ export class LibraryIndex {
       if(!group){group={label,rows:[]};groups.set(key,group);}
       group.rows.push(row);
     }
-    this.grouping=[...groups.values()].sort((a,b)=>nameOrder.compare(a.label,b.label)).flatMap(({rows})=>
-      rows.sort((a,b)=>nameOrder.compare(a.SortName as string||a.Name,b.SortName as string||b.Name)||a.Id.localeCompare(b.Id)));
-    return this.grouping;
+    this.groups=new Map([...groups].sort(([,a],[,b])=>nameOrder.compare(a.label,b.label)));
+    for(const {rows} of this.groups.values()){
+      rows.sort((a,b)=>nameOrder.compare(a.SortName as string||a.Name,b.SortName as string||b.Name)||a.Id.localeCompare(b.Id));
+    }
+    return this.groups;
   }
-  page(start:number,size:number,grouped:boolean){
-    const rows=grouped?this.genres():this.ordered;
+  preview(limit:number){
+    const groups=this.genreGroups();
+    return {rows:[...groups.values()].flatMap(group=>group.rows.slice(0,limit)),start:0,continued:undefined,
+      genres:[...groups].map(([id,{label,rows}])=>({id,label,total:rows.length}))};
+  }
+  page(start:number,size:number,grouped:boolean,primary=''){
+    const rows=primary?this.genreGroups().get(primary)?.rows??[]:
+      grouped?(this.grouping??=[...this.genreGroups().values()].flatMap(group=>group.rows)):this.ordered;
     const first=Math.min(start,Math.max(0,Math.ceil(rows.length/size)-1)*size);
     const prior=rows[first-1], current=rows[first];
     const continued=grouped&&prior&&current&&primaryGenre(prior).toLocaleLowerCase()===primaryGenre(current).toLocaleLowerCase();
-    return {rows:rows.slice(first,first+size),start:first,continued:continued?primaryGenre(current):undefined};
+    return {rows:rows.slice(first,first+size),start:first,total:rows.length,continued:continued?primaryGenre(current):undefined};
   }
 }
 

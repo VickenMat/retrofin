@@ -52,7 +52,7 @@ test('custom library labels and restricted access apply to navigation, the wall 
 test('Home sections can be removed, restored, added, moved and reset',async({page})=>{
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.locator('[data-settings-category="Home"]').click();
+  await page.locator('[data-settings-category="Browsing"]').click();
   await page.getByRole('button',{name:'Remove Continue Watching'}).click();
   await page.getByRole('button',{name:'Add Continue Watching'}).click();
   await page.getByRole('button',{name:'Add Recently Added (Shows)'}).click();
@@ -62,7 +62,7 @@ test('Home sections can be removed, restored, added, moved and reset',async({pag
   await page.reload();
   await expect(page.getByRole('heading',{name:'Recently Added (Shows)'})).toBeVisible();
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.locator('[data-settings-category="Home"]').click();
+  await page.locator('[data-settings-category="Browsing"]').click();
   await page.getByRole('button',{name:'Reset to defaults'}).click();
   await expect(page.locator('.home-order-list li').first()).toContainText('Your Collection');
   await expect(page.locator('.home-order-list li').nth(1)).toContainText('Continue Watching');

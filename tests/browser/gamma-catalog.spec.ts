@@ -4,7 +4,7 @@ import {startJellyfinFixture} from '../../integration/jellyfin-fixture';
 async function openConnection(page:Page){
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.locator('[data-settings-category="Profile"]').click();
+  await page.locator('[data-settings-category="Account & server"]').click();
   await expect(page.getByRole('heading',{name:'Jellyfin connection'})).toBeVisible();
 }
 async function credentials(page:Page,address:string,password='fixture-password'){

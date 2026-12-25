@@ -64,6 +64,9 @@ export class CatalogClient {
     this.hits++;
     return hit.value as CatalogPage;
   }
+  indexFreshFor(params:URLSearchParams):number{
+    return (this.cache.get('/library-index?'+params)?.expires??0)-Date.now();
+  }
   private read<T>(path:string,signal:AbortSignal,refresh=false):Promise<T>{
     const hit=this.cache.get(path);
     if(!refresh&&hit&&hit.expires>Date.now()){
@@ -85,7 +88,7 @@ export class CatalogClient {
     while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
   }
   rememberIndex(params:URLSearchParams,page:CatalogPage){this.remember('/library-index?'+params,page);}
-  posterPreparation(signal:AbortSignal,input?:{action:string;library:string}){
+  posterPreparation(signal:AbortSignal,input?:{action:string;library?:string;limit?:number}){
     return this.request<PosterStatus>('/poster-preparation',signal,input);
   }
   session(){return this.request<CatalogSession|null>('/session');}

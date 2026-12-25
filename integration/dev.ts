@@ -54,8 +54,9 @@ async function importLocalReference(): Promise<void> {
 }
 try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
 const catalogRoot=resolve(process.env.RETROFIN_CATALOG_DATA??'.cover-engine-data');
+const cacheLimit=Number(process.env.RETROFIN_POSTER_CACHE_MAX_MIB??512);
 let catalogCache:CatalogCache|undefined;
-try{catalogCache=new CatalogCache(resolve(catalogRoot,'catalog-cache'));}
+try{catalogCache=new CatalogCache(resolve(catalogRoot,'catalog-cache'),[128,256,512].includes(cacheLimit)?cacheLimit:512);}
 catch{console.warn('Persistent catalog cache is unavailable. Continuing in memory.');}
 let sessionStore:CatalogSessions|undefined;
 try{sessionStore=new CatalogSessions(resolve(catalogRoot,'catalog-sessions'));}

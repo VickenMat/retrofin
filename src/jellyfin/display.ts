@@ -27,12 +27,17 @@ export class ConnectedDisplay {
   filters=false;
   scope:BrowseScope={home:true};
   start=0;
+  genreOverview=true;
+  genrePreviewSize=30;
+  defaultGroup='genre';
+  defaultSize:CatalogPageSize=100;
+  backgroundPrefetch=true;
   private nav?:AbortController;
   private prefetch?:AbortController;
   private neighbors?:AbortController;
   private neighborTimer=0;
   private readonly diskSyncs=new Set<string>();
-  private readonly gallery=new Map<string,{start:number;controls:CatalogControls}>();
+  private readonly gallery=new Map<string,{start:number;controls:CatalogControls;overview:boolean}>();
   private window?:{library:string;page:CatalogPage;start:number;until:number};
   private paging?:AbortController;
   private facetRequest?:AbortSignal;
@@ -47,7 +52,8 @@ export class ConnectedDisplay {
   }
   get pageSize():CatalogPageSize{
     const key=this.preferenceKey(this.scope.library);
-    return catalogPageSize(key?localStorage.getItem('retrofin:page-size:'+key):undefined);
+    const saved=key?localStorage.getItem('retrofin:page-size:'+key):null;
+    return saved?catalogPageSize(saved):this.defaultSize;
   }
   setPageSize(size:CatalogPageSize):void{
     const key=this.preferenceKey(this.scope.library);
@@ -57,6 +63,7 @@ export class ConnectedDisplay {
   jump(start:number):void{
     if(!this.indexed||!this.page?.index?.complete)return;
     const size=this.pageSize;
+    this.genreOverview=false;
     this.start=Math.max(0,Math.min(Math.floor(start/size)*size,(Math.ceil(this.page.total/size)-1)*size));
     this.load(this.scope,false);
   }
@@ -102,6 +109,7 @@ export class ConnectedDisplay {
     this.pending=false;
     this.controls=defaultControls();
     this.start=0;
+    this.genreOverview=true;
   }
   failure(error:unknown):void{
     this.pending=false;
@@ -133,19 +141,19 @@ export class ConnectedDisplay {
     this.paging?.abort();
     this.paging=undefined;
     this.resetGenres();
-    if(reset&&previouslyIndexed&&previous)this.gallery.set(previous,{start:this.start,controls:{...this.controls}});
+    if(reset&&previouslyIndexed&&previous)this.gallery.set(previous,{start:this.start,controls:{...this.controls},overview:this.genreOverview});
     if(reset&&!previouslyIndexed&&this.scope.library&&this.scope.organize&&this.page&&
       Object.entries(this.controls).every(([key,value])=>key==='group'?value==='genre':value===defaultControls()[key as keyof CatalogControls])){
       this.window={library:this.scope.library,page:this.page,start:this.start,until:Date.now()+15_000};
     }
     if(reset){
-      this.controls={...defaultControls(),sort:scope.organize?'name':defaultSort,group:scope.organize?'genre':''};this.start=0;this.filters=false;
+      this.controls={...defaultControls(),sort:scope.organize?'name':defaultSort,group:scope.organize?this.defaultGroup:''};this.start=0;this.filters=false;this.genreOverview=true;
       this.page=undefined;this.facets=undefined;
     }
     this.scope=scope;
     if(reset&&this.indexed){
       const remembered=this.gallery.get(scope.library!);
-      if(remembered){this.controls=remembered.controls;this.start=remembered.start;}
+      if(remembered){this.controls=remembered.controls;this.start=remembered.start;this.genreOverview=remembered.overview;}
     }
     const request=new AbortController();
     this.nav=request;
@@ -206,18 +214,24 @@ export class ConnectedDisplay {
   }
 
   private prefetchMovies():void{
-    if(!this.session?.libraryIndex)return;
+    if(!this.session?.libraryIndex||!this.backgroundPrefetch)return;
     const library=this.session.libraries.find(entry=>entry.kind==='movies'&&!entry.mixed);
     if(!library||this.prefetch)return;
-    const size=catalogPageSize(localStorage.getItem('retrofin:page-size:'+(library.preferenceKey??library.id)));
-    const params=new URLSearchParams({start:'0',...defaultControls(),group:'genre',library:library.id,size:String(size)});
+    const stored=localStorage.getItem('retrofin:page-size:'+(library.preferenceKey??library.id));
+    const size=stored?catalogPageSize(stored):this.defaultSize;
+    const params=new URLSearchParams({start:'0',...defaultControls(),group:this.defaultGroup,library:library.id,size:String(size)});
+    if(this.defaultGroup==='genre')params.set('overview',String(this.genrePreviewSize));
     const cached=this.client.cachedItems(params,true);
-    if(cached&&cached.source!=='disk'&&!cached.index?.stale)return;
+    if(cached&&cached.source!=='disk'&&!cached.index?.stale&&this.client.indexFreshFor(params)>4000)return;
     const controller=new AbortController();
     this.prefetch=controller;
     const seed=new URLSearchParams(params);
     seed.set('partial','1');
     const prepare=async()=>{
+      if(cached){
+        if(this.client.indexFreshFor(params)<4000)await this.client.libraryIndex(seed,controller.signal);
+        if(cached.source!=='disk'&&!cached.index?.stale)return;
+      }
       const initial=cached??await this.client.libraryIndex(seed,controller.signal);
       const page=cached??(initial.index?.complete&&initial.source==='upstream'?initial:await this.client.libraryIndex(params,controller.signal));
       if(!(page.index?.stale||page.source==='disk'&&!this.diskSyncs.has(library.id)))return;
@@ -239,7 +253,8 @@ export class ConnectedDisplay {
 
   private loadIndex(request:AbortController,entering:boolean):void{
     const params=this.params({size:String(this.pageSize)});
-    const initial=this.start===0;
+    if(this.genreOverview&&this.controls.group==='genre')params.set('overview',String(this.genrePreviewSize));
+    const initial=this.start===0&&!this.controls.primary;
     const cached=this.client.cachedItems(params,true);
     const seedParams=new URLSearchParams(params);
     seedParams.set('partial','1');
@@ -255,7 +270,14 @@ export class ConnectedDisplay {
       this.track(page.items);
       if(previous===page)return;
       if(previous?.index?.complete&&page.index?.complete&&previous.index.start===page.index.start&&
-        previous.total===page.total&&JSON.stringify(previous.items)===JSON.stringify(page.items))return;
+        previous.total===page.total&&JSON.stringify(previous.genres)===JSON.stringify(page.genres)&&
+        previous.items.length===page.items.length&&previous.items.every((item,index)=>{
+          const next=page.items[index]!;
+          return item.id===next.id&&item.poster===next.poster&&item.watched===next.watched&&item.favorite===next.favorite&&
+            item.title===next.title&&item.media?.genre===next.media?.genre&&item.media?.runtime===next.media?.runtime&&
+            item.media?.year===next.media?.year&&item.media?.rating===next.media?.rating&&
+            item.media?.communityRating===next.media?.communityRating&&item.media?.criticRating===next.media?.criticRating;
+        }))return;
       this.update();
     };
     // Render again on a route change even when its cached page object is unchanged.
@@ -272,6 +294,7 @@ export class ConnectedDisplay {
       if(request.signal.aborted)return;
       present(complete);
       this.prefetchNeighbor(params,complete);
+      this.prefetchOrganization(params,request.signal);
       const library=this.scope.library!;
       const diskSync=complete.source==='disk'&&!this.diskSyncs.has(library);
       if(complete.index?.complete&&(complete.index.stale||diskSync)){
@@ -301,8 +324,21 @@ export class ConnectedDisplay {
     });
   }
 
+  private prefetchOrganization(params:URLSearchParams,signal:AbortSignal):void{
+    if(!this.backgroundPrefetch||this.start!==0||this.controls.primary)return;
+    const alternate=new URLSearchParams(params);
+    const genre=this.controls.group!=='genre';
+    alternate.set('group',genre?'genre':'');
+    if(genre)alternate.set('overview',String(this.genrePreviewSize));
+    else alternate.delete('overview');
+    if(this.client.cachedItems(alternate,true))return;
+    window.setTimeout(()=>{
+      if(!signal.aborted)void this.client.libraryIndex(alternate,signal).catch(()=>{});
+    },850);
+  }
+
   private prefetchNeighbor(params:URLSearchParams,page:CatalogPage):void{
-    if(page.next===null||!page.index?.complete||page.index.stale)return;
+    if(!this.backgroundPrefetch||page.next===null||!page.index?.complete||page.index.stale||page.genres)return;
     this.neighbors?.abort();
     window.clearTimeout(this.neighborTimer);
     const controller=new AbortController();
@@ -369,6 +405,14 @@ export class ConnectedDisplay {
       if(this.paging===request)this.paging=undefined;
     }
   }
+  enterPrimaryGenre(id:string):void{
+    this.genreOverview=false;
+    this.apply({...this.controls,primary:id,group:'',sort:'name',direction:'asc'});
+  }
+  showGenres():void{
+    this.genreOverview=true;
+    this.apply({...this.controls,primary:'',group:'genre',sort:'name',direction:'asc'});
+  }
   enterGenre(id:string,sort:string):void{
     this.controls={...defaultControls(),genreId:id,sort};
     this.start=0;
@@ -400,9 +444,11 @@ export class ConnectedDisplay {
   observeGenres(root:HTMLElement,view:View,features:FeatureShelf,layout:()=>void,hold:()=>()=>void):void{
     this.resetGenres();
     const slots=root.querySelectorAll<HTMLElement>('[data-catalog-row]');
+    const focused=root.querySelector<HTMLElement>('[data-catalog-row]:focus-within');
     const surfaceData=this.page?.index;
     const size=Number(root.querySelector<HTMLElement>('[data-theta-library]')?.dataset.rowSize)||12;
-    const blocks=new Map(catalogGroupBlocks(this.page?.items??[],view,this.controls,surfaceData,size).map(block=>[block.id,block]));
+    const maxRows=Number(root.querySelector<HTMLElement>('[data-theta-library]')?.dataset.genreMax)||5;
+    const blocks=new Map(catalogGroupBlocks(this.page?.items??[],view,this.controls,surfaceData,size,this.page?.genres,maxRows).map(block=>[block.id,block]));
     this.renderGenre=slot=>{
       const surface=slot.querySelector<HTMLElement>('[data-genre-items]')!;
       const block=blocks.get(slot.dataset.catalogRow!);
@@ -423,8 +469,9 @@ export class ConnectedDisplay {
         }
       }
       if(changed)layout();
-    },{rootMargin:'280px 0px'});
+    },{rootMargin:this.backgroundPrefetch?'520px 0px':'80px 0px'});
     slots.forEach(slot=>this.observer!.observe(slot));
+    if(focused)this.ensureGenre(focused);
     if(this.indexed)return;
     let initial=true;
     if(view==='showcase'&&!slots.length)return;

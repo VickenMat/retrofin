@@ -38,7 +38,7 @@ test('authentic Spectre textures, physical case faces and preserved navigation',
   await expect(page.locator('.case-open')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Back to library'}).click();await expect(shelf).toBeFocused();
-  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.locator('[data-settings-category="TV Mode"]').click();await page.locator('[data-presentation-mode]').selectOption('tenfoot');await page.getByRole('button',{name:'Home',exact:true}).click();await shot(page,'ten-foot-mode');
+  await page.getByRole('button',{name:'Settings',exact:true}).click();await page.locator('[data-settings-category="Accessibility & controls"]').click();await page.locator('[data-presentation-mode]').selectOption('tenfoot');await page.getByRole('button',{name:'Home',exact:true}).click();await shot(page,'ten-foot-mode');
   const frameIntervals=await page.evaluate(()=>new Promise<number[]>(resolve=>{const samples:number[]=[];let previous=0;const frame=(now:number)=>{if(previous)samples.push(now-previous);previous=now;if(samples.length<60)requestAnimationFrame(frame);else resolve(samples);};requestAnimationFrame(frame);}));
   const sorted=[...frameIntervals].sort((a,b)=>a-b);
   const metrics={initialReadyMs,caseReadyMs,idleRequests,frameMedianMs:sorted[30],frameP95Ms:sorted[57],requestCount:requests.length,transferBytes:requests.reduce((sum,r)=>sum+r.bytes,0),requests,heapBytes:await page.evaluate(()=>('memory' in performance ? (performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize : null))};

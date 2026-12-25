@@ -7,8 +7,8 @@ async function connect(page:Page,url:string){
   await page.goto('/');
   await page.getByRole('button',{name:'Settings',exact:true}).click();
   const categories=page.getByRole('combobox',{name:'Settings category'});
-  if(await categories.isVisible())await categories.selectOption({label:'Profile'});
-  else await page.locator('[data-settings-category="Profile"]').click();
+  if(await categories.isVisible())await categories.selectOption({label:'Account & server'});
+  else await page.locator('[data-settings-category="Account & server"]').click();
   await page.getByLabel('Jellyfin server address').fill(url);
   await page.getByLabel('Username',{exact:true}).fill('fixture-viewer');
   await page.getByLabel('Password',{exact:true}).fill('fixture-password');

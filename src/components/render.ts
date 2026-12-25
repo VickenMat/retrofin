@@ -155,6 +155,8 @@ export function episodeRows(item: Title, seasonNumber: number): string {
       </div>
       ${item.connected&&episode.id?`<button data-native-item="${escapeHtml(episode.id)}" aria-label="Open ${escapeHtml(episode.title)} in Jellyfin">Open in Jellyfin</button>`:
       `<button data-episode="${index}" aria-label="${verb} ${escapeHtml(episode.title)} demo"><span aria-hidden="true">▶</span> ${verb}</button>`}
+      ${mediaActions(episode.title,(item.connected&&episode.id?mediaActionLink(episode.id):
+        `<button data-menu-episode="${index}">${verb} demo</button>`)+'<button data-show-media-info>Media information</button>',Boolean(item.connected))}
     </article>`;
   }).join('');
 }
@@ -165,9 +167,11 @@ function seasonsView(item: Title, seasonNumber: number): string {
     <div class="section-title-row"><h2 id="season-heading">Seasons & episodes</h2>
       <select data-season aria-label="Choose season">${item.seasons.map(s=>`<option value="${s.number}" ${s.number===seasonNumber?'selected':''}>Season ${s.number}</option>`).join('')}</select>
     </div>
-    <div class="season-cases">${item.seasons.map(s=>`<button class="season-case ${s.number===seasonNumber?'active':''}" data-season-card="${s.number}" aria-pressed="${s.number===seasonNumber}">
+    <div class="season-cases">${item.seasons.map(s=>`<div class="season-entry"><button class="season-case ${s.number===seasonNumber?'active':''}" data-season-card="${s.number}" aria-pressed="${s.number===seasonNumber}">
       <span class="season-case-art ${item.format==='DVD'?'season-dvd':''}" style="${artPosition(item)}">${mediaImage(s.artwork) ? `<img draggable="false" src="${escapeHtml(mediaImage(s.artwork)!)}" alt="" loading="lazy"/>` : ''}</span>
-      <span>Season ${s.number}</span></button>`).join('')}
+      <span>Season ${s.number}</span></button>
+      ${mediaActions('Season '+s.number,`<button data-menu-season="${s.number}">View episodes</button>`+
+        (item.connected&&s.id?mediaActionLink(s.id):'')+'<button data-show-case-art>Case artwork</button>',Boolean(item.connected))}</div>`).join('')}
     </div>
     <div class="episode-list" aria-label="Season ${seasonNumber} episodes">${episodeRows(item,seasonNumber)}</div>
   </section>`;
@@ -210,7 +214,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   return `<section class="viewer-panel" aria-label="Physical case viewer">
     <div class="viewer-stage beta-tabletop floating-case ${staticView?'case-static':''}" style="${styles}">
       <div class="viewer-floor" aria-hidden="true"></div>
-      <div class="case-interaction" tabindex="0" role="button" aria-label="${escapeHtml(item.name)} case" aria-pressed="${isOpen}">
+      <div class="case-interaction" tabindex="0" role="button" aria-describedby="case-controls-help" aria-label="${escapeHtml(item.name)} case" aria-pressed="${isOpen}">
         <div class="viewer-mount"><div class="viewer-rotator ${isOpen?'is-open':''}" aria-hidden="true">
           <div class="viewer-case ${shellType(format)} ${item.kind==='series'?'series-box':''} ${wrapUrl?'has-wrap':''} ${approvedFront?'has-authentic':''} ${back?'has-auth-back':''} ${spine?'has-auth-spine':''} ${interior?'has-auth-interior':''}">
             <div class="viewer-back"><div class="back-art" style="${artPosition(item)}"><div class="back-image"></div>
@@ -222,7 +226,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
             <div class="viewer-interior"><div class="tray-ring"></div><div class="disc-hub"></div>
               <div class="disc" style="${artPosition(item)}"><strong class="basic-disc-label">${escapeHtml(item.name)}</strong>${disc?`<img draggable="false" class="authentic-disc" src="${escapeHtml(disc)}" alt="" decoding="async">`:''}</div>
             </div>
-            <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
+            <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber,false,format)}</div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':caseLabel(format)}</div>
               ${cover(item,front,true)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
             </div>
@@ -237,11 +241,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
       </div>
     </div>
     <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button>
-      ${staticView?'':`<div class="case-tilt" role="group" aria-label="Inspect case edges">
-        <button data-case-tilt="-20" aria-label="Tilt case up" title="Tilt up">↑</button>
-        <button data-case-tilt="0" aria-label="Level case" title="Level case">•</button>
-        <button data-case-tilt="20" aria-label="Tilt case down" title="Tilt down">↓</button>
-      </div>`}</div>
+      <span class="sr-only" id="case-controls-help">Use a pointer, touch or the direction keys to inspect the case. Press Enter to open and Escape to leave the viewer.</span></div>
   </section>`;
 }
 
@@ -251,12 +251,22 @@ function externalLink(value?:string):string|null {
   catch{return null;}
 }
 
-export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true, catalog?:{editions?:CatalogEdition[];edition?:string;resume?:CatalogCard['resume'];playback?:boolean}): string {
+function mediaActions(title:string,actions:string,connected:boolean):string{
+  const unavailable=connected?`<p class="media-menu-unavailable">Favorites, watched status, playlists and collections can be changed in Jellyfin with a permitted account.</p>`:
+    '<p class="media-menu-unavailable">Playlists and collections require a connected library.</p>';
+  return `<details class="media-menu"><summary aria-label="Actions for ${escapeHtml(title)}" title="More actions"><span aria-hidden="true">⋯</span></summary>
+    <div class="media-menu-body">${actions}${unavailable}</div></details>`;
+}
+function mediaActionLink(id:string,label='Open in Jellyfin'):string{
+  return `<button type="button" data-menu-native="${escapeHtml(id)}">${label}</button>`;
+}
+
+export function detailView(item: Title, seasonNumber: number, angle: number, isOpen: boolean, staticView: boolean, _launchMode: string, override?: Format, wrapUrl?: string, cropBounds = {backEnd:47.36,spineEnd:52.64}, previewFront?:string | null, permittedTitle?:(item:Title)=>boolean, preferPoster=true, catalog?:{editions?:CatalogEdition[];edition?:string;resume?:CatalogCard['resume'];playback?:boolean},backdropQuality='balanced',caseMaterial='auto'): string {
   const format=displayFormat(item,override);
   const fictional=mediaArtIds.includes(item.id);
   const info=fictional||item.id==='local-reference'?demoDetails(item):null;
   const people=item.people??info?.cast??[];
-  const [backdrop,...fallbacks]=mediaBackdrops(item,previewFront,preferPoster);
+  const [backdrop,...fallbacks]=backdropQuality==='off'?[]:mediaBackdrops(item,previewFront,preferPoster,backdropQuality);
   const edition=catalog?.editions?.find(option=>option.id===catalog.edition);
   const genres=[...new Set([item.genre,...(item.genres??[])].filter(Boolean))].join(' / ');
   const logo=mediaImage(item.logo);
@@ -274,9 +284,16 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
   ].filter((entry):entry is [string,string]=>Boolean(entry[1]));
   const providers=item.providerLinks?.flatMap(provider=>{const url=externalLink(provider.url);return url?[`<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(provider.name)}</a>`]:[];})??[];
   const resume=resumeEntry(item);
+  const remaining=item.kind==='movie'&&item.runtimeMs?item.runtimeMs-(catalog?.resume?.positionMs??resume?.request.positionMs??0):0;
+  const finish=remaining>0?new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'}).format(Date.now()+remaining):'';
+  const primaryAction=item.connected?(catalog?.playback?`<button data-menu-action="catalog-launch">${catalog.resume?'Resume':'Play'} in Jellyfin</button>`:''):
+    `<button data-menu-action="launch">${resume?'Resume':'Play'} demo</button>`;
+  const actionTrailer=trailer?`<a href="${escapeHtml(trailer)}" target="_blank" rel="noopener noreferrer">Trailer</a>`:
+    fictional?'<button data-menu-action="trailer">Trailer demo</button>':'';
+  const localState=item.connected?'':`<button data-menu-action="favorite" aria-pressed="false">Favorite</button><button data-menu-action="watched" aria-pressed="false">Watched</button>`;
   const extras=item.features??info?.extras??[];
   const related=item.connected?[]:relatedTitles(item,undefined,value=>(item.kind!=='series'||value.kind==='series')&&Boolean(permittedTitle?.(value)??true));
-  return `<main id="main" class="detail polish-detail screening-detail ${item.connected?'connected-detail':''} ${item.kind==='series'?'series-detail':'movie-detail'}" style="${artPosition(item)}">
+  return `<main id="main" class="detail polish-detail screening-detail ${item.connected?'connected-detail':''} ${item.kind==='series'?'series-detail':'movie-detail'}" data-case-material="${escapeHtml(caseMaterial)}" data-backdrop-quality="${escapeHtml(backdropQuality)}" style="${artPosition(item)}">
     <div class="detail-background" aria-hidden="true">${backdrop?`<img src="${escapeHtml(backdrop)}" data-backdrops="${escapeHtml(JSON.stringify(fallbacks))}" alt="" draggable="false" decoding="async"/>`:''}</div>
     <button class="back-link" data-back>← <span>Back to library</span></button>
     <div class="detail-grid">
@@ -287,6 +304,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         <div class="detail-metadata">${[item.year||'',item.rating,item.runtime].filter(Boolean).map(value=>`<span>${escapeHtml(String(value))}</span>`).join('')}
           ${item.communityRating===undefined?'':`<span aria-label="Community rating ${item.communityRating.toFixed(1)} out of 10">★ ${item.communityRating.toFixed(1)}</span>`}
           ${item.criticRating===undefined?'':`<span aria-label="Critic rating ${item.criticRating} percent">${item.criticRating}% critics</span>`}
+          ${finish?`<span title="Estimated if started now">Finishes around ${escapeHtml(finish)}</span>` : ''}
         </div>
         <div class="detail-actions">
           ${item.connected?`${catalog?.playback?`<button class="play-button" data-catalog-launch>▶ ${catalog.resume?'Resume':'Play'} in Jellyfin</button>`: ''}<button class="secondary-button" data-native-item="${escapeHtml(item.id)}">Open in Jellyfin</button>`:
@@ -294,6 +312,9 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
           ${trailer?`<a class="secondary-button" href="${escapeHtml(trailer)}" target="_blank" rel="noopener noreferrer">Trailer</a>`:fictional?'<button class="secondary-button" data-trailer>Trailer <small>demo</small></button>':''}
           ${item.connected?'':`<button class="secondary-button" data-favorite aria-pressed="false">♡ <span>Favorite</span></button>
           <button class="secondary-button" data-watched aria-pressed="false">✓ <span>Watched</span></button>`}
+          ${mediaActions(item.name,primaryAction+actionTrailer+localState+
+            '<button data-show-media-info>Media information</button><button data-show-case-art>Case artwork</button>'+
+            (item.connected?mediaActionLink(item.id):''),Boolean(item.connected))}
         </div>
         ${resume?.episode?`<p class="detail-resume">${escapeHtml(resume.episode)}${resume.remaining?` · ${escapeHtml(resume.remaining)} left`:''}</p>`:''}
         ${catalog?.resume?`<p class="detail-resume">${catalog.resume.progress}% watched</p>`: ''}
@@ -302,7 +323,7 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
         ${item.tagline?`<p class="detail-tagline">${escapeHtml(item.tagline)}</p>`: ''}
         ${item.synopsis?item.synopsis.length>420?`<details class="detail-synopsis"><summary>Synopsis</summary><p class="synopsis">${escapeHtml(item.synopsis)}</p></details>`:`<p class="synopsis">${escapeHtml(item.synopsis)}</p>`:''}
         ${credits.length?`<dl class="screening-credits">${credits.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`:''}
-        <details class="detail-more"><summary>More actions and media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
+        <details class="detail-more"><summary>Media information</summary><dl class="screening-credits">${specs.map(([label,value])=>`<div><dt>${label}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>
           ${providers.length?`<div class="provider-links">${providers.join('')}</div>`:''}
           ${artworkDetails(item)}
           ${item.connected?'<details class="artwork-review" data-artwork-review><summary>Case artwork</summary><p data-artwork-note role="status"></p><dl>'+(['front','spine','back','disc','insert'] as const).map(surface=>'<div><dt>'+surface+'</dt><dd data-surface-state="'+surface+'">Fallback</dd></div>').join('')+'</dl><button data-artwork-refresh>Refresh case artwork</button></details>':''}
@@ -329,21 +350,23 @@ export function detailView(item: Title, seasonNumber: number, angle: number, isO
 export function settingsView(material: string, light: number, accent: string, caseSize: number, density: number, animation: number, launchMode: string, staticView: boolean, overrides: Record<string, Format>, wrapTitle: string | null, mode = 'desktop', crop = {backEnd:47.36,spineEnd:52.64}, category?: string): string {
 
   const cards: Record<string, string> = {};
-  if (!category || category === 'RetroFin appearance') cards.material = `<section class="settings-card"><h3>Library atmosphere</h3><p>Change the shelf material and light that frame your cases.</p><label>Shelf material<select data-setting="material">${['theme','walnut','oak','black','metal'].map(value => `<option value="${value}" ${material === value ? 'selected' : ''}>${value==='theme'?'Theme default':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><label>Ambient lighting <output>${light}%</output><input type="range" min="0" max="100" value="${light}" data-setting="light"/></label><label>Accent color<input type="color" value="${escapeHtml(accent || '#c9a36c')}" data-setting="accent"/></label></section>`;
-  if (!category || category === 'Display') cards.presentation = `<section class="settings-card"><h3>Case presentation</h3><p>Control the size and spacing of your physical collection.</p><label>Case size <output>${caseSize}%</output><input type="range" min="80" max="120" value="${caseSize}" data-setting="caseSize"/></label><label>Library density <output>${density}%</output><input type="range" min="80" max="120" value="${density}" data-setting="density"/></label></section>`;
-  if (!category || category === 'RetroFin animations') {
+  if (!category || category === 'Appearance') cards.material = `<section class="settings-card"><h3>Library atmosphere</h3><p>Change the shelf material and light that frame your cases.</p><label>Shelf material<select data-setting="material">${['theme','walnut','oak','black','metal'].map(value => `<option value="${value}" ${material === value ? 'selected' : ''}>${value==='theme'?'Theme default':value[0].toUpperCase()+value.slice(1)}</option>`).join('')}</select></label><label>Ambient lighting <output>${light}%</output><input type="range" min="0" max="100" value="${light}" data-setting="light"/></label><label>Accent color<input type="color" value="${escapeHtml(accent || '#c9a36c')}" data-setting="accent"/></label></section>`;
+  if (!category || category === 'Browsing') cards.presentation = `<section class="settings-card"><h3>Case presentation</h3><p>Control the size and spacing of your physical collection.</p><label>Case size <output>${caseSize}%</output><input type="range" min="80" max="120" value="${caseSize}" data-setting="caseSize"/></label><label>Shelf spacing <output>${density}%</output><input type="range" min="80" max="120" value="${density}" data-setting="density" aria-label="Shelf spacing"/></label></section>`;
+  if (!category || category === 'Accessibility & controls') {
     cards.motion = `<section class="settings-card"><h3>Motion</h3>
       <label>Animation intensity <output>${animation}%</output><input type="range" min="0" max="100" value="${animation}" data-setting="animation"/></label>
       <label class="checkbox-setting"><input type="checkbox" data-static ${staticView?'checked':''}/> Static case view</label>
     </section>`;
+  }
+  if (!category || category === 'Playback') {
     cards.launch = `<section class="settings-card"><h3>Disc Launch</h3><label>Animation<select data-launch-mode><option value="off" ${launchMode === 'off' ? 'selected' : ''}>Disabled</option><option value="quick" ${launchMode === 'quick' ? 'selected' : ''}>Quick · 2.8 seconds</option><option value="full" ${launchMode === 'full' ? 'selected' : ''}>Cinematic · 5.3 seconds</option></select></label></section>`;
   }
-  if (!category || category === 'Artwork') {
+  if (!category || category === 'Advanced') {
     const titleChoices = titlesForSettings.slice(0,200).map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
     cards.overrides = `<section class="settings-card"><h3>Case overrides</h3><p>Choose a presentation for titles with known packaging preferences.</p><label>Title<select data-override-title><option value="">Choose a title</option>${titleChoices}</select></label><label>Case type<select data-override-format><option value="auto">Automatic</option><option value="DVD">Black DVD</option><option value="Blu-ray">Blue Blu-ray</option><option value="UHD">Black UHD</option></select></label><p class="setting-status">${Object.keys(overrides).length} manual override${Object.keys(overrides).length === 1 ? '' : 's'}</p></section>`;
     cards.wrap = `<section class="settings-card wrap-settings"><h3>Local full-wrap test</h3><p>Choose a title and a local image to preview in this browser session.</p><label>Title<select data-wrap-title><option value="">Choose a title</option>${titlesForSettings.slice(0,200).map(item => `<option value="${escapeHtml(item.id)}" ${wrapTitle === item.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select></label><label>Full-wrap image<input type="file" accept="image/png,image/jpeg,image/webp" data-wrap-file/></label><span class="setting-status">Back · spine · front layout</span><label>Back edge (%)<input type="number" min="30" max="60" step="0.01" value="${crop.backEnd}" data-crop="backEnd"/></label><label>Spine edge (%)<input type="number" min="32" max="70" step="0.01" value="${crop.spineEnd}" data-crop="spineEnd"/></label></section>`;
   }
-  if (!category || category === 'TV Mode') cards.television = `<section class="settings-card"><h3>Presentation mode</h3><p>Select desktop or television viewing independently of screen resolution.</p><label>Interface scale<select data-presentation-mode><option value="desktop" ${mode==='desktop'?'selected':''}>Desktop</option><option value="tenfoot" ${mode==='tenfoot'?'selected':''}>10-Foot Mode</option></select></label><p>Directional controls work in both modes. A connected gamepad can suggest 10-Foot Mode until you choose a mode manually.</p></section>`;
+  if (!category || category === 'Accessibility & controls') cards.television = `<section class="settings-card"><h3>Presentation mode</h3><p>Select desktop or television viewing independently of screen resolution.</p><label>Interface scale<select data-presentation-mode><option value="desktop" ${mode==='desktop'?'selected':''}>Desktop</option><option value="tenfoot" ${mode==='tenfoot'?'selected':''}>10-Foot Mode</option></select></label><p>Directional controls work in both modes. A connected gamepad can suggest 10-Foot Mode until you choose a mode manually.</p></section>`;
   return Object.values(cards).join('');
 }
 import { titles as titlesForSettings } from '../data/media.ts';

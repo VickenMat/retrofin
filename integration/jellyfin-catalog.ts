@@ -77,7 +77,7 @@ export class JellyfinCatalog {
       libraries.push({id,name,kind,preferenceKey:createHash('sha256').update([serverId,userId,raw].join(':')).digest('hex').slice(0,32),customArtwork:this.image(view,'Primary',id,'cover'),mixed:['mixed','folders','unknown',''].includes(text(view.CollectionType).toLowerCase())});
     }
     if(capabilities.has('live'))libraries.push({id:'live',name:'Live TV',kind:'live'});
-    this.session={version,account,libraries,playback:capabilities.has('plays')};
+    this.session={version,account,serverAddress:wire.base.href,libraries,playback:capabilities.has('plays')};
   }
   private remember(raw:string,type:string,scope?:string):string{
     const lookup=type+':'+raw;
@@ -156,7 +156,7 @@ export class JellyfinCatalog {
     const runtimeLabel=series&&type==='Series'&&number(raw.ChildCount)?`${raw.ChildCount} seasons`:runtime(raw.RunTimeTicks);
     const remaining=duration>position&&position?Math.ceil((duration-position)/60000):0;
     const media:Title={id:item,sortName:cleanDisplayName(text(raw.SortName))||undefined,posterRatio:direct?number(raw.PrimaryImageAspectRatio):poster?1.78:undefined,name:type==='Episode'?cleanDisplayName(text(raw.SeriesName))||title:title,kind:series?'series':'movie',year:number(raw.ProductionYear)??0,
-      runtime:runtimeLabel,rating:text(raw.OfficialRating),genre:genres[0]??'',genres,format,kicker:'',palette:'',mark:'',art:'',shelf:'',
+      runtime:runtimeLabel,runtimeMs:duration||undefined,rating:text(raw.OfficialRating),genre:genres[0]??'',genres,format,kicker:'',palette:'',mark:'',art:'',shelf:'',
       synopsis:text(raw.Overview,8000),tagline:detail?strings(raw.Taglines,1)[0]:undefined,premiereDate:date(raw.PremiereDate),dateAdded:date(raw.DateCreated),dateEpisodeAdded:date(raw.DateLastMediaAdded),
       datePlayed:date(user.LastPlayedDate),studio:text(records(raw.Studios)[0]?.Name),studios:records(raw.Studios).map(value=>text(value.Name)).filter(Boolean),
       resolution:number(raw.Height)??number(streams.find(value=>value.Type==='Video')?.Height),communityRating:number(raw.CommunityRating),criticRating:number(raw.CriticRating),
@@ -325,8 +325,16 @@ export class JellyfinCatalog {
     canonical.sort();
     const key=createHash('sha256').update(canonical.toString()).digest('hex');
     const started=performance.now();
-    const grouped=query.get('group')==='genre', partial=query.get('partial')==='1'&&start===0;
+    const grouped=query.get('group')==='genre', partial=query.get('partial')==='1'&&start===0&&!query.get('primary');
     const refresh=query.get('refresh')==='1';
+    const primary=text(query.get('primary'),140).toLocaleLowerCase();
+    const preview=grouped&&!primary?Number(query.get('overview')??0):0;
+    if(!Number.isInteger(preview)||preview<0||preview>160)throw new CatalogError(400,'Choose a valid genre preview size.');
+    const windowFor=(index:LibraryIndex)=>{
+      if(preview)return {...index.preview(preview),total:index.total};
+      return {...index.page(start,size,grouped,primary),genres:undefined};
+    };
+    const verificationKey=[grouped,primary,preview].join(':');
     const defaultIndex=canonical.toString()===new URLSearchParams({
       collapseBoxSetItems:'false',includeItemTypes:'Movie',parentId:parent,recursive:'true',sortBy:'SortName',sortOrder:'Ascending'
     }).toString();
@@ -376,10 +384,10 @@ export class JellyfinCatalog {
       if(restored){
         this.diskIndexes.set(key,restored);
         while(this.diskIndexes.size>2)this.diskIndexes.delete(this.diskIndexes.keys().next().value!);
-        const window=restored.page(start,size,grouped);
+        const window=windowFor(restored);
         const rows=partial?window.rows.slice(0,18):window.rows;
-        if(await this.verifyIndexWindow(key,restored,rows,parent,window.start,grouped,signal)){
-          if(rows.length<window.rows.length)return this.indexPage(rows,restored.total,window.start,size,false,parent,'disk',started,window.continued);
+        if(await this.verifyIndexWindow(key,restored,rows,parent,window.start,verificationKey,signal)){
+          if(rows.length<window.rows.length)return this.indexPage(rows,window.total,window.start,size,false,parent,'disk',started,window.continued);
           index=restored;source='disk';
         }else{
           this.diskIndexes.delete(key);
@@ -388,10 +396,10 @@ export class JellyfinCatalog {
       }
     }
     if(source==='upstream'&&index&&!refresh){
-      const window=index.page(start,size,grouped);
+      const window=windowFor(index);
       const rows=partial?window.rows.slice(0,18):window.rows;
-      if(await this.verifyIndexWindow(key,index,rows,parent,window.start,grouped,signal)){
-        if(rows.length<window.rows.length)return this.indexPage(rows,index.total,window.start,size,false,parent,'memory',started,window.continued);
+      if(await this.verifyIndexWindow(key,index,rows,parent,window.start,verificationKey,signal)){
+        if(rows.length<window.rows.length)return this.indexPage(rows,window.total,window.start,size,false,parent,'memory',started,window.continued);
         source='memory';
       }else{
         this.indexes.delete(key);
@@ -404,8 +412,9 @@ export class JellyfinCatalog {
       else return this.indexPage(first.items,first.total,0,size,false,parent,source,started);
     }else if(source==='upstream')index=await complete(signal);
     if(!index)index=await complete(signal);
-    const window=index.page(start,size,grouped);
-    const page=this.indexPage(window.rows,index.total,window.start,size,true,parent,source,started,window.continued);
+    const window=windowFor(index);
+    const page=this.indexPage(window.rows,window.total,window.start,size,true,parent,source,started,window.continued);
+    page.genres=window.genres;
     if(page.index&&Date.now()-index.refreshedAt>=300_000)page.index.stale=true;
     return page;
   }
@@ -418,11 +427,11 @@ export class JellyfinCatalog {
       timing:{retrievalMs:Math.round(read-started),normalizationMs:Math.round(performance.now()-read)}};
   }
 
-  private verifyIndexWindow(key:string,index:LibraryIndex,rows:LibraryRow[],parent:string,start:number,grouped:boolean,signal:AbortSignal){
+  private verifyIndexWindow(key:string,index:LibraryIndex,rows:LibraryRow[],parent:string,start:number,projection:string,signal:AbortSignal){
     let windows=this.verifiedWindows.get(index);
     if(!windows){windows=new Map();this.verifiedWindows.set(index,windows);}
     const verified=windows;
-    const windowKey=[start,rows.length,grouped].join(':');
+    const windowKey=[start,rows.length,projection].join(':');
     if((verified.get(windowKey)??0)>Date.now())return Promise.resolve(true);
     return this.windowReads.read([key,index.refreshedAt,windowKey].join(':'),signal,async active=>{
       const allowed=await this.validateIndexRows(rows,parent,active);
@@ -758,15 +767,16 @@ export class JellyfinCatalog {
     return {mime,data,etag,expires:Date.now()+60_000};
   }
   posterStats(){return this.persistent?.posterStats(this.persistenceScope);}
+  setPosterBudget(limit:number){this.persistent?.setPosterBudget(this.persistenceScope,limit);}
   async posterPlan(library:string,signal:AbortSignal){
-    const urls:string[]=[];
+    const urls=new Map<string,string>();
     for(let start=0;;start+=500){
       const page=await this.libraryIndex(new URLSearchParams({library,start:String(start),size:'500'}),signal);
       if(page.total>4000)throw new CatalogError(400,'Poster preparation is limited to 4,000 movies.');
-      for(const card of page.items)urls.push(card.poster?.split('/').at(-1)??'');
+      for(const card of page.items)urls.set(card.id,card.poster?.split('/').at(-1)??'');
       if(page.next===null||page.next<=start)break;
     }
-    return urls;
+    return [...urls.values()];
   }
 
   async artwork(id:string,signal:AbortSignal,requestedWidth?:number,preferWebp=false):Promise<RawImage>{
@@ -777,7 +787,7 @@ export class JellyfinCatalog {
     const thumbnail=width<=320&&image.type!=='Logo'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
     const webp=thumbnail&&preferWebp;
     const verify=(active:AbortSignal)=>thumbnail?this.verifyPoster(entry!,active):this.verifyImage(image,active);
-    const variant=id+':'+width+':'+(webp?'webp':'default');
+    const variant=[image.raw,image.tag,image.type,image.index,width,webp?'webp':'default'].join(':');
     const cached=this.imageCache.get(variant);
     if(cached&&cached.expires>Date.now()){
       await verify(signal);

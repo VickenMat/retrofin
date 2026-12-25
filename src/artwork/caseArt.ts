@@ -27,17 +27,18 @@ export function caseArt(item:Title, season?:Season, manifest?:ArtworkManifest) {
   };
 }
 
-export function mediaBackdrops(item:Title, previewFront?:string | null, preferPoster=false):string[] {
+export function mediaBackdrops(item:Title, previewFront?:string | null, preferPoster=false,quality='high'):string[] {
   const poster=[mediaImage(previewFront??undefined),caseArt(item).front];
   const still=fixtureIds.includes(item.id)?`/art/backdrops/${item.id}.webp`:null;
+  const width=quality==='balanced'?640:1280;
   return [...new Set([
-    mediaImage(item.backdrop),
-    mediaImage(item.alternateBackdrop),
+    mediaThumbnail(item.backdrop,width),
+    mediaThumbnail(item.alternateBackdrop,width),
     ...(preferPoster?[...poster,still]:[still,...poster])
   ].filter((url):url is string=>Boolean(url)))];
 }
 
-export function mediaThumbnail(value:string|undefined,width:96|192|320|640):string|undefined {
+export function mediaThumbnail(value:string|undefined,width:96|192|320|640|1280):string|undefined {
   const url=mediaImage(value);
   return url&&/^\/catalog-api\/art\/[a-f0-9-]{36}$/.test(url)?url+'?w='+width:url??undefined;
 }

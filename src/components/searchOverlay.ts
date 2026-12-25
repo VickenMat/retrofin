@@ -7,6 +7,7 @@ export class SearchOverlay {
   private timer=0;
   private request?:AbortController;
   private previousFocus?:HTMLElement;
+  private previousScroll?:{left:number;top:number};
   private revision=0;
   private viewport?:VisualViewport;
   constructor(private root:HTMLElement,private lookup:(value:string,signal:AbortSignal)=>Promise<SearchHit[]>,
@@ -22,6 +23,7 @@ export class SearchOverlay {
     if(!form||!input)return;
     const active=document.activeElement;
     this.previousFocus=active instanceof HTMLElement&&this.root.contains(active)?active:undefined;
+    this.previousScroll={left:window.scrollX,top:window.scrollY};
     this.viewport=window.visualViewport??undefined;
     this.viewport?.addEventListener('resize',this.resize);
     form.hidden=false;
@@ -35,7 +37,11 @@ export class SearchOverlay {
     this.viewport?.removeEventListener('resize',this.resize);
     this.viewport=undefined;
     const returnTo=this.previousFocus?.isConnected?this.previousFocus:this.root.querySelector<HTMLElement>('[data-search]');
-    if(restore)returnTo?.focus({preventScroll:true});
+    if(restore){
+      returnTo?.focus({preventScroll:true});
+      if(this.previousScroll)window.scrollTo({...this.previousScroll,behavior:'instant'});
+    }
+    this.previousScroll=undefined;
     this.previousFocus=undefined;
   }
   private resize=()=>{

@@ -1,0 +1,145 @@
+/* The search input occupies the navigation bar. Only the suggestions extend below it. */
+#app .site-header .header-search:not([hidden]) {
+  inset:auto clamp(100px,11vw,175px) auto auto;
+  top:calc((var(--kappa-header-height,64px) - 40px) / 2);
+  z-index:5;
+  width:min(380px,calc(100vw - 230px));
+  padding:0;
+  background:none;
+  border:0;
+  box-shadow:none;
+  overflow:visible;
+}
+#app .site-header .header-search input {
+  height:40px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:7px;
+  box-shadow:0 4px 14px #0004;
+}
+#app .site-header .header-search #search-suggestions {
+  position:absolute;
+  inset:calc(100% + 8px) 0 auto;
+  max-height:var(--search-available,70dvh);
+  padding:7px;
+  background:var(--surface);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:8px;
+  box-shadow:0 10px 24px #0006;
+}
+#app[data-mode="tenfoot"] .site-header { --kappa-header-height:86px; }
+@media(max-width:700px) {
+  #app .site-header .header-search:not([hidden]) { top:4px; right:112px; width:calc(100vw - 124px); }
+  #app .site-header .header-search #search-suggestions { right:-98px; }
+}
+#app [data-genre-anchor] { scroll-margin-top:calc(var(--kappa-header-height,64px) + 14px); }
+#app [data-theta-library] .catalog-genre-slot .shelf-heading:has(.view-all) { justify-content:space-between; }
+#app :is(.genre-jump select,[data-poster-budget]) {
+  min-height:34px;
+  max-width:12rem;
+  padding:5px 8px;
+  border:1px solid var(--line);
+  border-radius:5px;
+  color:var(--text);
+  background:var(--control);
+}
+#app :is(.shelf-track,.wall-track).view-spine .media-card {
+  --art-height:calc(var(--case-width) * var(--media-case-ratio,1.407) * 1.12);
+}
+#app [data-theta-library][data-row-view="spine"] .catalog-genre-placeholder {
+  min-height:calc(var(--genre-case-width) * 1.576 + 63px);
+}
+#app .view-spine .spine-print.long { font-size:clamp(7px,.78vw,11px); }
+#app .view-spine .spine-title span { overflow-wrap:normal; }
+#app .detail-actions :is(button,a,.media-menu > summary) {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  min-height:42px;
+  font:inherit;
+  font-weight:650;
+  text-decoration:none;
+  line-height:1.2;
+}
+#app .detail-actions .play-button { font-weight:750; }
+#app .media-menu { position:relative; display:inline-block; flex:none; }
+#app .media-menu > summary {
+  list-style:none;
+  display:grid;
+  place-items:center;
+  min-width:42px;
+  min-height:36px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--control);
+  color:var(--text);
+  cursor:pointer;
+}
+#app .media-menu > summary::-webkit-details-marker { display:none; }
+#app .media-menu > summary:hover { border-color:var(--accent); }
+#app .media-menu[open] { z-index:12; }
+#app .media-menu-body {
+  display:grid;
+  gap:3px;
+  position:absolute;
+  z-index:2;
+  inset:calc(100% + 5px) 0 auto auto;
+  min-width:min(230px,72vw);
+  padding:7px;
+  background:var(--surface);
+  color:var(--text);
+  border:1px solid var(--line);
+  border-radius:8px;
+  box-shadow:0 8px 22px #0007;
+}
+#app .media-menu-body :is(button,a) {
+  border:0;
+  border-radius:4px;
+  background:transparent;
+  color:var(--text);
+  justify-content:flex-start;
+  text-align:left;
+  padding:7px 9px;
+}
+#app .media-menu-body :is(button,a):hover { background:var(--control); }
+#app .media-menu-unavailable { margin:3px 7px 6px; font-size:.78rem; line-height:1.4; color:var(--muted); }
+#app .season-entry { display:flex; align-items:end; gap:3px; }
+#app .season-entry .media-menu-body { inset:auto auto calc(100% + 5px) 0; }
+#app .connected-detail .detail-background img {
+  object-fit:contain;
+  object-position:left top;
+  filter:none;
+  transform:none;
+}
+#app .connected-detail .detail-background::after {
+  background:linear-gradient(90deg,#10121714 12%,#10121728 34%,#101217d9 66%,#101217ed 100%),
+    linear-gradient(0deg,#101217 0%,transparent 50%);
+}
+#app .detail[data-backdrop-quality="off"] .detail-background { display:none; }
+#app .detail[data-case-material="dvd"] .viewer-case { --shell-plastic:#191d20; --shell-light:#3a4146; --shell-dark:#0c0f12; }
+#app .detail[data-case-material="bluray"] .viewer-case { --shell-plastic:#155077; --shell-light:#4884a4; --shell-dark:#0c2943; }
+#app .detail[data-case-material="uhd"] .viewer-case { --shell-plastic:#121518; --shell-light:#343a40; --shell-dark:#090b0d; }
+#app .beta-tabletop .viewer-case .disc-hub {
+  box-shadow:inset 0 0 0 2px #7c89944f,0 0 0 1px #000b;
+}
+#app .beta-tabletop .viewer-case :is(.viewer-top,.viewer-bottom,.viewer-outer) {
+  border-radius:4px 3px;
+}
+@media(max-width:780px){
+  #app .connected-detail .detail-background::after {
+    background:linear-gradient(180deg,transparent 3%,#10121788 23%,#101217f5 55%);
+  }
+}
+/* Use the same disc until the deck occludes it. Ease the climb before lining up with the slot. */
+#app .launch-moving-disc { animation-name:kappa-flight; }
+@keyframes kappa-flight {
+  0%,27% { transform:rotateX(37deg) rotateZ(-7deg) scale(.9); }
+  33% { transform:translate(2%,-12%) rotateX(38deg) rotateZ(-4deg) scale(.9); }
+  44% { transform:translate(33%,-62%) rotateX(46deg) rotateZ(8deg) scale(.9); }
+  56% { transform:translate(150%,-78%) rotateX(58deg) rotateZ(24deg) scale(.9); }
+  68% { transform:translate(292%,-3%) rotateX(74deg) rotateZ(18deg) scale(.89); }
+  75% { transform:translate(316%,45%) rotateX(79deg) rotateZ(12deg) scale(.88); }
+  94%,100% { transform:translate(316%,93%) rotateX(81deg) rotateZ(12deg) scale(.88); }
+}
+#app .catalog-page-context { color:var(--muted); margin-inline-end:6px; }

@@ -15,6 +15,7 @@ import './styles/epsilon.css';
 import './styles/zeta.css';
 import './styles/theta.css';
 import './styles/iota.css';
+import './styles/kappa.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -74,13 +75,17 @@ function clearDetailHint():void{
 function scheduleDetailHint(card:HTMLElement):void{
   const id=card.dataset.open;
   const image=card.querySelector<HTMLImageElement>('.authentic-front,.spine-fragment');
-  if(!id||!connected.get(id)?.media||state.selected||detailHint?.id===id||
+  if(!settings.backgroundPrefetch||!id||!connected.get(id)?.media||state.selected||detailHint?.id===id||
     image&&(!image.complete||!image.naturalWidth))return;
   clearDetailHint();
   const controller=new AbortController();
   const timer=window.setTimeout(()=>{
     if(!card.isConnected||state.selected)return;
     void connected.client.detail(id,controller.signal).catch(()=>{});
+    if(connected.session?.coverArtwork){
+      const size=settings.preset==='performance'?640:1280;
+      void artworkClient.getConnectedManifest(id,size,controller.signal,artworkClient.edition(id),false).catch(()=>{});
+    }
   },300);
   detailHint={id,timer,controller};
 }
@@ -308,15 +313,29 @@ async function loadDetailArtwork(id: string): Promise<void> {
 }
 const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const validView = (value: string | null): value is View => ['cover','spine','showcase'].includes(value || '');
-const saved = (() => { try { return JSON.parse(localStorage.getItem('retrofin:settings') || '{}') as Record<string, unknown>; } catch { return {}; } })();
+const saved = (() => {
+  try{
+    const value=JSON.parse(localStorage.getItem('retrofin:settings')||'{}');
+    return value&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
+  }catch{return {};}
+})();
 const clamp = (value: unknown, min: number, max: number, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const connectedHint='retrofin:connected';
+const rememberedServerKey='retrofin:jellyfin-address';
 const homeKey='retrofin:home:'+JSON.stringify(['local','demo']);
 const storedHome=(()=>{try{return JSON.parse(localStorage.getItem(homeKey)??'null') as unknown;}catch{return null;}})();
 const storedLibraries={movies:saved.moviesPrefs,series:saved.seriesPrefs,...(saved.libraryPrefs && typeof saved.libraryPrefs==='object' ? saved.libraryPrefs : {})} as Record<string,unknown>;
 const libraryPrefs=new Map<string,LibraryPrefs>();
-const settings = {
+function readSettings(saved:Record<string,unknown>){return {
   customCategoryArtwork:saved.customCategoryArtwork===true,
+  defaultGroup:saved.defaultGroup==='az'?'az':'genre',
+  defaultPageSize:catalogPageSize(saved.defaultPageSize),
+  maxGenreRows:Math.round(clamp(saved.maxGenreRows,1,5,5)),
+  backdropQuality:saved.backdropQuality==='high'||saved.backdropQuality==='off'?saved.backdropQuality:'balanced',
+  imageQuality:saved.imageQuality==='small'||saved.imageQuality==='large'?saved.imageQuality:'balanced',
+  backgroundPrefetch:saved.backgroundPrefetch!==false,
+  automaticPosters:saved.automaticPosters===true,
+  caseMaterial:['dvd','bluray','uhd'].includes(String(saved.caseMaterial))?String(saved.caseMaterial):'auto',
   material: ['theme','walnut','oak','black','metal'].includes(String(saved.material)) ? String(saved.material) : 'theme',
   light: clamp(saved.light, 0, 100, 60), accent: /^#[0-9a-fA-F]{6}$/.test(String(saved.accent)) ? String(saved.accent) : '',
   caseSize: clamp(saved.caseSize, 80, 120, 100), caseDensity: saved.caseDensity==='compact'||saved.caseDensity==='large'?saved.caseDensity:'comfortable', density: clamp(saved.density, 80, 120, 100), animation: clamp(saved.animation, 0, 100, 100),
@@ -338,15 +357,16 @@ const settings = {
     : {} as Record<string,string>,
   preset: ['performance','balanced','showcase'].includes(String(saved.preset)) ? String(saved.preset) as Preset : 'balanced' as Preset,
   overrides: (saved.overrides && typeof saved.overrides === 'object' && !Array.isArray(saved.overrides)) ? saved.overrides as Record<string, Format> : {} as Record<string, Format>,
-};
+};}
+const settings=readSettings(saved);
 const state = {
-  view: validView(localStorage.getItem('retrofin:view')) ? localStorage.getItem('retrofin:view') as View : settings.defaultView,
+  view: settings.defaultView,
   section: 'home' as Section, query: '', selected: null as string | null, season: 1, pose: initialPose(),
   staticView: motionQuery.matches || settings.staticView, scrollY: 0, favorite: new Set<string>(), watched: new Set<string>(),
   wrapTitle: null as string | null, wrapUrl: null as string | null, overrideTitle: '',
   focusedKey: null as string | null, collectionId: null as string | null, menuOpen: false, searchOpen:false,
   libraryId:null as string|null, homeOrder:homePreferences(storedHome,saved.homeOrder,saved.hiddenHome),
-  libraryPanel:null as LibraryPanel|null, wallStart:0, wallLimit:48, settingsCategory:'RetroFin appearance' as SettingsCategory
+  libraryPanel:null as LibraryPanel|null, wallStart:0, wallLimit:48, settingsCategory:'Appearance' as SettingsCategory
 };
 app.style.setProperty('--case-display-ratio',String(caseDisplayRatio));
 const connected=new ConnectedDisplay(updateConnected,expireConnected);
@@ -406,6 +426,7 @@ let collectionName='';
 let catalogDraft:CatalogControls|undefined;
 let demoDraft:LibraryPrefs|undefined;
 let connectedRail='';
+let primaryGenreLabel='';
 let categoryPosition:{library:string;top:number;focus:string|null}|undefined;
 let restoreCategory:typeof categoryPosition;
 let relatedFrom:string|undefined;
@@ -459,7 +480,7 @@ function currentPrefs():LibraryPrefs {
   let prefs=libraryPrefs.get(id);
   if(!prefs){
     const stored=storedLibraries[id];
-    prefs=stored?normalizePrefs(stored):{...defaultLibraryPrefs(),view:settings.defaultView,groupBy:['movies','series'].includes(state.section)?'genre':'none',sortBy:settings.defaultSort};
+    prefs=stored?normalizePrefs(stored):{...defaultLibraryPrefs(),view:settings.defaultView,groupBy:['movies','series'].includes(state.section)&&settings.defaultGroup==='genre'?'genre':'none',sortBy:settings.defaultSort};
     libraryPrefs.set(id,prefs);
   }
   prefs.view=state.view;
@@ -549,7 +570,18 @@ function catalogDefaultSort():string{
   return ({communityRating:'rating',criticRating:'critic',dateAdded:'added',dateShowAdded:'added',dateEpisodeAdded:'episodeAdded',
     datePlayed:'played',parentalRating:'parental',releaseDate:'premiere',runtime:'runtime'} as Partial<Record<SortBy,string>>)[settings.defaultSort]??'name';
 }
-function loadConnected(reset=true):void{guideRequest?.abort();navigationMetrics.mark('route');connected.load(connectedScope(),reset,catalogDefaultSort());}
+function syncBrowseSettings():void{
+  connected.defaultGroup=settings.defaultGroup==='genre'?'genre':'';
+  connected.defaultSize=settings.defaultPageSize;
+  connected.backgroundPrefetch=settings.backgroundPrefetch;
+  connected.genrePreviewSize=Math.min(160,Math.max(1,connectedRowFit())*settings.maxGenreRows);
+}
+function loadConnected(reset=true):void{
+  guideRequest?.abort();
+  syncBrowseSettings();
+  navigationMetrics.mark('route');
+  connected.load(connectedScope(),reset,catalogDefaultSort());
+}
 function observeConnectedGenres():void{
   if(state.selected||state.section==='settings')return;
   if(connected.engaged)connected.observeGenres(app,currentPrefs().view,features,layoutShelves,holdWallPosition);
@@ -557,6 +589,9 @@ function observeConnectedGenres():void{
 }
 function updateConnected():void{
   if(state.section==='settings'||state.selected)return;
+  // Preserve the decoded lead row through index enrichment when it still represents the same authorized titles.
+  const lead=app.querySelector<HTMLElement>('[data-theta-library] [data-catalog-row]');
+  const mountedLead=lead&&[...lead.querySelectorAll<HTMLElement>('[data-open]')].map(card=>card.dataset.open).join(',');
   const existingHome=connectedScope().home&&app.querySelector('[data-catalog-home] .room-wall');
   if(existingHome&&connected.home&&!connected.error){
     const template=document.createElement('template');
@@ -585,6 +620,23 @@ function updateConnected():void{
   const pageControl=current.hasAttribute('data-catalog-page')||current.hasAttribute('data-catalog-page-size')||current.hasAttribute('data-index-jump');
   const button=current.hasAttribute('data-catalog-order')?'[data-catalog-order]':null;
   renderContent();
+  if(lead&&mountedLead){
+    const next=app.querySelector<HTMLElement>('[data-theta-library] [data-catalog-row]');
+    const oldTrack=lead.querySelector('.shelf-track');
+    const nextTrack=next?.querySelector('.shelf-track');
+    if(next&&oldTrack&&nextTrack&&lead.dataset.catalogRow===next.dataset.catalogRow&&oldTrack.className===nextTrack.className&&
+        mountedLead===[...nextTrack.querySelectorAll<HTMLElement>('[data-open]')].map(card=>card.dataset.open).join(',')){
+      const fresh=[...nextTrack.querySelectorAll<HTMLImageElement>('img[data-poster-src]')];
+      const shown=[...oldTrack.querySelectorAll<HTMLImageElement>('img.authentic-front,img.spine-fragment')];
+      for(const [index,image] of fresh.entries()){
+        const previous=shown[index];
+        const source=image.dataset.posterSrc;
+        if(previous?.complete&&previous.naturalWidth&&source&&previous.getAttribute('src')?.split('?')[0]===source){
+          image.replaceWith(previous);
+        }
+      }
+    }
+  }
   if(current.matches('#main h1'))app.querySelector<HTMLElement>('#main h1')?.focus({preventScroll:true});
   else if(control&&Object.hasOwn(connected.controls,control))app.querySelector<HTMLElement>(`[data-catalog-control="${control}"]`)?.focus({preventScroll:true});
   else if(key){
@@ -612,16 +664,90 @@ function updateConnected():void{
     window.scrollTo({top:position.top,behavior:'instant'});
   }
 }
+const preferenceKeys=['theme','brand','material','caseMaterial','light','accent','caseSize','caseDensity','density','animation','launchMode',
+  'mode','staticView','autoRotate','autoOpen','hoverLift','instantFocus','posterBackground','defaultView','defaultSort','defaultGroup',
+  'defaultPageSize','maxGenreRows','preset','revolution','backdropQuality','imageQuality','backgroundPrefetch','customCategoryArtwork'] as const;
+function exportPreferences():void{
+  const preferences=Object.fromEntries(preferenceKeys.map(key=>[key,settings[key]]));
+  const link=document.createElement('a');
+  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,preferences,home:state.homeOrder},null,2)],{type:'application/json'}));
+  link.href=url;link.download='retrofin-settings.json';link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function importPreferences(file?:File):Promise<void>{
+  if(!file)return;
+  try{
+    if(file.size>32_768)throw new Error('Settings file is too large.');
+    const input=JSON.parse(await file.text()) as {version?:number;preferences?:Record<string,unknown>;home?:unknown};
+    if(input?.version!==1||!input.preferences||typeof input.preferences!=='object'||Array.isArray(input.preferences))throw new Error('Choose a RetroFin settings export.');
+    const values=Object.fromEntries(preferenceKeys.filter(key=>Object.hasOwn(input.preferences!,key)).map(key=>[key,input.preferences![key]]));
+    Object.assign(settings,readSettings({...settings,...values}));
+    state.view=settings.defaultView;
+    state.staticView=motionQuery.matches||settings.staticView;
+    state.homeOrder=homePreferences({version:2,sections:input.home});
+    saveSettings();saveHome();applySettings();renderContent();announce('Settings imported.');
+  }catch(error){showToast(error instanceof Error?error.message:'Could not import settings.');}
+}
+function kappaSettings(category:SettingsCategory):string{
+  const select=(label:string,key:string,value:string|number,choices:readonly (readonly [string|number,string])[])=>`<label>${label}<select data-kappa-setting="${key}">${choices.map(([id,text])=>`<option value="${id}" ${id===value?'selected':''}>${text}</option>`).join('')}</select></label>`;
+  const toggle=(label:string,key:string,checked:boolean)=>`<label><input type="checkbox" data-kappa-setting="${key}" ${checked?'checked':''}> ${label}</label>`;
+  if(category==='Browsing')return `<section class="settings-card"><h3>Organization</h3>
+    ${select('Default organization','defaultGroup',settings.defaultGroup,[['genre','Genre'],['az','A–Z']])}
+    ${select('Default titles per page','defaultPageSize',settings.defaultPageSize,[[100,'100'],[200,'200'],[500,'500']])}
+    ${select('Maximum shelves per genre','maxGenreRows',settings.maxGenreRows,[[1,'1'],[2,'2'],[3,'3'],[4,'4'],[5,'5']])}
+    <h3>Library names and photos</h3><div class="catalog-actions">${libraries.filter(library=>['movies','series'].includes(library.kind)).map(library=>
+      `<button data-settings-library="${escapeHtml(library.id)}">Edit ${escapeHtml(library.name)}</button>`).join('')}</div></section>`;
+  if(category==='Appearance')return `<section class="settings-card"><h3>Cases and backdrops</h3>
+    ${select('Case material preference','caseMaterial',settings.caseMaterial,[['auto','Match packaging'],['dvd','Black DVD'],['bluray','Blue Blu-ray'],['uhd','Black UHD']])}
+    ${select('Backdrop quality','backdropQuality',settings.backdropQuality,[['off','Off'],['balanced','Balanced'],['high','High']])}
+    <label><input type="checkbox" data-poster-background ${settings.posterBackground?'checked':''}> Use a poster when a backdrop is unavailable</label></section>`;
+  if(category==='Performance & storage')return `<section class="settings-card"><h3>Loading</h3>
+    ${select('Shelf image quality','imageQuality',settings.imageQuality,[['small','Low'],['balanced','Balanced'],['large','High']])}
+    ${toggle('Prefetch nearby shelves and details','backgroundPrefetch',settings.backgroundPrefetch)}</section>${posterPreparationCard()}`;
+  return '';
+}
+function changeKappaSetting(control:HTMLSelectElement):void{
+  const key=control.dataset.kappaSetting;
+  switch(key){
+    case 'defaultGroup': settings.defaultGroup=control.value==='az'?'az':'genre';break;
+    case 'defaultPageSize':settings.defaultPageSize=catalogPageSize(control.value);break;
+    case 'maxGenreRows':settings.maxGenreRows=Math.round(clamp(Number(control.value),1,5,5));break;
+    case 'caseMaterial':settings.caseMaterial=control.value;break;
+    case 'backdropQuality':settings.backdropQuality=control.value;break;
+    case 'imageQuality':settings.imageQuality=control.value;break;
+    case 'backgroundPrefetch':settings.backgroundPrefetch=(control as unknown as HTMLInputElement).checked;break;
+    case 'automaticPosters':void setAutomaticPosters((control as unknown as HTMLInputElement).checked);return;
+    default:return;
+  }
+  syncBrowseSettings();saveSettings();applySettings();
+}
+async function automaticPosterPreparation():Promise<void>{
+  const movie=connected.session?.posterPreparation&&connected.session.libraries.find(library=>library.kind==='movies'&&!library.mixed);
+  if(!movie)return;
+  try{await connected.client.posterPreparation(AbortSignal.timeout(6000),{action:'auto',library:movie.id});}
+  catch(error){if(error instanceof ConnectionError&&error.status===401&&connected.session)connected.failure(error);}
+}
+async function setAutomaticPosters(enabled:boolean):Promise<void>{
+  settings.automaticPosters=enabled;saveSettings();
+  if(enabled){await automaticPosterPreparation();await updatePosterPreparation();}
+  else if(connected.session?.posterPreparation){
+    if(app.querySelector('[data-poster-preparation]'))await updatePosterPreparation('cancel');
+    else await connected.client.posterPreparation(AbortSignal.timeout(6000),{action:'cancel'}).catch(()=>{});
+  }
+}
+
 function posterPreparationCard():string{
   if(!connected.session?.posterPreparation)return '';
   const movie=connected.session.libraries.find(library=>library.kind==='movies'&&!library.mixed);
   if(!movie)return '';
   return `<section class="settings-card" data-poster-preparation="${escapeHtml(movie.id)}">
     <h3>Shelf poster cache</h3>
-    <p>Preparation uses shelf-sized images. A 774-title library at 20 kB per poster uses about 15 MB. The shared poster limit is 48 MiB.</p>
+    <p>Store one shelf image per accessible title. A 774-title library at 20 kB per image uses about 15 MB.</p>
+    <label><input type="checkbox" data-kappa-setting="automaticPosters" ${settings.automaticPosters?'checked':''}> Prepare in the background when connected</label>
+    <label>Poster disk limit <select data-poster-budget disabled aria-label="Poster disk limit"></select></label>
     <p role="status" data-poster-progress>Checking local cache…</p>
     <div class="catalog-actions"><button data-poster-command="prepare">Prepare posters</button>
-    <button data-poster-command="pause" disabled>Pause</button><button data-poster-command="resume" disabled>Resume</button></div>
+    <button data-poster-command="pause" disabled>Pause</button><button data-poster-command="resume" disabled>Resume</button><button data-poster-command="cancel" disabled>Cancel</button></div>
   </section>`;
 }
 
@@ -629,16 +755,23 @@ function paintPosterPreparation(card:HTMLElement,value:PosterStatus):void{
   const active=value.status==='listing'||value.status==='running';
   const status=card.querySelector<HTMLElement>('[data-poster-progress]')!;
   const mb=(bytes:number)=>(bytes/1_000_000).toFixed(1)+' MB';
-  const counts=value.total?`${value.processed} of ${value.total} · ${value.cached} cached · ${value.missing} missing · ${value.failed} failed`:
-    active?'Checking authorized titles…':value.status==='paused'?'Preparation paused.':'Poster preparation is idle.';
-  status.textContent=[value.message||counts,value.store?`${value.store.entries} stored images · ${mb(value.store.storedBytes)}`:''].filter(Boolean).join(' · ');
+  const counts=value.total?`${value.processed} of ${value.total} checked · ${value.ready} unique titles ready · ${value.cached} cache hits · ${value.downloaded??value.ready-value.cached} downloaded · ${value.missing} missing · ${value.failed} failed`:
+    active?'Checking authorized titles…':value.status==='paused'?'Preparation paused.':value.status==='cancelled'?'Preparation cancelled.':'Poster preparation is idle.';
+  status.textContent=[value.message||(!active&&value.status==='cancelled'?'Preparation cancelled. '+counts:counts),value.store?`${value.store.variants??value.store.entries} stored variants · ${value.store.blobs??value.store.entries} unique files · ${mb(value.store.storedBytes)}`:''].filter(Boolean).join(' · ');
   card.querySelector<HTMLButtonElement>('[data-poster-command="prepare"]')!.disabled=active;
   card.querySelector<HTMLButtonElement>('[data-poster-command="pause"]')!.disabled=!active;
   card.querySelector<HTMLButtonElement>('[data-poster-command="resume"]')!.disabled=!['paused','error'].includes(value.status);
+  card.querySelector<HTMLButtonElement>('[data-poster-command="cancel"]')!.disabled=!active&&!['paused','error'].includes(value.status);
+  const budget=card.querySelector<HTMLSelectElement>('[data-poster-budget]')!;
+  if(value.store?.allowedMiB){
+    const actual=value.store.limitBytes/1024/1024;
+    budget.innerHTML=value.store.allowedMiB.map(limit=>`<option ${limit===actual?'selected':''} value="${limit}">${limit} MiB</option>`).join('');
+    budget.disabled=false;
+  }
   if(active)posterPoll=window.setTimeout(()=>void updatePosterPreparation(),1200);
 }
 
-async function updatePosterPreparation(action?:string):Promise<void>{
+async function updatePosterPreparation(action?:string,limit?:number):Promise<void>{
   window.clearTimeout(posterPoll);
   posterControlRequest?.abort();
   const card=app.querySelector<HTMLElement>('[data-poster-preparation]');
@@ -646,7 +779,7 @@ async function updatePosterPreparation(action?:string):Promise<void>{
   const request=new AbortController();
   posterControlRequest=request;
   try{
-    const value=await connected.client.posterPreparation(request.signal,action?{action,library:card.dataset.posterPreparation!}:undefined);
+    const value=await connected.client.posterPreparation(request.signal,action?{action,library:card.dataset.posterPreparation!,limit}:undefined);
     if(card.isConnected&&!request.signal.aborted)paintPosterPreparation(card,value);
   }catch(error){
     if(card.isConnected&&!request.signal.aborted){
@@ -658,11 +791,11 @@ async function updatePosterPreparation(action?:string):Promise<void>{
 function connectedMarkup():string{
   if(!connected.session)return '<main id="main"><div class="catalog-notice"><h1>Jellyfin session expired</h1><button data-section="settings" data-profile>Reconnect</button> <button data-catalog-disconnect>Open demo</button></div></main>';
   const library=currentLibrary();
-  const title=relatedFrom?'Related titles':state.query?'Search results':collectionName||library?.name||
+  const title=connected.controls.primary&&primaryGenreLabel?primaryGenreLabel:relatedFrom?'Related titles':state.query?'Search results':collectionName||library?.name||
     ({continue:'Continue Watching',favorites:'Favorites',movies:'Movies',series:'TV Shows','added-movies':'Recently Added (Movies)','added-series':'Recently Added (Shows)'} as Record<string,string>)[connectedRail||state.section]||'Library';
   const html=connectedScope().home?catalogHome({...connected.session,libraries},connected.home,state.homeOrder,state.view,state.focusedKey,features,settings.customCategoryArtwork):
     catalogLibrary({name:title,library,page:connected.page,facets:connected.facets,controls:connected.controls,view:currentPrefs().view,focus:state.focusedKey,
-      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,draft:catalogDraft,rail:connectedScope().rail??'',search:Boolean(state.query),pageSize:connected.indexed?connected.pageSize:undefined,rowFit:connected.indexed?connectedRowFit():undefined,error:connected.error});
+      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,draft:catalogDraft,rail:connectedScope().rail??'',search:Boolean(state.query),pageSize:connected.indexed?connected.pageSize:undefined,rowFit:connected.indexed?connectedRowFit():undefined,error:connected.error,maxGenreRows:settings.maxGenreRows});
   const status=connected.error&&connectedScope().home?`<div class="catalog-notice" role="alert">${escapeHtml(connected.error)} <button data-catalog-retry>Retry</button></div>`
     :'<p class="catalog-source">Jellyfin · read-only</p>';
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
@@ -678,16 +811,21 @@ function expireConnected():void{
   leaveCase();
   savedBrowse=undefined;
   libraries=[];
-  state.section='settings';state.settingsCategory='Profile';
+  state.section='settings';state.settingsCategory='Account & server';
   history.replaceState({},'',location.pathname);
   render();
 }
 function activateConnection(session:CatalogSession):void{
   categoryPosition=restoreCategory=undefined;
   localStorage.setItem(connectedHint,'1');
+  if(session.serverAddress&&/^https?:\/\//.test(session.serverAddress)){
+    const address=new URL(session.serverAddress);
+    if(!address.username&&!address.password&&!address.search&&!address.hash)localStorage.setItem(rememberedServerKey,address.href);
+  }
   artworkClient.clearConnected();
   protectedShelves.clear();
   connected.activate(session);
+  if(settings.automaticPosters)void automaticPosterPreparation();
   libraries=accessibleLibraries(customizeLibraries(session.libraries));
   const query=new URLSearchParams(location.search).get('q');
   if(query){state.query=query.slice(0,150);state.section='home';state.libraryId=null;render();loadConnected();}
@@ -706,6 +844,8 @@ async function connectFromForm(form:HTMLFormElement,probe=false):Promise<void>{
     else{
       const secret=password.value;password.value='';
       const session=await connected.client.connect(url,username,secret);
+      const address=new URL(url);
+      if(!address.username&&!address.password&&!address.search&&!address.hash)localStorage.setItem(rememberedServerKey,address.href);
       activateConnection(session);
     }
   }catch(error){status.textContent=error instanceof Error?error.message:'Connection failed.';}
@@ -718,6 +858,7 @@ async function disconnectCatalog():Promise<void>{
   catch(error){showToast(error instanceof Error?error.message:'Sign-out failed.');return;}
   finally{connectionWorking=false;}
   localStorage.removeItem(connectedHint);
+  localStorage.removeItem(rememberedServerKey);
   connected.clear();
   artworkTones.clear();
   protectedShelves.clear();
@@ -870,7 +1011,8 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
     if(turnWaiting)turnTimer=window.setTimeout(releaseCaseTurn,2200);
     state.season=data.seasons?.[0]?.number??1;
     if(push)history.pushState({artworkEdition:{id,edition:connectedEdition}},'',location.pathname+location.search+'#'+id);
-    const cached=artworkClient.peekConnected(id,connectedShelfSize(),connectedEdition);
+    const cached=artworkClient.peekConnected(id,settings.preset==='performance'?640:1280,connectedEdition)??
+      artworkClient.peekConnected(id,connectedShelfSize(),connectedEdition);
     if(cached)setArtwork(id,cached);
     renderContent();
     refreshArtworkStatus();
@@ -963,7 +1105,7 @@ function render(preserveFocus = false): void {
 }
 function detailMarkup(selected:Title):string{
   return detailView(selected, state.season, state.pose.angle, state.pose.open, state.staticView, settings.launchMode, settings.overrides[selected.id], state.wrapTitle === selected.id ? state.wrapUrl || undefined : undefined,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},publicTextureUrl(shelfArtwork.get(selected.id)?.textures.front),item=>canBrowseTitle(item,libraries),settings.posterBackground,
-      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined);
+      connectedDetails?{editions:connectedDetails.editions,edition:connectedEdition,resume:connectedDetails.item.resume,playback:connected.session?.playback}:undefined,settings.backdropQuality,settings.caseMaterial);
 }
 
 function detailTemplate(item:Title):DocumentFragment{
@@ -1074,7 +1216,8 @@ async function upgradeCasePoster(item:Title,poster:string|undefined,signal:Abort
 
 async function paintConnectedBackdrop(item:Title,signal:AbortSignal):Promise<void>{
   const background=app.querySelector('.detail-background');
-  for(const source of mediaBackdrops(item).filter(url=>url!==item.poster)){
+  if(settings.backdropQuality==='off')return;
+  for(const source of mediaBackdrops(item,undefined,settings.posterBackground,settings.backdropQuality).filter(url=>url!==item.poster)){
     if(!background||!background.isConnected||signal.aborted)return;
     if(background.querySelector('img')?.getAttribute('src')===source)return;
     const image=new Image();
@@ -1116,7 +1259,11 @@ function changeView(view:View):void{
   const relativeTop=anchor?.getBoundingClientRect().top??0;
   if(key)state.focusedKey=key;
   state.view=view;
-  localStorage.setItem('retrofin:view',view);
+  if(connected.indexed&&connected.genreOverview&&connected.controls.group==='genre'){
+    const oldSize=connected.genrePreviewSize;
+    syncBrowseSettings();
+    if(oldSize!==connected.genrePreviewSize)connected.load(connected.scope,false);
+  }
   renderContent();
   app.querySelectorAll<HTMLElement>('#content .shelf-track').forEach((track,index)=>track.scrollTo({left:positions[index]??0,behavior:'instant'}));
   const replacement=key?findBrowseTarget(key):null;
@@ -1152,13 +1299,14 @@ function renderContent(): void {
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
-      ${state.settingsCategory==='Profile'?connectionView(connected.session,connected.expired)+posterPreparationCard():refinementSettings(state.settingsCategory,state.homeOrder,settings.preset)}
-      ${state.settingsCategory==='Artwork'&&connected.session?`<label class="settings-card"><input type="checkbox" data-category-artwork ${settings.customCategoryArtwork?'checked':''}> Use Jellyfin library artwork on Home</label>`: ''}
+      ${state.settingsCategory==='Account & server'?connectionView(connected.session,connected.expired,localStorage.getItem(rememberedServerKey)??''):refinementSettings(state.settingsCategory,state.homeOrder,settings.preset)}
+      ${state.settingsCategory==='Browsing'&&connected.session?`<label class="settings-card"><input type="checkbox" data-category-artwork ${settings.customCategoryArtwork?'checked':''}> Use Jellyfin library artwork on Home</label>`: ''}
       ${state.settingsCategory==='Advanced'?`<section class="settings-card diagnostic-card"><h3>Developer diagnostics</h3>
         <label><input type="checkbox" data-diagnostics ${diagnostics?'checked':''}> Collect timing and cache metrics</label>
         ${diagnostics?'<div class="catalog-actions"><button data-diagnostics-refresh>Refresh</button><button data-diagnostics-export>Download JSON</button></div><pre data-diagnostics-output></pre>':''}</section>`: ''}
-      ${state.settingsCategory==='RetroFin appearance'?`<label class="settings-card">Case density<select data-case-density>${[["compact","Compact"],["comfortable","Comfortable"],["large","Large"]].map(([id,label])=>`<option value="${id}" ${settings.caseDensity===id?'selected':''}>${label}</option>`).join('')}</select></label>` :''}
-      ${betaSettings(state.settingsCategory,settings,configuredServerName)}
+      ${state.settingsCategory==='Browsing'?`<label class="settings-card">Case density<select data-case-density>${[["compact","Compact"],["comfortable","Comfortable"],["large","Large"]].map(([id,label])=>`<option value="${id}" ${settings.caseDensity===id?'selected':''}>${label}</option>`).join('')}</select></label>` :''}
+      ${kappaSettings(state.settingsCategory)}
+      ${betaSettings(state.settingsCategory,settings,configuredServerName,connected.engaged)}
       ${settingsView(settings.material,settings.light,settings.accent || getComputedStyle(app).getPropertyValue('--accent').trim(),settings.caseSize,settings.density,settings.animation,settings.launchMode,state.staticView,settings.overrides,state.wrapTitle,settings.mode,{backEnd:settings.backEnd,spineEnd:settings.spineEnd},state.settingsCategory)}</div>
       </main>`
     : connected.engaged?connectedMarkup():browseView({features,relatedFrom:titles.find(item=>item.id===relatedFrom),section:state.section,view:state.view,query:state.query,favorites:state.favorite,watched:state.watched,overrides:settings.overrides,focusedKey:state.focusedKey,collectionId:state.collectionId,homeOrder:state.homeOrder,libraries,library:currentLibrary(),prefs:currentPrefs(),draft:demoDraft,panel:state.libraryPanel,wallLimit:state.wallLimit,wallStart:state.wallStart,genreShelves:demoGenres,capacity:wallCapacity,allGenres:settings.allGenres,genreOverrides:settings.genreOverrides,artwork:new Map([...shelfArtwork].map(([id,manifest])=>[id,manifest.authenticity||'Unverified']))});
@@ -1168,8 +1316,8 @@ function renderContent(): void {
     caseMotion = new CaseMotion(stage,rotator,state.pose,()=>({
       enabled:settings.autoRotate&&settings.animation>0&&!turnWaiting&&!launchOverlay&&!booklet, staticView:state.staticView, seconds:settings.revolution, autoOpen:settings.autoOpen
     }));
-    app.querySelector<HTMLButtonElement>('[data-favorite]')?.setAttribute('aria-pressed', String(state.favorite.has(selected.id)));
-    app.querySelector<HTMLButtonElement>('[data-watched]')?.setAttribute('aria-pressed', String(state.watched.has(selected.id)));
+    app.querySelectorAll('[data-favorite],[data-menu-action=favorite]').forEach(button=>button.setAttribute('aria-pressed',String(state.favorite.has(selected.id))));
+    app.querySelectorAll('[data-watched],[data-menu-action=watched]').forEach(button=>button.setAttribute('aria-pressed',String(state.watched.has(selected.id))));
     if(connectedDetails)renderEpisodePager();
   }
   mountLibraryPanel();
@@ -1218,13 +1366,27 @@ function connectedRowFit():number {
     grouped?Math.min(clamp(width*.116,105,160,160)*scale,
       Math.max(clamp(width*.085,100,128,128)*scale,(innerHeight-240)/4.23-36)):clamp(width*.081,95,132,132)*scale;
   const item=prefs.view==='spine'?39.2*scale:face;
-  return shelfCapacity(usable-33-face*.08,item,14,prefs.casesPerShelf||Infinity);
+  const shelf=room?.querySelector<HTMLElement>(`.catalog-genre-slot .shelf-track.view-${prefs.view}`);
+  const currentMode=shelf?.closest('[data-theta-library]')?.getAttribute('data-theta-library');
+  const card=shelf?.firstElementChild;
+  const niche=shelf?.parentElement;
+  if(shelf&&card&&niche&&currentMode===(grouped?'genre':'az')){
+    const trackStyle=getComputedStyle(shelf), nicheStyle=getComputedStyle(niche);
+    const inner=niche.clientWidth-(parseFloat(nicheStyle.paddingInlineStart)||0)-(parseFloat(nicheStyle.paddingInlineEnd)||0);
+    return shelfCapacity(inner-shelfInsets(shelf),parseFloat(getComputedStyle(card).width),parseFloat(trackStyle.columnGap)||0,prefs.casesPerShelf||Infinity);
+  }
+  return shelfCapacity(usable-29-face*.08,item,prefs.view==='spine'?3:14,prefs.casesPerShelf||Infinity);
 }
 window.addEventListener('resize',()=>{
   cancelAnimationFrame(catalogFitFrame);
   catalogFitFrame=requestAnimationFrame(()=>{
     const catalog=app.querySelector<HTMLElement>('[data-theta-library]');
-    if(catalog&&Number(catalog.dataset.rowSize)!==connectedRowFit())updateConnected();
+    if(catalog&&Number(catalog.dataset.rowSize)!==connectedRowFit()){
+      const oldSize=connected.genrePreviewSize;
+      syncBrowseSettings();
+      if(connected.page?.genres&&connected.genrePreviewSize>oldSize)connected.load(connected.scope,false);
+      else updateConnected();
+    }
   });
 },{passive:true});
 
@@ -1264,7 +1426,7 @@ function layoutShelves(): void {
     }
   }
   sizeHorizontalShelves(content);
-  if(connected.engaged)shelfPosters.observe(content,settings.preset);
+  if(connected.engaged)shelfPosters.observe(content,settings.imageQuality==='balanced'&&settings.preset==='performance'?'small':settings.imageQuality,settings.backgroundPrefetch);
   protectedShelves.observe(content,Boolean(connected.session?.coverArtwork)&&state.section!=='settings',state.view==='spine'?192:connectedShelfSize());
   if(started)navigationMetrics.duration('layout',performance.now()-started);
   if(diagnostics&&state.section!=='settings'&&!state.selected)lastBrowseCases=content.querySelectorAll('.media-card').length;
@@ -1365,7 +1527,7 @@ function requestSeasonArtwork(item:Title, season?:Season):void {
 
 function paintSeason(item:Title,season:Season):void {
   const liner=app.querySelector('.lid-liner');
-  if(liner)liner.innerHTML=caseInsert(item,season.number);
+  if(liner)liner.innerHTML=caseInsert(item,season.number,false,displayFormat(item,settings.overrides[item.id]));
   const stage=app.querySelector<HTMLElement>('.viewer-stage');
   const surfaces=caseArt(item,season);
   const front=stage?.querySelector('.viewer-cover .cover-art');
@@ -1457,7 +1619,7 @@ function openBooklet(button:HTMLElement):void {
   booklet=document.createElement('dialog');
   booklet.className='booklet-dialog';
   booklet.setAttribute('aria-label',`${item.name} printed insert`);
-  booklet.innerHTML=`<header><h2>Printed insert</h2><button data-close-booklet autofocus>Close</button></header>${caseInsert(item,state.season,true)}`;
+  booklet.innerHTML=`<header><h2>Printed insert</h2><button data-close-booklet autofocus>Close</button></header>${caseInsert(item,state.season,true,displayFormat(item,settings.overrides[item.id]))}`;
   bookletTrigger=button;
   booklet.addEventListener('cancel',event=>{event.preventDefault();closeBooklet();});
   app.append(booklet);
@@ -1741,12 +1903,14 @@ app.addEventListener('click', event => {
   if (button.dataset.account) { toggleProfile(false,true);showToast(`${button.dataset.account} requires a connected Jellyfin account.`);return; }
   if (button.dataset.section) {
     const section=button.dataset.section as Section;
-    if(button.hasAttribute('data-profile'))state.settingsCategory='Profile';
-    else if(button.closest('#profile-menu')&&section==='settings')state.settingsCategory='Display';
+    if(button.hasAttribute('data-profile'))state.settingsCategory='Account & server';
+    else if(button.closest('#profile-menu')&&section==='settings')state.settingsCategory='Browsing';
     chooseSection(section);
     app.querySelector<HTMLElement>(`[data-section="${section}"]`)?.focus({preventScroll:true});
     return;
   }
+  if(button.hasAttribute('data-export-preferences')){exportPreferences();return;}
+  if(button.hasAttribute('data-import-preferences')){app.querySelector<HTMLInputElement>('[data-preferences-file]')?.click();return;}
   if(button.hasAttribute('data-reset-settings')){
     const dialog=document.createElement('dialog');
     dialog.className='library-panel reset-panel';
@@ -1755,13 +1919,17 @@ app.addEventListener('click', event => {
     app.append(dialog);dialog.showModal();
     dialog.addEventListener('close',()=>{
       if(dialog.returnValue==='reset'){
-        for(const key of ['retrofin:settings','retrofin:view',homeKey])localStorage.removeItem(key);
-        location.reload();
+        for(const key of Object.keys(localStorage)){
+          if(['retrofin:settings','retrofin:view',homeKey].includes(key)||key.startsWith('retrofin:page-size:'))localStorage.removeItem(key);
+        }
+        if(settings.automaticPosters&&connected.session?.posterPreparation)void connected.client.posterPreparation(AbortSignal.timeout(4000),{action:'cancel'}).catch(()=>{}).finally(()=>location.reload());
+        else location.reload();
+        return;
       }else {dialog.remove();button.focus();}
     },{once:true});
     return;
   }
-  if (button.dataset.settingsCategory) { state.settingsCategory=button.dataset.settingsCategory as SettingsCategory; renderControlChange(); return; }
+  if (button.dataset.settingsCategory) { state.settingsCategory=button.dataset.settingsCategory as SettingsCategory; if(state.searchOpen)toggleSearch(false,false); renderControlChange(); return; }
   const homeSection=button.dataset.homeMove??button.dataset.homeRemove??button.dataset.homeAdd;
   if(homeSection && Object.hasOwn(homeSectionLabels,homeSection)){
     const section=homeSection as HomeSection;
@@ -1781,29 +1949,42 @@ app.addEventListener('click', event => {
   if(button.dataset.featureStep){features.step(button,Number(button.dataset.featureStep));return;}
   const featureOffset=button.closest<HTMLElement>('[data-feature-position]')?.dataset.featurePosition;
   if(featureOffset&&featureOffset!=='0'&&features.step(button,Number(featureOffset)))return;
-  if(button.hasAttribute('data-edit-category')){
-    const library=(connected.session?.libraries??demoLibraries).find(entry=>entry.id===(state.libraryId??state.section));
+  if(button.hasAttribute('data-edit-category')||button.dataset.settingsLibrary){
+    const library=(connected.session?.libraries??demoLibraries).find(entry=>entry.id===(button.dataset.settingsLibrary??state.libraryId??state.section));
     if(!library)return;
     closeLibraryPanel();
+    const opener=button.dataset.settingsLibrary?`[data-settings-library="${CSS.escape(library.id)}"]`:'[data-library-panel="more"]';
+    const returnFocus=()=>app.querySelector<HTMLElement>(opener)?.focus({preventScroll:true});
     const dialog=categoryEditor(library,()=>{
       libraries=accessibleLibraries(customizeLibraries(connected.session?.libraries??demoLibraries));
       render();
-      app.querySelector<HTMLElement>('[data-library-panel="more"]')?.focus({preventScroll:true});
+      returnFocus();
     });
     dialog.addEventListener('close',()=>{
       dialog.remove();
-      app.querySelector<HTMLElement>('[data-library-panel="more"]')?.focus({preventScroll:true});
+      returnFocus();
     },{once:true});
     app.append(dialog);
     dialog.showModal();
     return;
   }
+  if(button.dataset.primaryGenre||button.hasAttribute('data-genre-overview')){
+    state.focusedKey=null;
+    if(button.dataset.primaryGenre){
+      primaryGenreLabel=button.dataset.genreLabel??'';
+      connected.enterPrimaryGenre(button.dataset.primaryGenre);
+    }else connected.showGenres();
+    window.scrollTo(0,0);
+    app.querySelector<HTMLElement>('#main h1')?.focus({preventScroll:true});
+    return;
+  }
   if(button.dataset.catalogOrganization){
     const group=button.dataset.catalogOrganization==='genre'?'genre':'';
-    if(connected.controls.group!==group){
+    if(connected.controls.group!==group||connected.controls.primary){
       state.focusedKey=null;
       navigationMetrics.begin('library');
-      connected.apply({...connected.controls,group,...(group?{}:{sort:'name',direction:'asc'})});
+      if(group)connected.showGenres();
+      else connected.apply({...connected.controls,primary:'',group,sort:'name',direction:'asc'});
       window.scrollTo(0,0);
     }
     return;
@@ -1874,6 +2055,31 @@ app.addEventListener('click', event => {
   if (button.hasAttribute('data-surprise')) { if(connected.engaged)return;state.menuOpen=false;const available=titles.filter(item=>canBrowseTitle(item,libraries));if(available.length)openTitle(available[Math.floor(Math.random()*available.length)].id); return; }
   if (validView(button.dataset.view??null)) { changeView(button.dataset.view as View); return; }
   if(button.hasAttribute('data-artwork-refresh')){if(state.selected)void loadDetailArtwork(state.selected);return;}
+  if(button.matches('[data-menu-action],[data-menu-native],[data-menu-season],[data-menu-episode]')){
+    const menu=button.closest<HTMLDetailsElement>('.media-menu');
+    menu?.querySelector('summary')?.focus({preventScroll:true});
+    if(menu)menu.open=false;
+    if(button.dataset.menuNative)openNative(button.dataset.menuNative);
+    else if(button.dataset.menuSeason)selectSeason(Number(button.dataset.menuSeason));
+    else if(button.dataset.menuEpisode)launch(Number(button.dataset.menuEpisode));
+    else{
+      const action=button.dataset.menuAction??'';
+      if(['catalog-launch','launch','trailer','favorite','watched'].includes(action))
+        app.querySelector<HTMLButtonElement>(`.detail-actions [data-${action}]`)?.click();
+    }
+    return;
+  }
+  if(button.matches('[data-show-media-info],[data-show-case-art]')){
+    const details=app.querySelector<HTMLDetailsElement>('.detail-more');
+    if(details){
+      details.open=true;
+      const art=details.querySelector<HTMLDetailsElement>('[data-artwork-review],.artwork-source');
+      if(button.hasAttribute('data-show-case-art')&&art){art.open=true;art.querySelector('summary')?.focus();}
+      else details.querySelector('summary')?.focus();
+    }
+    button.closest('details.media-menu')?.removeAttribute('open');
+    return;
+  }
   if(button.hasAttribute('data-booklet')){openBooklet(button);return;}
   if(button.hasAttribute('data-close-booklet')){closeBooklet();return;}
   if(button.dataset.caseTilt!==undefined){caseMotion?.tilt(Number(button.dataset.caseTilt));return;}
@@ -1881,7 +2087,7 @@ app.addEventListener('click', event => {
   if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
   if (button.hasAttribute('data-launch')) { launch(); return; }
   if (button.hasAttribute('data-trailer')) { showToast('Trailer is simulated in this fictional demo.'); return; }
-  if (button.hasAttribute('data-favorite') || button.hasAttribute('data-watched')) { savedBrowse=undefined; const set = button.hasAttribute('data-favorite') ? state.favorite : state.watched; const id = state.selected!; if (set.has(id)) set.delete(id); else set.add(id); button.setAttribute('aria-pressed',String(set.has(id))); announce(`${set === state.favorite ? 'Favorite' : 'Watched'} ${set.has(id) ? 'added' : 'removed'}`); return; }
+  if (button.hasAttribute('data-favorite') || button.hasAttribute('data-watched')) { savedBrowse=undefined; const set = button.hasAttribute('data-favorite') ? state.favorite : state.watched; const id = state.selected!; if (set.has(id)) set.delete(id); else set.add(id); app.querySelectorAll(set===state.favorite?'[data-favorite],[data-menu-action=favorite]':'[data-watched],[data-menu-action=watched]').forEach(control=>control.setAttribute('aria-pressed',String(set.has(id)))); announce(`${set === state.favorite ? 'Favorite' : 'Watched'} ${set.has(id) ? 'added' : 'removed'}`); return; }
   if (button.hasAttribute('data-episode')) launch(Number(button.dataset.episode));
 });
 function showToast(message: string): void { const toast=document.createElement('div'); toast.className='toast'; toast.setAttribute('role','status'); toast.textContent=message; app.append(toast); window.setTimeout(()=>toast.remove(),3200); }
@@ -2030,6 +2236,19 @@ app.addEventListener('change', event => {
   if(control.dataset.catalogControl){const key=control.dataset.catalogControl as keyof CatalogControls;
     if(catalogDraft)catalogDraft[key]=control.value;
     else connected.change(key,control.value);return;}
+  if(control.matches('[data-genre-jump]')){
+    const target=app.querySelector<HTMLElement>(`[data-genre-anchor="${CSS.escape(control.value)}"]`);
+    if(target){
+      connected.ensureGenre(target);
+      target.scrollIntoView({block:'start'});
+      target.querySelector<HTMLElement>('.browse-target')?.focus({preventScroll:true});
+    }
+    control.value='';
+    return;
+  }
+  if(control.matches('[data-kappa-setting]')){changeKappaSetting(control);return;}
+  if(control.matches('[data-poster-budget]')){void updatePosterPreparation('limit',Number(control.value));return;}
+  if(control.matches('[data-preferences-file]')&&control instanceof HTMLInputElement){void importPreferences(control.files?.[0]);return;}
   if(control.matches('[data-catalog-page-size]')){
     state.focusedKey=null;
     connected.setPageSize(catalogPageSize(control.value));
@@ -2122,6 +2341,10 @@ document.addEventListener('pointerdown',event=>{
 app.addEventListener('keydown', event => {
   const target=event.target as HTMLElement;
   const back=event.key==='Escape'||event.key==='BrowserBack'||event.key==='GoBack';
+  if(back&&target.closest('details.media-menu[open]')){
+    const menu=target.closest('details.media-menu[open]')!;
+    menu.removeAttribute('open');menu.querySelector('summary')?.focus();event.preventDefault();return;
+  }
   if(back&&target.closest('dialog.category-editor[open]')){event.preventDefault();target.closest<HTMLDialogElement>('dialog')?.close();return;}
   if(back && activeLaunch){event.preventDefault();activeLaunch();return;}
   if(back && (closeBooklet()||closeLibraryPanel()||dismissHeader()||spinePreview.close())){event.preventDefault();return;}
@@ -2137,8 +2360,8 @@ app.addEventListener('keydown', event => {
   if(target.matches('.case-interaction')) {
     if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();caseMotion?.rotate(event.key==='ArrowLeft'?-15:15);return;}
     if(event.key==='Enter'||event.key===' ') {event.preventDefault();toggleCase();return;}
-    if((event.key==='ArrowUp'||event.key==='ArrowDown')&&event.shiftKey){event.preventDefault();caseMotion?.tilt(event.key==='ArrowUp'?-20:20);return;}
-    if(event.key==='ArrowUp'||event.key==='ArrowDown') {event.preventDefault(); moveControlFocus(event.key==='ArrowUp'?'up':'down',target);return;}
+    if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();caseMotion?.tilt(event.key==='ArrowUp'?-20:20);return;}
+    if(event.key==='Home'){event.preventDefault();caseMotion?.tilt(0);return;}
     if(event.key==='Escape'||event.key==='Backspace') {event.preventDefault();exitInspection();return;}
   }
   if((target.matches('button,summary,[data-cast-track],[data-cast-person]')||target.closest('.browse-target')) && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
@@ -2226,7 +2449,10 @@ function pollGamepad(): void {
       } else if (active instanceof HTMLSelectElement && (index===14||index===15)) {
         active.selectedIndex=Math.max(0,Math.min(active.options.length-1,active.selectedIndex+(index===14?-1:1)));
         active.dispatchEvent(new Event('change',{bubbles:true}));
-      } else if(document.activeElement?.classList.contains('case-interaction')&&(index===14||index===15))caseMotion?.rotate(index===14?-15:15);
+      } else if(active?.classList.contains('case-interaction')){
+        if(index===14||index===15)caseMotion?.rotate(index===14?-15:15);
+        else caseMotion?.tilt(index===12?-20:20);
+      }
       else moveFocus(direction[index]);
     } else if(index===0) {
       if(state.searchOpen&&document.activeElement===searchOverlay.input)searchOverlay.input?.form?.requestSubmit();

@@ -7,7 +7,7 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
   try{
     await page.goto('/');
     await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.locator('[data-settings-category="Profile"]').click();
+    await page.locator('[data-settings-category="Account & server"]').click();
     await page.getByLabel('Jellyfin server address').fill(fixture.url);
     await page.getByLabel('Username',{exact:true}).fill('fixture-viewer');
     await page.getByLabel('Password',{exact:true}).fill('fixture-password');
@@ -53,7 +53,7 @@ test('Movies-only session reloads, searches beyond page one and opens genuine fi
     const select=page.getByRole('combobox',{name:'Case edition'});
     await select.selectOption({label:'Festival cut · 1080p'});
     await expect(select).toHaveValue(/[a-f0-9-]{36}/);
-    await page.getByText('More actions and media information').click();
+    await page.locator('.detail-more > summary').click();
     await expect(page.locator('.detail-more')).toContainText('fra');
     await expect(page.getByText('Studio interview')).toBeVisible();
     await expect(page.getByRole('button',{name:/View Paper Astronomy/})).toBeVisible();

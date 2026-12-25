@@ -288,7 +288,7 @@ test('poster preparation requires an explicit owner-enabled command and reuses a
   assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation')).status,'idle');
   const imageReads=()=>fixture.calls.filter(call=>call.path.includes('/Images/'));
   assert.equal(imageReads().length,0);
-  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'prepare',library})).status,'listing');
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'auto',library})).status,'listing');
   assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'pause',library})).status,'paused');
   await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'resume',library});
   async function complete(){
@@ -310,6 +310,15 @@ test('poster preparation requires an explicit owner-enabled command and reuses a
   assert.equal(repeated.cached,prepared.ready);
   assert.equal(imageReads().length,fetched);
   assert.equal(repeated.downloadedBytes,0);
+  assert.equal(repeated.downloaded,0);
+  assert.equal(repeated.ready+repeated.failed+repeated.missing,repeated.total);
+  assert((repeated.store?.variants??0)>=(repeated.store?.blobs??0));
+  for(const limit of [128,256,512]){
+    const updated=await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'limit',limit});
+    assert.equal(updated.store?.limitBytes,limit*1024*1024);
+  }
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'cancel'})).status,'cancelled');
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'auto',library})).status,'cancelled');
 });
 
 test('CE-18 forwards one batch with per-item grants and checks Jellyfin visibility first',async t=>{

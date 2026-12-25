@@ -2,7 +2,7 @@ import {setTimeout as pause} from 'node:timers/promises';
 import type {JellyfinCatalog} from './jellyfin-catalog.ts';
 import {CatalogError} from './jellyfin-wire.ts';
 
-type Status='idle'|'listing'|'running'|'paused'|'complete'|'error';
+type Status='idle'|'listing'|'running'|'paused'|'complete'|'cancelled'|'error';
 export class PosterPreparation {
   private controller?:AbortController;
   private job?:Promise<void>;
@@ -24,18 +24,20 @@ export class PosterPreparation {
     const samples=this.successes-this.cached;
     const average=samples?Math.round(this.downloadedBytes/samples):20_000;
     return {status:this.status,message:this.message,total:this.urls.length,processed:this.cursor,
-      ready:this.successes,cached:this.cached,missing:this.missing,failed:this.failed,downloadedBytes:this.downloadedBytes,
+      ready:this.successes,cached:this.cached,downloaded:this.successes-this.cached,missing:this.missing,failed:this.failed,downloadedBytes:this.downloadedBytes,
       estimatedBytes:this.urls.length*average,store};
   }
   async command(action:string,library:string,signal:AbortSignal,busy:()=>boolean){
-    if(!['prepare','pause','resume'].includes(action))throw new CatalogError(400,'Choose Prepare, Pause or Resume.');
-    if(action==='pause'){
+    if(!['auto','prepare','pause','resume','cancel'].includes(action))throw new CatalogError(400,'Choose Prepare, Pause, Resume or Cancel.');
+    if(action==='auto'&&this.status!=='idle')return this.snapshot();
+    if(action==='pause'||action==='cancel'){
       this.controller?.abort();
       await this.job;
+      if(action==='cancel')this.status='cancelled';
       return this.snapshot();
     }
     if(this.job)return this.snapshot();
-    if(action==='prepare'){
+    if(action==='prepare'||action==='auto'){
       this.library=library;this.urls=[];this.cursor=0;this.successes=0;this.cached=0;this.missing=0;this.failed=0;this.downloadedBytes=0;
     }else if(this.status!=='paused'&&this.status!=='error')return this.snapshot();
     if(!this.library)throw new CatalogError(400,'Choose a Movies library.');

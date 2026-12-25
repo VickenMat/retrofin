@@ -1,20 +1,26 @@
 import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 
 export class ShelfPosters {
-  private profile='balanced';
+  private quality='balanced';
+  private prefetch=true;
   private observed=new Set<HTMLImageElement>();
-  private readonly observer=new IntersectionObserver(entries=>{
+  private observer=this.makeObserver(true);
+  private makeObserver(prefetch:boolean){return new IntersectionObserver(entries=>{
     const nearby=entries.filter(entry=>entry.isIntersecting);
     // The nearby window includes only one small step outside the viewport.
     nearby.sort((a,b)=>Math.max(0,a.boundingClientRect.top-innerHeight)-Math.max(0,b.boundingClientRect.top-innerHeight));
     for(const {target,boundingClientRect} of nearby){
       const image=target as HTMLImageElement;
       const visible=boundingClientRect.top<innerHeight&&boundingClientRect.bottom>0;
-      this.load(image,visible);
+      if(visible||this.prefetch)this.load(image,visible);
     }
-  },{rootMargin:'96px 0px'});
-  observe(root:HTMLElement,profile:string):void{
-    this.profile=profile;
+  },{rootMargin:prefetch?'320px 0px':'0px'});}
+  observe(root:HTMLElement,quality:string,prefetch:boolean):void{
+    this.quality=quality;
+    if(this.prefetch!==prefetch){
+      this.prefetch=prefetch;this.observer.disconnect();this.observed.clear();
+      this.observer=this.makeObserver(prefetch);
+    }
     for(const image of this.observed)if(!root.contains(image)){
       this.observed.delete(image);this.observer.unobserve(image);
     }
@@ -55,8 +61,8 @@ export class ShelfPosters {
     };
     image.addEventListener('load',loaded,{once:true});
     image.addEventListener('error',failed);
-    if(this.profile==='performance'&&image.dataset.posterSrcset&&path.startsWith('/catalog-api/art/')){
-      image.src=path+'?w=192';
+    if(this.quality!=='balanced'&&image.dataset.posterSrcset&&path.startsWith('/catalog-api/art/')){
+      image.src=path+'?w='+(this.quality==='small'?'192':'320');
     }else{
       if(image.dataset.posterSrcset)image.srcset=image.dataset.posterSrcset;
       image.src=path;

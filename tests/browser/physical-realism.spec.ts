@@ -98,7 +98,7 @@ test('room finishes stay in browsing flow and Performance avoids the decorative 
   await expect(floor).toBeHidden();
   expect(decor).toHaveLength(0);
   await page.getByRole('button',{name:'Settings',exact:true}).click();
-  await page.locator('[data-settings-category="Performance"]').click();
+  await page.locator('[data-settings-category="Performance & storage"]').click();
   await page.locator('[data-performance-preset]').selectOption('balanced');
   await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Home',exact:true}).click();
   await expect(cap).toBeVisible();

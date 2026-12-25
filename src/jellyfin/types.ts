@@ -20,6 +20,7 @@ export interface GuideProgram {title:string;start:number;end:number;}
 export interface CatalogSession {
   version:string;
   account:string;
+  serverAddress?:string;
   libraries:LibraryDestination[];
   playback:boolean;
   libraryIndex?:boolean;
@@ -29,6 +30,7 @@ export interface CatalogSession {
 }
 export interface CatalogPage {
   items:CatalogCard[];
+  genres?:{id:string;label:string;total:number}[];
   next:number|null;
   total:number;
   timing?:{retrievalMs:number;normalizationMs:number};
@@ -56,8 +58,8 @@ export interface CatalogHome {
 }
 
 export interface PosterStatus {
-  status:'idle'|'listing'|'running'|'paused'|'complete'|'error';
-  message:string;total:number;processed:number;ready:number;cached:number;missing:number;failed:number;
+  status:'idle'|'listing'|'running'|'paused'|'complete'|'cancelled'|'error';
+  message:string;total:number;processed:number;ready:number;cached:number;downloaded:number;missing:number;failed:number;
   downloadedBytes:number;estimatedBytes:number;
-  store?:{entries:number;storedBytes:number;limitBytes:number};
+  store?:{entries:number;blobs:number;variants:number;storedBytes:number;limitBytes:number;allowedMiB:number[]};
 }

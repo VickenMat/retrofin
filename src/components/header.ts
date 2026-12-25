@@ -49,10 +49,9 @@ export function headerControls(searchOpen:boolean, menuOpen:boolean, connected=f
         ${connected?menuButton('Sign Out','signout','data-catalog-disconnect'):menuButton('Sign Out','signout','data-account="Sign Out"',true)}
       </div>
     </div>
-  </div>
   <form id="header-search" class="header-search" role="search" aria-label="Library search" ${searchOpen?'':'hidden'}>
     <label class="sr-only" for="library-search">Search your collection</label>
     <input id="library-search" type="search" inputmode="search" enterkeyhint="search" placeholder="Search your collection" autocomplete="off">
     <div id="search-suggestions"></div>
-  </form>`;
+  </form></div>`;
 }

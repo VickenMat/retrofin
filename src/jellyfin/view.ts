@@ -8,16 +8,16 @@ import type {View} from '../data/media.ts';
 import type {Facets} from './client.ts';
 import type {CatalogCard,CatalogHome,CatalogPage,CatalogSession} from './types.ts';
 
-export interface CatalogControls {sort:string;direction:string;group:string;genreId:string;year:string;rating:string;tag:string;audio:string;subtitle:string;state:string;community:string;critic:string;resolution:string;}
-export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',group:'',genreId:'',year:'',rating:'',tag:'',audio:'',subtitle:'',state:'',community:'',critic:'',resolution:''});
-export function connectionView(session:CatalogSession|null,expired:boolean):string {
+export interface CatalogControls {sort:string;direction:string;group:string;primary:string;genreId:string;year:string;rating:string;tag:string;audio:string;subtitle:string;state:string;community:string;critic:string;resolution:string;}
+export const defaultControls=():CatalogControls=>({sort:'name',direction:'asc',group:'',primary:'',genreId:'',year:'',rating:'',tag:'',audio:'',subtitle:'',state:'',community:'',critic:'',resolution:''});
+export function connectionView(session:CatalogSession|null,expired:boolean,serverAddress=''):string {
   if(session)return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
     <p>Connected as <strong>${e(session.account)}</strong> · Jellyfin ${e(session.version)} · read-only browsing</p>
     <p class="cover-connection-status">Cover Engine · ${session.coverArtwork?'delegated bridge configured':session.coverArtworkState==='server-mismatch'?'Jellyfin server does not match':'delegated bridge is not configured'}</p><button data-catalog-disconnect>Sign out and open demo</button></section>`;
   return `<section class="settings-card catalog-connection"><h3>Jellyfin connection</h3>
     <p>${expired?'Your session expired. Sign in again with the dedicated viewer.':'Connect a dedicated non-administrator account for read-only browsing.'}</p>
     <form data-catalog-connect method="post" action="/catalog-api/connect" autocomplete="off">
-      <label>Jellyfin server address<input type="url" data-catalog-url required spellcheck="false"></label>
+      <label>Jellyfin server address<input type="url" data-catalog-url value="${e(serverAddress)}" required spellcheck="false"></label>
       <label>Username<input data-catalog-username autocomplete="off" maxlength="200"></label>
       <label>Password<input type="password" data-catalog-password autocomplete="off" maxlength="500"></label>
       <div class="catalog-actions"><button type="button" data-catalog-probe>Test connection</button><button type="submit">Connect</button>${expired?'<button type="button" data-catalog-disconnect>Open demo</button>':''}</div>
@@ -55,7 +55,6 @@ export function catalogHome(session:CatalogSession,data:CatalogHome|undefined,or
       ${rack(session.libraries.map((library,i)=>destinationCard(library,{['libraries:'+library.id]:focus===('libraries:'+library.id)||!focus&&i===0?0:-1},useCustomArtwork)).join(''),'cover')}</section>`;
     const items=map[id];
     if(!items?.length)return '';
-    const kind=id==='movies'||id==='added-movies'?'movies':id==='series'||id==='added-series'?'series':id==='live'?'live':'continue';
     const action=id==='live'?`<button data-section="live">View all</button>`:
       `<button data-catalog-home="${e(id)}">View all</button>`;
     return `<section data-row="${index}" data-shelf="${e(id)}" class="browse-row shelf-section ${id==='continue'?'resume-shelf':''}">${shelfHeader(homeSectionLabels[id],action)}
@@ -69,14 +68,14 @@ function options(label:string,name:keyof CatalogControls,value:string,items:read
 import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 
 const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'}).compare;
-type GenreBlock={id:string;label:string;items:CatalogCard[]};
+type GenreBlock={id:string;label:string;items:CatalogCard[];genre?:string;total?:number};
 const blockCache=new WeakMap<readonly CatalogCard[],Map<string,GenreBlock[]>>();
-export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,controls:CatalogControls,index?:CatalogPage['index'],rowSize=12){
+export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,controls:CatalogControls,index?:CatalogPage['index'],rowSize=12,overview?:CatalogPage['genres'],maxRows=5){
   const genre=controls.group==='genre';
   if(!genre&&(!index||view==='showcase'))return [];
   const cache=blockCache.get(items)??new Map<string,GenreBlock[]>();
   blockCache.set(items,cache);
-  const keyForLayout=[view,controls.sort,controls.direction,controls.group,index?.continued,rowSize,Boolean(index)].join(':');
+  const keyForLayout=[view,controls.sort,controls.direction,controls.group,index?.continued,rowSize,Boolean(index),Boolean(overview),maxRows].join(':');
   const previous=cache.get(keyForLayout);
   if(previous)return previous;
   const start=performance.now();
@@ -90,11 +89,14 @@ export function catalogGroupBlocks(items:readonly CatalogCard[],view:View,contro
   const size=index&&view!=='showcase'?rowSize:view==='cover'?12:24;
   const entries=[...groups.entries()];
   if(!index)entries.sort(([,a],[,b])=>byName(a.label,b.label));
+  const totals=new Map(overview?.map(genre=>[genre.id,genre.total]));
   const blocks=entries.flatMap(([key,group])=>{
     if(!index&&controls.sort==='name')group.items.sort((a,b)=>byName(a.title,b.title)||byName(a.id,b.id));
     const label=index?.continued?.toLocaleLowerCase()===key?group.label+' · continued':group.label;
-    return Array.from({length:Math.ceil(group.items.length/size)},(_,part)=>({
-      id:(genre?'genre:'+key:'catalog-wall')+':'+part,label:part===0?label:'',items:group.items.slice(part*size,(part+1)*size)
+    const rowCount=Math.ceil(group.items.length/size);
+    return Array.from({length:overview?Math.min(rowCount,maxRows):rowCount},(_,part)=>({
+      id:(genre?'genre:'+key:'catalog-wall')+':'+part,label:part===0?label:'',items:group.items.slice(part*size,(part+1)*size),
+      genre:part===0&&genre?key:undefined,total:totals.get(key)
     }));
   });
   cache.set(keyForLayout,blocks);
@@ -109,10 +111,10 @@ function pagination(page:CatalogPage|undefined,size:number,position:'top'|'botto
   const pages=count<=9?Array.from({length:count},(_,i)=>i+1):
     [...new Set([1,...Array.from({length:5},(_,i)=>current+i-2).filter(n=>n>=1&&n<=count),count])];
   const go=(label:string,target:number,extra='',disabled=false)=>`<button data-catalog-page="${(target-1)*size}" ${extra} ${disabled?'disabled':''}>${label}</button>`;
-  const range=complete?(total?`${(start+1).toLocaleString()}–${(start+(page?.items.length??0)).toLocaleString()} of ${total.toLocaleString()}`:'0 titles'):
+  const range=complete?(total?`${(start+1).toLocaleString()}–${(start+(page?.genres?Math.min(size,total):page?.items.length??0)).toLocaleString()} of ${total.toLocaleString()}`:'0 titles'):
     total?`Indexing ${total.toLocaleString()} titles…`:'Preparing library…';
   return `<nav class="catalog-pagination" aria-label="${position==='top'?'Library pages':'Library pages at end'}" data-pagination="${position}">
-    <span class="catalog-range" role="status">${range}</span>
+    <span>${page?.genres?'<small class="catalog-page-context">All library pages</small> ':''}<span class="catalog-range" role="status">${range}</span></span>
     <div class="catalog-page-buttons">${go('Previous',Math.max(1,current-1),'data-page-step="previous"',!complete||current===1)}
     ${pages.map((number,i)=>(i&&number!==pages[i-1]!+1?'<span aria-hidden="true">…</span>':'')+
       go(String(number),number,`aria-label="Page ${number}" ${number===current?'aria-current="page"':''}`,!complete)).join('')}
@@ -123,7 +125,7 @@ function pagination(page:CatalogPage|undefined,size:number,position:'top'|'botto
   </nav>`;
 }
 export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
-    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls;pageSize?:number;rowFit?:number;error?:string}):string{
+    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls;pageSize?:number;rowFit?:number;error?:string;maxGenreRows?:number}):string{
   const {name,library,page,facets,controls,view,focus,features,capacity,capacityLimit,start,pending,panel,rail,search}=args;
   const draft=args.draft??controls;
   const isLive=library?.kind==='live';
@@ -132,7 +134,7 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
   if(library?.kind==='series'||library?.mixed)sorts.push(['episodeAdded','Date episode added']);
   const filter=(name:keyof CatalogControls,label:string,values:(string|number)[]=[]) =>
     values.length?options(label,name,draft[name],[['','Any'],...values.map(value=>[String(value),String(value)] as [string,string])]):'';
-  const applied=Object.entries(controls).filter(([key,value])=>value&&key!=='group'&&!(key==='sort'&&value==='name')&&!(key==='direction'&&value==='asc'));
+  const applied=Object.entries(controls).filter(([key,value])=>value&&key!=='group'&&key!=='primary'&&!(key==='sort'&&value==='name')&&!(key==='direction'&&value==='asc'));
   const labels:Partial<Record<keyof CatalogControls,string>>={year:'Year',rating:'Parental rating',tag:'Tag',audio:'Audio',subtitle:'Subtitles',state:'Status',community:'Community rating ≥',critic:'Critic rating ≥',resolution:'Resolution ≥',sort:'Order',direction:'Direction',genreId:'Genre'};
   const statuses: [string,string][]=[['','Any'],['watched','Watched'],['unwatched','Unwatched'],['favorite','Favorites'],['resume','In progress']];
   const appliedValue=(key:string,value:string)=>key==='genreId'?facets?.genres?.find(genre=>genre.id===value)?.name??'Selected':
@@ -150,7 +152,8 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
     </div><div class="filter-actions"><button data-reset-filter-draft>Reset</button><button data-cancel-filters>Cancel</button><button data-apply-filters>Apply filters</button></div>`:'';
   const indexed=args.pageSize!==undefined;
   const rowSize=args.rowFit??(view==='cover'?12:24);
-  const blocks=catalogGroupBlocks(page?.items??[],view,controls,page?.index,rowSize);
+  const maxGenreRows=args.maxGenreRows??5;
+  const blocks=catalogGroupBlocks(page?.items??[],view,controls,page?.index,rowSize,page?.genres,maxGenreRows);
   const grouped=blocks.length>0;
   const error=args.error;
   const awaiting=!page&&!error;
@@ -158,8 +161,8 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
   const state=error?'error':awaiting?'loading':populated?'ready':pending?'loading':'empty';
   const rating=ratingMark(controls.sort);
   const markRow='data-catalog-alphabetical';
-  const content=grouped?blocks.map(({id,label,items},index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-row="${e(id)}" ${controls.group==='genre'?`data-catalog-genre="${e(id)}"`:markRow}>
-    ${label?shelfHeader(label):''}<div data-genre-items class="catalog-genre-placeholder">${index<2||focus?.startsWith(id+':')?catalogRack(items,id,view,focus,features,rating):''}</div></section>`).join(''):
+  const content=grouped?blocks.map(({id,label,items,genre,total},index)=>`<section class="browse-row shelf-section catalog-genre-slot" ${genre?`data-genre-anchor="${e(genre)}"`:''} data-row="${index}" data-catalog-row="${e(id)}" ${controls.group==='genre'?`data-catalog-genre="${e(id)}"`:markRow}>
+    ${label?shelfHeader(label,genre&&total&&total>rowSize*maxGenreRows?`<button class="view-all" data-primary-genre="${e(genre)}" data-genre-label="${e(label)}">View all ${total.toLocaleString()}</button>`:''):''}<div data-genre-items class="catalog-genre-placeholder">${index<2||focus?.startsWith(id+':')?catalogRack(items,id,view,focus,features,rating):''}</div></section>`).join(''):
     page?.items.length?(view==='showcase'?feature(page.items,rowKey,focus,features,rating):
       renderWall(page.items,0,page.items.length,capacity,view,item=>catalogCard(item,rowKey,view,focus===(rowKey+':'+item.id)||!focus&&item===page.items[0]?0:-1,rating))):'';
   const sortMenu=panel==='sort'?`${options('Sort','sort',controls.sort,sorts)}
@@ -174,6 +177,8 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
       <button data-catalog-organization="genre" aria-pressed="${controls.group==='genre'}">Genre</button>
       <button data-catalog-organization="az" data-toggle-az aria-pressed="${controls.group!=='genre'}" aria-label="Alphabetical A-Z">A-Z</button></div>`:
       `<button data-toggle-az aria-pressed="${controls.group!=='genre'}" aria-label="Alphabetical A-Z">A-Z</button>`}
+      ${controls.primary||indexed&&controls.group==='genre'&&page?.index?.complete&&!page.genres?'<button data-genre-overview>Back to genres</button>':''}
+      ${page?.genres?.length?`<label class="genre-jump"><span class="sr-only">Jump to genre</span><select data-genre-jump><option value="">Jump to genre</option>${page.genres.map(genre=>`<option value="${e(genre.id)}">${e(genre.label)} (${genre.total})</option>`).join('')}</select></label>`:''}
       <button data-library-panel="filters" aria-haspopup="dialog">Filters${applied.length?' <b>'+applied.length+'</b>':''}</button>
       <button data-library-panel="more" aria-haspopup="dialog" aria-label="More library actions">⋯</button></div>`:''}</div>
     ${applied.length?`<p class="filter-summary">${applied.map(([key,value])=>e((labels[key as keyof CatalogControls]??key)+' '+appliedValue(key,value))).join(' · ')}</p>`:''}${dialog}
@@ -185,5 +190,5 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
     ${indexed?page&&!error?pagination(page,args.pageSize!,'top'):'':start?'<div data-catalog-sentinel data-page-edge="previous" aria-hidden="true"></div>':''}
     ${content||(!error?`<p class="catalog-notice" role="status">${state==='loading'?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`:'')}
     ${indexed?content&&!error?pagination(page,args.pageSize!,'bottom'):'':page&&page.next!==null?'<div data-catalog-sentinel data-page-edge="next" aria-hidden="true"></div>':''}` ,!grouped&&view!=='showcase')
-    .replace('<main ',`<main data-library-state="${state}" ${indexed?`data-theta-library="${controls.group==='genre'?'genre':'az'}" data-row-size="${rowSize}" data-row-view="${view}" `:''}`);
+    .replace('<main ',`<main data-library-state="${state}" ${indexed?`data-theta-library="${controls.group==='genre'?'genre':'az'}" data-genre-max="${maxGenreRows}" data-row-size="${rowSize}" data-row-view="${view}" `:''}`);
 }
