@@ -1,10 +1,11 @@
+import type {CatalogCredential} from './catalog-sessions.ts';
 import type {CatalogCache} from './catalog-cache.ts';
 import {collectLibrary,libraryChunk,LibraryIndex,type LibraryRow,type LibraryChunk} from './library-index.ts';
 import {SharedReads} from '../src/navigation/sharedReads.ts';
 import {createHash,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
 import {catalogDisplayTitle,cleanDisplayName} from '../src/data/displayTitle.ts';
-import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strings,text,type Json} from './jellyfin-wire.ts';
+import {CatalogError,CatalogWire,itemId,limitedBytes,number,object,records,strings,text,trustedBase,type Json} from './jellyfin-wire.ts';
 import type {CatalogCard,CatalogEdition,CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from '../src/jellyfin/types.ts';
 import type {Episode,Title} from '../src/data/media.ts';
 
@@ -37,6 +38,7 @@ export class JellyfinCatalog {
   private readonly entries=new Map<string,Entry>();
   private readonly entryKeys=new Map<string,string>();
   get artworkServerId(){return this.serverId;}
+  get credential():CatalogCredential{return {...this.wire.credential(),serverId:this.serverId,userId:this.userId};}
   private readonly editions=new Map<string,{media:string;source:string}>();
   private readonly libraryRaw=new Map<string,string>();
   private readonly images=new Map<string,Image>();
@@ -353,7 +355,7 @@ export class JellyfinCatalog {
     const complete=(active:AbortSignal)=>this.indexReads.read(key,active,async shared=>{
       const initial=await seed(shared,refresh);
       try{
-        const index=await collectLibrary(initial,(offset,limit)=>read(offset,limit,shared),shared);
+        const index=await collectLibrary(initial,read,shared);
         shared.throwIfAborted();
         this.indexes.delete(key);
         this.indexes.set(key,index);
@@ -618,6 +620,19 @@ export class JellyfinCatalog {
       return [{id,title:!name.includes('/')&&cleanDisplayName(name)||'Version '+(index+1),resolution:number(video?.Height),audio:languages('Audio'),subtitles:languages('Subtitle')}];
     });
   }
+  async shelfAccess(items:ReadonlyMap<string,string|undefined>,signal:AbortSignal){
+    const entries=[...items.entries()].flatMap(([id,edition])=>{
+      const entry=this.entries.get(id);
+      const source=edition?this.editions.get(edition):undefined;
+      return entry&&(entry.type==='Movie'||entry.type==='Series')&&(!edition||source?.media===id)?
+        [[id,entry,source?.source] as const]:[];
+    });
+    if(!entries.length)return new Map();
+    const allowed=await this.authorizedSet(entries.map(([,entry])=>entry.raw),signal);
+    return new Map(entries.flatMap(([id,entry,edition])=>allowed.get(entry.raw)?.Type===entry.type?
+      [[id,{serverId:this.serverId,userId:this.userId,mediaId:entry.raw,edition}] as const]:[]));
+  }
+
   async artworkAccess(id:string,signal:AbortSignal,editionId?:string){
     const {entry}=await this.authorize(id,signal);
     if(entry.type!=='Movie'&&entry.type!=='Series')throw unknownItem();
@@ -730,7 +745,7 @@ export class JellyfinCatalog {
     const suffix=image.index?'/'+image.index:'';
     const request=(format:string)=>this.wire.response(`Items/${image.raw}/Images/${image.type}${suffix}`,
       {tag:image.tag,maxWidth:String(width),maxHeight:String(Math.ceil(width*(image.type==='Primary'?1.55:1))),
-        quality:width<=320?'78':'84',format},signal);
+        quality:width<=320?'78':'84',format},signal,undefined,width<=320?3800:8000);
     const response=await request(image.type==='Logo'?'Png':webp?'Webp':'Jpg').catch(error=>{
       if(!webp||!(error instanceof CatalogError)||![404,502].includes(error.status))throw error;
       return request('Jpg');
@@ -742,12 +757,24 @@ export class JellyfinCatalog {
     const etag='"'+createHash('sha256').update(data).digest('base64url')+'"';
     return {mime,data,etag,expires:Date.now()+60_000};
   }
+  posterStats(){return this.persistent?.posterStats(this.persistenceScope);}
+  async posterPlan(library:string,signal:AbortSignal){
+    const urls:string[]=[];
+    for(let start=0;;start+=500){
+      const page=await this.libraryIndex(new URLSearchParams({library,start:String(start),size:'500'}),signal);
+      if(page.total>4000)throw new CatalogError(400,'Poster preparation is limited to 4,000 movies.');
+      for(const card of page.items)urls.push(card.poster?.split('/').at(-1)??'');
+      if(page.next===null||page.next<=start)break;
+    }
+    return urls;
+  }
+
   async artwork(id:string,signal:AbortSignal,requestedWidth?:number,preferWebp=false):Promise<RawImage>{
     const image=this.images.get(id);
     if(!image)throw unknownItem();
     const width=Math.min(requestedWidth??widths[image.size],widths[image.size]);
     const entry=this.entries.get(image.owner);
-    const thumbnail=width<=320&&image.type==='Primary'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
+    const thumbnail=width<=320&&image.type!=='Logo'&&entry?.raw===image.raw&&['Movie','Series'].includes(entry.type);
     const webp=thumbnail&&preferWebp;
     const verify=(active:AbortSignal)=>thumbnail?this.verifyPoster(entry!,active):this.verifyImage(image,active);
     const variant=id+':'+width+':'+(webp?'webp':'default');
@@ -758,13 +785,17 @@ export class JellyfinCatalog {
         this.imageCache.delete(variant);
         this.imageCache.set(variant,cached);
       }
-      return cached;
+      return {...cached,source:'memory'};
     }
     if(cached){this.imageCache.delete(variant);this.imageCacheBytes-=cached.data.length;}
-    const diskKey=thumbnail&&image.tag?createHash('sha256').update([image.raw,image.tag,image.type,image.index,width,webp?'webp':'jpg'].join(':')).digest('hex'):undefined;
+    const keyAt=(edge:number)=>thumbnail&&image.tag?createHash('sha256')
+      .update([image.raw,image.tag,image.type,image.index,edge,webp?'webp':'jpg'].join(':')).digest('hex'):undefined;
+    const diskKey=keyAt(width);
     const read=(active:AbortSignal)=>this.variants.read(variant,active,async shared=>{
-      const disk=diskKey?this.persistent?.get(this.persistenceScope,'poster',diskKey):undefined;
-      if(disk)return {mime:disk.mime,etag:disk.etag,data:disk.body,expires:Date.now()+60_000};
+      const prepared=width<320?keyAt(320):undefined;
+      const disk=diskKey?(this.persistent?.get(this.persistenceScope,'poster',diskKey)??
+        (prepared?this.persistent?.get(this.persistenceScope,'poster',prepared):undefined)):undefined;
+      if(disk)return {mime:disk.mime,etag:disk.etag,data:disk.body,expires:Date.now()+60_000,source:'disk'};
       return this.readImage(image,width,shared,webp);
     });
     let result:RawImage;
@@ -784,7 +815,7 @@ export class JellyfinCatalog {
       result=await read(signal);
     }
     if(!signal.aborted){
-      if(diskKey)this.persistent?.put(this.persistenceScope,'poster',diskKey,{body:result.data,mime:result.mime,etag:result.etag});
+      if(diskKey&&result.source!=='disk')this.persistent?.put(this.persistenceScope,'poster',diskKey,{body:result.data,mime:result.mime,etag:result.etag});
       const previous=this.imageCache.get(variant);
       if(previous)this.imageCacheBytes-=previous.data.length;
       this.imageCache.set(variant,result);
@@ -805,7 +836,7 @@ export class JellyfinCatalog {
   }
   async logout(signal:AbortSignal):Promise<void>{await this.wire.json('Sessions/Logout',{},signal,{});}
 }
-interface RawImage {mime:string;data:Uint8Array;etag:string;expires:number}
+interface RawImage {mime:string;data:Uint8Array;etag:string;expires:number;source?:'memory'|'disk'}
 async function visibleAlpha(data:Uint8Array):Promise<boolean>{
   try{
     const logo=sharp(Buffer.from(data),{limitInputPixels:3_000_000});
@@ -828,22 +859,35 @@ export async function connectCatalog(wire:CatalogWire,username:string,password:s
   const user=itemId(object(auth.User).Id);
   if(!token||!user)throw new CatalogError(401,'Jellyfin did not establish a user session.');
   wire.setToken(token);
-  try{
-    const profile=await wire.json('Users/Me',{},signal);
-    const policy=object(profile.Policy);
-    if(itemId(profile.Id)!==user||policy.IsAdministrator!==false||policy.IsDisabled===true)throw new CatalogError(403,'Use an enabled, dedicated non-administrator Jellyfin account.');
-    const views=await wire.json('UserViews',{userId:user,includeExternalContent:'false',includeHidden:'false'},signal);
-    const capabilities=new Set<Capability>();
-    if(policy.EnableMediaPlayback===true)capabilities.add('plays');
-    if(policy.EnableLiveTvAccess===true){
-      try{
-        const result=await wire.json('LiveTv/Channels',{userId:user,limit:'1'},signal);
-        if(records(result.Items).length)capabilities.add('live');
-      }catch(error){if(!(error instanceof CatalogError)||error.status===401)throw error;}
-    }
-    return new JellyfinCatalog(wire,user,serverId,version,text(profile.Name),capabilities,records(views.Items).slice(0,200),persistent);
-  }catch(error){
+  try{return await verifyCatalog(wire,user,serverId,version,signal,persistent);}
+  catch(error){
     await wire.json('Sessions/Logout',{},AbortSignal.timeout(2500),{}).catch(()=>{});
     throw error;
   }
+}
+
+export async function restoreCatalog(saved:CatalogCredential,signal:AbortSignal,send?:typeof fetch,persistent?:CatalogCache):Promise<JellyfinCatalog>{
+  const wire=new CatalogWire(trustedBase(saved.base),send,saved.deviceId);
+  wire.setToken(saved.token);
+  const {serverId,version}=await wire.probe(signal);
+  if(serverId!==saved.serverId)throw new CatalogError(401,'The saved Jellyfin server changed. Sign in again.');
+  return verifyCatalog(wire,saved.userId,serverId,version,signal,persistent);
+}
+
+async function verifyCatalog(wire:CatalogWire,user:string,serverId:string,version:string,signal:AbortSignal,persistent?:CatalogCache){
+  const [profile,views]=await Promise.all([
+    wire.json('Users/Me',{},signal),
+    wire.json('UserViews',{userId:user,includeExternalContent:'false',includeHidden:'false'},signal)
+  ]);
+  const policy=object(profile.Policy);
+  if(itemId(profile.Id)!==user||policy.IsAdministrator!==false||policy.IsDisabled===true)throw new CatalogError(403,'Use an enabled, dedicated non-administrator Jellyfin account.');
+  const capabilities=new Set<Capability>();
+  if(policy.EnableMediaPlayback===true)capabilities.add('plays');
+  if(policy.EnableLiveTvAccess===true){
+    try{
+      const result=await wire.json('LiveTv/Channels',{userId:user,limit:'1'},signal);
+      if(records(result.Items).length)capabilities.add('live');
+    }catch(error){if(!(error instanceof CatalogError)||error.status===401)throw error;}
+  }
+  return new JellyfinCatalog(wire,user,serverId,version,text(profile.Name),capabilities,records(views.Items).slice(0,200),persistent);
 }

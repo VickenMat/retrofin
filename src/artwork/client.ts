@@ -1,3 +1,4 @@
+import {requestLifetime} from '../navigation/requestLifetime.ts';
 import {SharedReads} from '../navigation/sharedReads.ts';
 import {parseManifest,type ArtworkManifest,type ArtworkSize} from './manifest.ts';
 export {parseManifest,publicTextureUrl,type ArtworkManifest,type ArtworkSize} from './manifest.ts';
@@ -72,6 +73,29 @@ export class ArtworkClient {
       return manifest;
     });
   }
+  async getConnectedShelf(ids:string[],size:192|400,signal:AbortSignal):Promise<Map<string,ArtworkManifest>>{
+    const request=requestLifetime(6500,[signal]);
+    let payload:unknown;
+    try{
+      const response=await this.fetcher('/catalog-api/cover-shelf',{method:'POST',credentials:'same-origin',cache:'no-store',
+        headers:{'content-type':'application/json'},body:JSON.stringify({ids,size,editions:Object.fromEntries(ids.flatMap(id=>{const edition=this.edition(id);return edition?[[id,edition]]:[];}))}),signal:request.signal});
+      if(!response.ok)throw new ArtworkRequestError(response.status);
+      payload=await response.json();
+    }finally{request.dispose();}
+    if(!Array.isArray(payload)||payload.length>ids.length)throw new Error('Invalid shelf artwork batch.');
+    const results=new Map<string,ArtworkManifest>();
+    for(const row of payload){
+      const id=row?.mediaId;
+      if(!ids.includes(id))continue;
+      const manifest=parseManifest(row,id,true,true);
+      results.set(id,manifest);
+      this.scoped.set(this.scopedKey(id,size,this.edition(id)),{manifest,expires:Date.now()+(manifest.availability==='ready'?35000:12000)});
+    }
+    this.scopedFetches++;
+    while(this.scoped.size>144)this.scoped.delete(this.scoped.keys().next().value!);
+    return results;
+  }
+
   clearConnected():void{
     this.scopedReads.clear();
     this.scoped.clear();

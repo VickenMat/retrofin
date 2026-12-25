@@ -30,14 +30,20 @@ export class CatalogCache {
         PRIMARY KEY (scope, kind, key)
       );
       CREATE INDEX IF NOT EXISTS catalog_cache_lru ON catalog_cache(kind,used);
+      CREATE TABLE IF NOT EXISTS catalog_poster_content (
+        scope TEXT NOT NULL, etag TEXT NOT NULL, body BLOB NOT NULL,
+        PRIMARY KEY (scope,etag)
+      );
+      CREATE INDEX IF NOT EXISTS catalog_poster_ref ON catalog_cache(scope,kind,etag);
     `);
   }
   get(scope:string,kind:CacheKind,key:string):Stored|undefined{
     try{
-      const entry=this.db.prepare('SELECT body,mime,etag FROM catalog_cache WHERE scope=? AND kind=? AND key=? AND expires>?')
-        .get(scope,kind,key,Date.now()) as Stored|undefined;
+      const entry=this.db.prepare(`SELECT CASE WHEN length(c.body)=0 THEN b.body ELSE c.body END AS body,c.mime,c.etag
+        FROM catalog_cache c LEFT JOIN catalog_poster_content b ON c.kind='poster' AND b.scope=c.scope AND b.etag=c.etag
+        WHERE c.scope=? AND c.kind=? AND c.key=? AND c.expires>?`).get(scope,kind,key,Date.now()) as Stored|undefined;
       if(entry)this.db.prepare('UPDATE catalog_cache SET used=? WHERE scope=? AND kind=? AND key=?').run(Date.now(),scope,kind,key);
-      return entry;
+      return entry?.body?entry:undefined;
     }catch{return undefined;}
   }
   put(scope:string,kind:CacheKind,key:string,value:Stored):void{
@@ -45,23 +51,41 @@ export class CatalogCache {
     if(value.body.byteLength>limits.entry)return;
     try{
       const now=Date.now();
+      if(kind==='poster')this.db.exec('BEGIN IMMEDIATE');
+      if(kind==='poster')this.db.prepare('INSERT OR IGNORE INTO catalog_poster_content (scope,etag,body) VALUES (?,?,?)')
+        .run(scope,value.etag,value.body);
       this.db.prepare(`INSERT OR REPLACE INTO catalog_cache
         (scope,kind,key,body,mime,etag,expires,used) VALUES (?,?,?,?,?,?,?,?)`)
-        .run(scope,kind,key,value.body,value.mime,value.etag,now+limits.ttl,now);
+        .run(scope,kind,key,kind==='poster'?Buffer.alloc(0):value.body,value.mime,value.etag,now+limits.ttl,now);
+      if(kind==='poster')this.db.exec('COMMIT');
       if(++this.writes[kind]%8!==1)return;
       this.db.prepare('DELETE FROM catalog_cache WHERE expires<=?').run(now);
       this.db.prepare(`DELETE FROM catalog_cache WHERE rowid IN (
         SELECT rowid FROM (
-          SELECT rowid,ROW_NUMBER() OVER (ORDER BY used DESC) AS n,
-            SUM(length(body)) OVER (ORDER BY used DESC ROWS UNBOUNDED PRECEDING) AS bytes
-          FROM catalog_cache WHERE kind=?
+          SELECT c.rowid,ROW_NUMBER() OVER (ORDER BY c.used DESC) AS n,
+            SUM(CASE WHEN length(c.body)=0 THEN length(b.body) ELSE length(c.body) END)
+              OVER (ORDER BY c.used DESC ROWS UNBOUNDED PRECEDING) AS bytes
+          FROM catalog_cache c LEFT JOIN catalog_poster_content b ON c.kind='poster' AND b.scope=c.scope AND b.etag=c.etag
+          WHERE c.kind=?
         ) WHERE n>? OR bytes>?
       )`).run(kind,limits.limit,limits.bytes);
-    }catch{ /* A cache write never changes authoritative delivery. */ }
+      this.db.exec(`DELETE FROM catalog_poster_content WHERE NOT EXISTS(
+        SELECT 1 FROM catalog_cache c WHERE c.kind='poster' AND c.scope=catalog_poster_content.scope AND c.etag=catalog_poster_content.etag)`);
+    }catch{
+      if(kind==='poster')try{this.db.exec('ROLLBACK');}catch{}
+    }
   }
   delete(scope:string,kind:CacheKind,key:string):void{
     try{this.db.prepare('DELETE FROM catalog_cache WHERE scope=? AND kind=? AND key=?').run(scope,kind,key);}
     catch{ /* The next use still requires a fresh authorization check. */ }
+  }
+  posterStats(scope:string){
+    const row=this.db.prepare(`SELECT count(*) AS entries,coalesce(sum(length(body)),0) AS storedBytes FROM (
+      SELECT body FROM catalog_cache WHERE scope=? AND kind='poster' AND length(body)>0 AND expires>?
+      UNION ALL SELECT b.body FROM catalog_poster_content b WHERE b.scope=? AND EXISTS(
+        SELECT 1 FROM catalog_cache c WHERE c.kind='poster' AND c.scope=b.scope AND c.etag=b.etag AND c.expires>?)
+    )`).get(scope,Date.now(),scope,Date.now()) as {entries:number;storedBytes:number};
+    return {...row,limitBytes:policy.poster.bytes};
   }
   close():void{this.db.close();}
 }

@@ -3,11 +3,11 @@ import {readFile} from 'node:fs/promises';
 import {issueArtworkGrant} from '../cover-engine/artwork-grant.ts';
 import {parseManifest,type ArtworkManifest,type ArtworkSize} from '../src/artwork/manifest.ts';
 import {SharedReads} from '../src/navigation/sharedReads.ts';
-import {CatalogError,itemId,limitedBytes,trustedBase} from './jellyfin-wire.ts';
+import {CatalogError,itemId,limitedBytes,object,records,text,trustedBase} from './jellyfin-wire.ts';
 
 const surfaces=['front','spine','back','disc','interior'] as const;
 type Surface=typeof surfaces[number];
-type Access={serverId:string;userId:string;mediaId:string;edition?:string};
+export type ArtworkAccess={serverId:string;userId:string;mediaId:string;edition?:string};
 const unavailable=()=>new CatalogError(404,'Selected artwork is unavailable.');
 const versionOf=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0,24);
 
@@ -25,7 +25,7 @@ export class CatalogArtwork {
 
   matches(serverId:string):boolean{return serverId.replaceAll('-','')===this.serverId;}
 
-  private async fetch(path:string,access:Access,signal:AbortSignal):Promise<Response>{
+  private async fetch(path:string,access:ArtworkAccess,signal:AbortSignal):Promise<Response>{
     if(!this.matches(access.serverId))throw new CatalogError(409,'This Jellyfin server is outside the configured artwork connection.');
     let response:Response;
     try{
@@ -46,7 +46,7 @@ export class CatalogArtwork {
     return response;
   }
 
-  private selected(access:Access,size:ArtworkSize,signal:AbortSignal,refresh:boolean):Promise<ArtworkManifest>{
+  private selected(access:ArtworkAccess,size:ArtworkSize,signal:AbortSignal,refresh:boolean):Promise<ArtworkManifest>{
     const key=[access.serverId,access.userId,access.mediaId,access.edition??'',size].join(':');
     const cached=this.selections.get(key);
     if(!refresh&&cached&&cached.expires>Date.now())return Promise.resolve(cached.manifest);
@@ -59,26 +59,80 @@ export class CatalogArtwork {
         manifest=parseManifest(JSON.parse(Buffer.from(await limitedBytes(response,512*1024)).toString()),access.mediaId,false,true);
       }catch{throw new CatalogError(502,'Cover Engine returned an invalid artwork manifest.');}
       if(!active.aborted){
-        this.selections.delete(key);
-        this.selections.set(key,{manifest,expires:Date.now()+5000});
-        while(this.selections.size>128)this.selections.delete(this.selections.keys().next().value!);
+        this.remember(key,manifest);
       }
       return manifest;
     });
   }
 
-  private revision(manifest:ArtworkManifest,surface:Surface):string{
+  private revision(manifest:ArtworkManifest,surface:Surface,size:ArtworkSize):string{
     const ref=manifest.textures[surface];
-    return versionOf([surface,ref,manifest.crop,manifest.surfaceProvenance?.[surface]]);
+    return size<=400?versionOf([surface,ref]):versionOf([surface,ref,manifest.crop,manifest.surfaceProvenance?.[surface]]);
   }
 
-  async manifest(access:Access,id:string,size:ArtworkSize,signal:AbortSignal,editionId?:string):Promise<ArtworkManifest>{
-    const manifest=await this.selected(access,size,signal,true);
+  async shelfBatch(access:ReadonlyMap<string,ArtworkAccess>,size:192|400,signal:AbortSignal,editions:ReadonlyMap<string,string|undefined>):Promise<ArtworkManifest[]>{
+    if(!access.size)return [];
+    const byRaw=new Map([...access.entries()].map(([id,entry])=>[entry.mediaId,{id,entry}]));
+    const sources=[...byRaw.values()];
+    if(sources.length>24||sources.some(({entry})=>!this.matches(entry.serverId)||entry.userId!==sources[0]!.entry.userId)){
+      throw new CatalogError(403,'Artwork does not match the active library.');
+    }
+    let response:Response;
+    try{
+      response=await fetch(new URL('v1/artwork/shelf-manifests',this.base),{
+        method:'POST',headers:{'content-type':'application/json'},redirect:'error',
+        signal:AbortSignal.any([signal,AbortSignal.timeout(2500)]),
+        body:JSON.stringify({profile:'shelf',items:sources.map(({entry})=>({
+          mediaId:entry.mediaId,editionId:entry.edition,grant:issueArtworkGrant(this.secret,entry.mediaId,entry.userId)
+        }))})
+      });
+    }catch{
+      signal.throwIfAborted();
+      throw new CatalogError(503,'Cover Engine shelf artwork is temporarily unavailable.');
+    }
+    if(!response.ok){
+      await response.body?.cancel();
+      if([401,404,405].includes(response.status))throw new CatalogError(404,'Cover Engine does not offer an available shelf batch route.');
+      throw new CatalogError(502,'Cover Engine could not serve shelf artwork.');
+    }
+    const batch=object(JSON.parse(Buffer.from(await limitedBytes(response,256*1024)).toString()));
+    if(batch.version!==1||batch.profile!=='shelf'||!Array.isArray(batch.results)||batch.results.length>sources.length){
+      throw new CatalogError(502,'Cover Engine returned an invalid shelf batch.');
+    }
+    const ready:ArtworkManifest[]=[];
+    for(const result of records(batch.results)){
+      const source=byRaw.get(text(result.mediaId));
+      if(!source||text(result.editionId)!==(source.entry.edition??'')||!['ready','unavailable'].includes(text(result.state)))continue;
+      const {id,entry}=source;
+      const hasArt=result.state==='ready';
+      const manifest=parseManifest({
+        version:1,mediaId:entry.mediaId,availability:hasArt?'ready':'missing',
+        textures:{front:hasArt?result.front:null,spine:hasArt?result.spine:null,back:null,disc:null,original:null},
+        suggestedCase:'dvd',acquisitionStatus:hasArt?'local_imported':'not_started',authenticity:null,alternates:[],provenance:null,crop:null,selectedArtworkId:null
+      },entry.mediaId,false,true);
+      const key=[entry.serverId,entry.userId,entry.mediaId,entry.edition??'',size].join(':');
+      this.remember(key,manifest);
+      ready.push(this.project(manifest,id,size,editions.get(id)));
+    }
+    return ready;
+  }
+
+  private remember(key:string,manifest:ArtworkManifest):void{
+    this.selections.delete(key);
+    this.selections.set(key,{manifest,expires:Date.now()+5000});
+    while(this.selections.size>128)this.selections.delete(this.selections.keys().next().value!);
+  }
+
+  async manifest(access:ArtworkAccess,id:string,size:ArtworkSize,signal:AbortSignal,editionId?:string):Promise<ArtworkManifest>{
+    return this.project(await this.selected(access,size,signal,true),id,size,editionId);
+  }
+
+  private project(manifest:ArtworkManifest,id:string,size:ArtworkSize,editionId?:string):ArtworkManifest{
     const textures:ArtworkManifest['textures']={front:null,back:null,spine:null,disc:null,original:null};
     for(const surface of size<=400?(['front','spine'] as const):surfaces){
       const ref=manifest.textures[surface];
       if(ref&&this.file(ref.url,surface)){
-        const revision=this.revision(manifest,surface);
+        const revision=this.revision(manifest,surface,size);
         textures[surface]={...ref,url:`/catalog-api/cover/${id}/texture/${surface}?size=${size}${editionId?'&edition='+encodeURIComponent(editionId):''}&v=${revision}`};
       }
     }
@@ -97,11 +151,11 @@ export class CatalogArtwork {
     if(match?.[1]===surface)return value.slice(1);
   }
 
-  async artwork(access:Access,surface:string,size:ArtworkSize,signal:AbortSignal,version?:string){
+  async artwork(access:ArtworkAccess,surface:string,size:ArtworkSize,signal:AbortSignal,version?:string){
     if(!surfaces.includes(surface as Surface)||size<=400&&surface!=='front'&&surface!=='spine')throw unavailable();
     const selected=await this.selected(access,size,signal,!version);
     const kind=surface as Surface;
-    if(version&&version!==this.revision(selected,kind))throw unavailable();
+    if(version&&version!==this.revision(selected,kind,size))throw unavailable();
     const ref=selected.textures[kind];
     const path=ref&&this.file(ref.url,kind);
     if(!path)throw unavailable();

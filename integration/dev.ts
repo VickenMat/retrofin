@@ -8,6 +8,7 @@ import { createCoverCatalog, fixtureCatalog } from '../cover-engine/catalog.ts';
 import { titles } from '../src/data/media.ts';
 import { coverSession, proxyArtwork } from './proxy.ts';
 import { createCatalogGateway } from './jellyfin-gateway.ts';
+import {CatalogSessions} from './catalog-sessions.ts';
 import {CatalogCache} from './catalog-cache.ts';
 import { configuredArtwork } from './catalog-artwork.ts';
 
@@ -52,12 +53,18 @@ async function importLocalReference(): Promise<void> {
   console.log('Local Spectre reference imported and verified (2048x1374; crop 970–1078).');
 }
 try { await importLocalReference(); } catch (error) { console.error(error); console.log('Continuing with fictional fallback artwork.'); }
+const catalogRoot=resolve(process.env.RETROFIN_CATALOG_DATA??'.cover-engine-data');
 let catalogCache:CatalogCache|undefined;
-try{catalogCache=new CatalogCache(resolve('.cover-engine-data/catalog-cache'));}
+try{catalogCache=new CatalogCache(resolve(catalogRoot,'catalog-cache'));}
 catch{console.warn('Persistent catalog cache is unavailable. Continuing in memory.');}
-const catalogGateway=createCatalogGateway({artwork:connectedArtwork,cache:catalogCache});
+let sessionStore:CatalogSessions|undefined;
+try{sessionStore=new CatalogSessions(resolve(catalogRoot,'catalog-sessions'));}
+catch{console.warn('The private catalog session store is unavailable. Sign-in will stay in memory.');}
+const catalogGateway=createCatalogGateway({artwork:connectedArtwork,cache:catalogCache,sessionStore,
+  preparePosters:process.env.RETROFIN_POSTER_PREPARATION==='1'});
 const frontend = await createViteServer({server:{host:'127.0.0.1',port:frontendPort,strictPort:true,fs:{deny:[
   '.env','.env.*','*.{crt,pem,key}','**/.git/**','**/references/**','**/.cover-engine-data/**','**/test-artifacts/**',
+  catalogRoot+'/**',
   ...(keyFile&&grantPath?[resolve(keyFile),grantPath]:[])
 ]}},plugins:[{
   name:'local-cover-engine-read-proxy',

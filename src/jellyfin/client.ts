@@ -1,7 +1,9 @@
 import {navigationMetrics} from '../navigation/navigationMetrics.ts';
 import {SharedReads} from '../navigation/sharedReads.ts';
 import { requestLifetime } from '../navigation/requestLifetime.ts';
-import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram} from './types.ts';
+import type {CatalogDetails,CatalogHome,CatalogPage,CatalogSession,CatalogSupplement,EpisodePage,GuideProgram,PosterStatus} from './types.ts';
+
+export type {PosterStatus} from './types.ts';
 
 export interface Facets {
   genres?:{id:string;name:string}[];
@@ -83,6 +85,9 @@ export class CatalogClient {
     while(this.cache.size>48)this.cache.delete(this.cache.keys().next().value!);
   }
   rememberIndex(params:URLSearchParams,page:CatalogPage){this.remember('/library-index?'+params,page);}
+  posterPreparation(signal:AbortSignal,input?:{action:string;library:string}){
+    return this.request<PosterStatus>('/poster-preparation',signal,input);
+  }
   session(){return this.request<CatalogSession|null>('/session');}
   probe(url:string){return this.request<{version:string}>('/probe',undefined,{url});}
   connect(url:string,username:string,password:string){return this.request<CatalogSession>('/connect',undefined,{url,username,password});}

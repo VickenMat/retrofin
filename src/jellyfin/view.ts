@@ -123,7 +123,7 @@ function pagination(page:CatalogPage|undefined,size:number,position:'top'|'botto
   </nav>`;
 }
 export function catalogLibrary(args:{name:string; library?:LibraryDestination; page?:CatalogPage; facets?:Facets; controls:CatalogControls; view:View; focus:string|null;
-    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls;pageSize?:number;rowFit?:number}):string{
+    features:FeatureShelf; capacity:number; capacityLimit:number; start:number; pending:boolean; panel:LibraryPanel|null; rail:string;search?:boolean;draft?:CatalogControls;pageSize?:number;rowFit?:number;error?:string}):string{
   const {name,library,page,facets,controls,view,focus,features,capacity,capacityLimit,start,pending,panel,rail,search}=args;
   const draft=args.draft??controls;
   const isLive=library?.kind==='live';
@@ -152,6 +152,10 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
   const rowSize=args.rowFit??(view==='cover'?12:24);
   const blocks=catalogGroupBlocks(page?.items??[],view,controls,page?.index,rowSize);
   const grouped=blocks.length>0;
+  const error=args.error;
+  const awaiting=!page&&!error;
+  const populated=Boolean(page?.items.length);
+  const state=error?'error':awaiting?'loading':populated?'ready':pending?'loading':'empty';
   const rating=ratingMark(controls.sort);
   const markRow='data-catalog-alphabetical';
   const content=grouped?blocks.map(({id,label,items},index)=>`<section class="browse-row shelf-section catalog-genre-slot" data-row="${index}" data-catalog-row="${e(id)}" ${controls.group==='genre'?`data-catalog-genre="${e(id)}"`:markRow}>
@@ -177,8 +181,9 @@ export function catalogLibrary(args:{name:string; library?:LibraryDestination; p
       '<label>Channel <select data-guide-channel>'+page.items.map(item=>'<option value="'+e(item.id)+'">'+
       (item.channelNumber?e(item.channelNumber)+' · ':'')+e(item.title)+'</option>').join('')+
       '</select></label><button data-catalog-guide>Show schedule</button><div aria-live="polite" data-guide-schedule></div></details>':''}
-    ${indexed?pagination(page,args.pageSize!,'top'):start?'<div data-catalog-sentinel data-page-edge="previous" aria-hidden="true"></div>':''}
-    ${content||`<p class="catalog-notice" role="status">${pending?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`}
-    ${indexed?content?pagination(page,args.pageSize!,'bottom'):'':page&&page.next!==null?'<div data-catalog-sentinel data-page-edge="next" aria-hidden="true"></div>':''}` ,!grouped&&view!=='showcase')
-    .replace('<main ',indexed?`<main data-theta-library="${controls.group==='genre'?'genre':'az'}" data-row-size="${rowSize}" data-row-view="${view}" `:'<main ');
+    ${error?`<div class="catalog-notice" role="alert">${e(error)} <button data-catalog-retry>Retry</button></div>`:''}
+    ${indexed?page&&!error?pagination(page,args.pageSize!,'top'):'':start?'<div data-catalog-sentinel data-page-edge="previous" aria-hidden="true"></div>':''}
+    ${content||(!error?`<p class="catalog-notice" role="status">${state==='loading'?'Loading Jellyfin catalog…':'No accessible titles found.'}</p>`:'')}
+    ${indexed?content&&!error?pagination(page,args.pageSize!,'bottom'):'':page&&page.next!==null?'<div data-catalog-sentinel data-page-edge="next" aria-hidden="true"></div>':''}` ,!grouped&&view!=='showcase')
+    .replace('<main ',`<main data-library-state="${state}" ${indexed?`data-theta-library="${controls.group==='genre'?'genre':'az'}" data-row-size="${rowSize}" data-row-view="${view}" `:''}`);
 }

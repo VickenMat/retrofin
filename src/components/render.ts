@@ -1,6 +1,6 @@
 import { relatedTitles, shelves, visualFormat, type Format, type Title, type View } from '../data/media.ts';
 import { caseInsert } from './booklet.ts';
-import { caseDisplayHeight, caseGeometry, wrapCrop } from './caseGeometry.ts';
+import { caseGeometry, wrapCrop } from './caseGeometry.ts';
 import { demoDetails } from '../data/details.ts';
 import { caseArt, mediaBackdrops, mediaImage, mediaThumbnail } from '../artwork/caseArt.ts';
 import { artworkUrl, getArtwork } from '../artwork/state.ts';
@@ -203,7 +203,7 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
   const facts=[item.year||'',item.runtime,item.rating].filter(Boolean).join(' · ');
   const texture = (key: string, value: string|null|undefined) => value ? `--${key}:url('${escapeHtml(value)}');` : '';
   const styles = [
-    `--case-height:${caseDisplayHeight}px;--case-depth:${depth}px;--angle:${angle}deg;`,
+    `--case-width:${geometry.widthPx}px;--case-height:${geometry.heightPx}px;--case-depth:${depth}px;--angle:${angle}deg;`,
     `--wrap-back-scale:${crop.backScale}%;--wrap-front-scale:${crop.frontScale}%;--wrap-spine-position:${crop.spinePosition}%;`,
     texture('wrap-url',wrapUrl)
   ].join('');
@@ -225,14 +225,23 @@ function caseViewer(item: Title, format: Format, seasonNumber:number, angle: num
             <div class="case-lid"><div class="lid-liner">${caseInsert(item,seasonNumber)}</div><div class="viewer-cover">
               <div class="case-top">${item.kind==='series'?'SERIES COLLECTION':caseLabel(format)}</div>
               ${cover(item,front,true)}${wrapUrl ? `<img draggable="false" class="wrap-front-img" src="${escapeHtml(wrapUrl)}" alt=""/>` : ''}
-            </div></div>
+            </div>
+              <div class="lid-edge lid-edge-top"></div><div class="lid-edge lid-edge-bottom"></div>
+              <div class="lid-edge lid-edge-opening"><span class="lid-latch"></span></div>
+              <div class="lid-edge lid-edge-hinge"></div>
+            </div>
             <div class="viewer-spine"><span>${wrapUrl?'':escapeHtml(item.name)}</span>${spine?`<img class="viewer-spine-art" src="${escapeHtml(spine)}" alt="" draggable="false" decoding="async"/>`:''}</div><div class="viewer-top"></div>
-            <div class="viewer-bottom"></div><div class="viewer-outer"></div><div class="viewer-hinge"></div>
+            <div class="viewer-bottom"></div><div class="viewer-outer"><span class="case-grip"></span><span class="tray-latch"></span></div><div class="viewer-hinge"></div>
           </div>
         </div></div>
       </div>
     </div>
-    <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button></div>
+    <div class="case-action"><button data-open-case aria-pressed="${isOpen}">${isOpen?'Close case':'Open case'}</button>
+      ${staticView?'':`<div class="case-tilt" role="group" aria-label="Inspect case edges">
+        <button data-case-tilt="-20" aria-label="Tilt case up" title="Tilt up">↑</button>
+        <button data-case-tilt="0" aria-label="Level case" title="Level case">•</button>
+        <button data-case-tilt="20" aria-label="Tilt case down" title="Tilt down">↓</button>
+      </div>`}</div>
   </section>`;
 }
 

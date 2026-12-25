@@ -217,3 +217,145 @@ test('the complete movie index shares alternate views and denies revoked index r
   assert.equal((await call(path+'&refresh=1')).status,401);
   assert.equal((await call(path)).status,401);
 });
+
+test('a valid loopback session survives a new gateway and refuses a revoked credential',async t=>{
+  const {mkdtemp,rm,readdir,readFile,stat}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {CatalogSessions}=await import('./catalog-sessions.ts');
+  const root=await mkdtemp(join(tmpdir(),'retrofin-session-iota-'));
+  const fixture=await startJellyfinFixture({moviesOnly:true});
+  let gateway=createCatalogGateway({sessionStore:new CatalogSessions(root)});
+  const server=createServer((req,res)=>void gateway(req,res));
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const address=server.address();
+  assert(address&&typeof address!=='string');
+  const origin='http://127.0.0.1:'+address.port;
+  t.after(async()=>{server.closeAllConnections();await Promise.all([new Promise<void>(resolve=>server.close(()=>resolve())),fixture.close()]);await rm(root,{recursive:true,force:true});});
+  const connected=await fetch(origin+'/connect',{method:'POST',headers:{origin,'content-type':'application/json'},
+    body:JSON.stringify({url:fixture.url,username:'fixture-viewer',password:'fixture-password'})});
+  assert.equal(connected.status,200);
+  const cookie=connected.headers.get('set-cookie')!.split(';')[0]!;
+  const [name]=await readdir(root);
+  const path=join(root,name!);
+  assert.equal((await stat(path)).mode&0o777,0o600);
+  const saved=await readFile(path,'utf8');
+  assert(!saved.includes('fixture-password')&&!saved.includes(cookie.split('=')[1]!));
+  await connected.json();
+
+  gateway=createCatalogGateway({sessionStore:new CatalogSessions(root)});
+  const restored=await Promise.all([1,2].map(()=>fetch(origin+'/session',{headers:{cookie}}).then(res=>res.json() as Promise<CatalogSession>)));
+  assert.equal(restored[0].account,'Fixture viewer');
+  assert.equal(restored[0].libraries[0].id,restored[1].libraries[0].id);
+  assert(!JSON.stringify(restored).includes('fixture-token'));
+  assert.equal(fixture.calls.filter(call=>call.path==='/Users/AuthenticateByName').length,1);
+  const library=restored[0].libraries[0].id;
+  assert.equal((await fetch(origin+'/library-index?library='+library,{headers:{cookie}})).status,200);
+
+  fixture.revoke();
+  gateway=createCatalogGateway({sessionStore:new CatalogSessions(root)});
+  const expired=await fetch(origin+'/session',{headers:{cookie}});
+  assert.equal(await expired.json(),null);
+  assert.match(expired.headers.get('set-cookie')??'',/Max-Age=0/);
+  assert.deepEqual(await readdir(root),[]);
+});
+
+test('poster preparation requires an explicit owner-enabled command and reuses authorized variants',async t=>{
+  const {mkdtemp,rm}=await import('node:fs/promises');
+  const {tmpdir}=await import('node:os');
+  const {join}=await import('node:path');
+  const {CatalogCache}=await import('./catalog-cache.ts');
+  const directory=await mkdtemp(join(tmpdir(),'retrofin-poster-prep-'));
+  const fixture=await startJellyfinFixture({moviesOnly:true,reviewTitles:true,imageDelay:35});
+  const cache=new CatalogCache(directory);
+  const gateway=createCatalogGateway({cache,preparePosters:true});
+  const server=createServer((req,res)=>void gateway(req,res));
+  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const address=server.address();
+  assert(address&&typeof address!=='string');
+  const origin='http://127.0.0.1:'+address.port;
+  let cookie='';
+  const call=async<T>(path:string,body?:object):Promise<T>=>{
+    const r=await fetch(origin+path,{method:body?'POST':'GET',headers:{cookie,...(body?{origin,'content-type':'application/json'}:{})},
+      ...(body?{body:JSON.stringify(body)}:{})});
+    cookie=r.headers.get('set-cookie')?.split(';',1)[0]??cookie;
+    return r.json() as Promise<T>;
+  };
+  t.after(async()=>{server.closeAllConnections();await Promise.all([new Promise<void>(resolve=>server.close(()=>resolve())),fixture.close()]);cache.close();await rm(directory,{recursive:true,force:true});});
+  const account=await call<CatalogSession>('/connect',{url:fixture.url,username:'fixture-viewer',password:'fixture-password'});
+  const library=account.libraries[0]!.id;
+  assert.equal(account.posterPreparation,true);
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation')).status,'idle');
+  const imageReads=()=>fixture.calls.filter(call=>call.path.includes('/Images/'));
+  assert.equal(imageReads().length,0);
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'prepare',library})).status,'listing');
+  assert.equal((await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'pause',library})).status,'paused');
+  await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'resume',library});
+  async function complete(){
+    for(let i=0;i<80;i++){
+      const value=await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation');
+      if(value.status==='complete')return value;
+      if(value.status==='error')throw new Error(value.message);
+      await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    throw new Error('Preparation did not complete.');
+  }
+  const prepared=await complete();
+  assert.equal(prepared.processed,8);
+  assert(prepared.ready>=6);
+  assert((prepared.store?.storedBytes??0)>0);
+  const fetched=imageReads().length;
+  await call<import('../src/jellyfin/types.ts').PosterStatus>('/poster-preparation',{action:'prepare',library});
+  const repeated=await complete();
+  assert.equal(repeated.cached,prepared.ready);
+  assert.equal(imageReads().length,fetched);
+  assert.equal(repeated.downloadedBytes,0);
+});
+
+test('CE-18 forwards one batch with per-item grants and checks Jellyfin visibility first',async t=>{
+  const {readArtworkGrant}=await import('../cover-engine/artwork-grant.ts');
+  const {CatalogArtwork}=await import('./catalog-artwork.ts');
+  const fixture=await startJellyfinFixture({moviesOnly:true,reviewTitles:true});
+  const secret='iota-test-shelf-grant-fixture-only';
+  let calls=0;
+  const fake=createServer(async(req,res)=>{
+    assert.equal(req.url,'/v1/artwork/shelf-manifests');
+    assert.equal(req.method,'POST');
+    const chunks:Buffer[]=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const input=JSON.parse(Buffer.concat(chunks).toString());
+    assert.equal(input.profile,'shelf');
+    assert.equal(input.items.length,2);
+    calls++;
+    for(const entry of input.items)assert.equal(readArtworkGrant(secret,entry.grant)?.mediaId,entry.mediaId);
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({version:1,profile:'shelf',results:input.items.map((entry:{mediaId:string})=>({
+      state:'unavailable',mediaId:entry.mediaId
+    }))}));
+  });
+  const listen=async(server:ReturnType<typeof createServer>)=>{
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const info=server.address();assert(info&&typeof info!=='string');
+    return 'http://127.0.0.1:'+info.port;
+  };
+  const bridge=new CatalogArtwork(new URL(await listen(fake)), '1'.padStart(32,'0'),secret);
+  const gateway=createCatalogGateway({artwork:bridge});
+  const server=createServer((req,res)=>void gateway(req,res));
+  const origin=await listen(server);
+  t.after(async()=>{fake.closeAllConnections();server.closeAllConnections();await Promise.all([
+    new Promise<void>(resolve=>server.close(()=>resolve())),new Promise<void>(resolve=>fake.close(()=>resolve())),fixture.close()
+  ]);});
+  const login=await fetch(origin+'/connect',{method:'POST',headers:{origin,'content-type':'application/json'},
+    body:JSON.stringify({url:fixture.url,username:'fixture-viewer',password:'fixture-password'})});
+  const cookie=login.headers.get('set-cookie')!.split(';')[0]!;
+  const session=await login.json() as CatalogSession;
+  const library=session.libraries[0]!.id;
+  const page=await (await fetch(origin+'/library-index?library='+library,{headers:{cookie}})).json() as CatalogPage;
+  const ids=[page.items[0]!.id,page.items[1]!.id,'f'.repeat(36)];
+  const batch=await fetch(origin+'/cover-shelf',{method:'POST',headers:{cookie,origin,'content-type':'application/json'},body:JSON.stringify({ids,size:400})});
+  assert.equal(batch.status,200);
+  const result=await batch.json() as {mediaId:string}[];
+  assert.deepEqual(result.map((row:{mediaId:string})=>row.mediaId).sort(),ids.sort());
+  assert.equal(calls,1);
+  assert.equal(fixture.calls.filter(call=>call.query.has('ids')).length,1);
+});

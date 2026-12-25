@@ -6,9 +6,12 @@ export const caseDisplayRatio = 190 / 135;
 export const caseDisplayHeight = Math.round(caseWidthPx * caseDisplayRatio);
 
 export function caseGeometry(format: Format) {
-  const dimensions = format !== 'DVD'
-    ? { widthMm:135, heightMm:170, depthMm:12.5 }
-    : { widthMm:135, heightMm:190, depthMm:14 };
+  const profiles={
+    DVD:{widthMm:135,heightMm:190,depthMm:14},
+    'Blu-ray':{widthMm:135,heightMm:170,depthMm:12.5},
+    UHD:{widthMm:135,heightMm:170,depthMm:13}
+  };
+  const dimensions=profiles[format==='DVD'||format==='UHD'?format:'Blu-ray'];
   return {
     ...dimensions,
     widthPx: caseWidthPx,

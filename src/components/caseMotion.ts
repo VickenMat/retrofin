@@ -1,5 +1,6 @@
 export interface CasePose {
   angle:number;
+  pitch?:number;
   open:boolean;
   manual:boolean;
   remaining:number;
@@ -70,8 +71,9 @@ export class CaseMotion {
     }
 
     const duration=align?Math.min(480,Math.max(180,Math.abs(delta)*3)):seconds*1000*delta/360;
+    const rotate=(angle:number)=>`${this.pose.pitch?`rotateX(${this.pose.pitch}deg) `:''}rotateY(${angle}deg)`;
     const motion=this.rotator.animate(
-      [{transform:`rotateY(${start}deg)`},{transform:`rotateY(${start+delta}deg)`}],
+      [{transform:rotate(start)},{transform:rotate(start+delta)}],
       {duration,fill:'both',easing:align?'ease-in-out':'linear'}
     );
     // WebKit can composite the mirrored lid through the nested 3D scene.
@@ -115,6 +117,7 @@ export class CaseMotion {
 
   private paintAngle():void {
     this.rotator.style.setProperty('--angle',`${this.pose.angle}deg`);
+    this.rotator.style.setProperty('--case-pitch',`${this.pose.pitch??0}deg`);
     this.stage.dataset.rearHalf=String(!this.pose.open&&rearHalf(this.pose.angle));
   }
 
@@ -129,11 +132,19 @@ export class CaseMotion {
     this.paint();
   }
 
+  tilt(amount:number):void{
+    if(this.options().staticView)return;
+    this.pause();
+    this.pose.pitch=amount===0?0:Math.max(-55,Math.min(55,(this.pose.pitch??0)+amount));
+    this.paint();
+  }
+
   toggle(): void {
     this.stop();
     this.pose.revealed=true;
     this.pose.open=!this.pose.open;
     this.pose.angle=0;
+    this.pose.pitch=0;
     this.refresh();
   }
 

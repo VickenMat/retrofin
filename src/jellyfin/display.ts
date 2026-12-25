@@ -42,7 +42,7 @@ export class ConnectedDisplay {
   private readonly visible=new Map<string,CatalogCard>();
   constructor(private update:()=>void,private expire:()=>void){}
   get indexed(){
-    return Boolean(this.scope.organize&&this.session?.libraries.some(library=>
+    return Boolean(this.scope.organize&&this.session?.libraryIndex&&this.session.libraries.some(library=>
       library.id===this.scope.library&&library.kind==='movies'&&!library.mixed));
   }
   get pageSize():CatalogPageSize{
@@ -104,6 +104,7 @@ export class ConnectedDisplay {
     this.start=0;
   }
   failure(error:unknown):void{
+    this.pending=false;
     if(error instanceof ConnectionError&&[401,403].includes(error.status)){
       this.clear();
       this.engaged=true;
@@ -205,7 +206,8 @@ export class ConnectedDisplay {
   }
 
   private prefetchMovies():void{
-    const library=this.session?.libraries.find(entry=>entry.kind==='movies'&&!entry.mixed);
+    if(!this.session?.libraryIndex)return;
+    const library=this.session.libraries.find(entry=>entry.kind==='movies'&&!entry.mixed);
     if(!library||this.prefetch)return;
     const size=catalogPageSize(localStorage.getItem('retrofin:page-size:'+(library.preferenceKey??library.id)));
     const params=new URLSearchParams({start:'0',...defaultControls(),group:'genre',library:library.id,size:String(size)});
@@ -287,7 +289,16 @@ export class ConnectedDisplay {
         }
       }
     };
-    void process().catch(error=>{if(!request.signal.aborted){this.pending=false;this.failure(error);}});
+    void process().catch(error=>{
+      if(request.signal.aborted)return;
+      if(error instanceof ConnectionError&&error.status===404&&error.message==='Catalog action unavailable.'&&this.session){
+        this.session.libraryIndex=false;
+        this.start=0;
+        this.load(this.scope,false);
+        return;
+      }
+      this.failure(error);
+    });
   }
 
   private prefetchNeighbor(params:URLSearchParams,page:CatalogPage):void{

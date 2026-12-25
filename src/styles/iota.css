@@ -1,0 +1,157 @@
+/* The case halves share the same physical envelope. The moving edges use lid-local depth. */
+#app .beta-tabletop .viewer-rotator {
+  width:var(--case-width);
+  transform:rotateX(var(--case-pitch,0deg)) rotateY(var(--angle));
+}
+#app .beta-tabletop .viewer-case {
+  --lid-depth:calc(var(--case-depth) * .34);
+  --tray-depth:calc(var(--case-depth) - var(--lid-depth));
+  --lip-overlap:.65px;
+  --joint-width:var(--case-depth);
+  --joint-z:0px;
+  --shell-plastic:#191d20;
+  --shell-light:#3a4146;
+  --shell-dark:#0c0f12;
+  --shell-edge:linear-gradient(90deg,var(--shell-dark),var(--shell-plastic) 19%,var(--shell-light) 54%,var(--shell-plastic) 78%,var(--shell-dark));
+}
+#app .beta-tabletop .is-open .viewer-case {
+  --joint-width:var(--tray-depth);
+  --joint-z:calc(var(--lid-depth) * -.5);
+}
+#app .beta-tabletop .viewer-case.bluray {
+  --shell-plastic:#155077;
+  --shell-light:#4884a4;
+  --shell-dark:#0c2943;
+}
+#app .beta-tabletop .viewer-case.uhd {
+  --shell-plastic:#121518;
+  --shell-light:#343a40;
+  --shell-dark:#090b0d;
+}
+#app .beta-tabletop .viewer-case :is(.viewer-top,.viewer-bottom,.lid-edge) {
+  position:absolute;
+  border:0;
+  border-radius:2px;
+  backface-visibility:hidden;
+  background:var(--shell-edge);
+  box-shadow:inset 0 1px #ffffff19,inset 0 -1px #0009;
+  transform-origin:center;
+}
+#app .beta-tabletop .viewer-case :is(.viewer-top,.viewer-bottom,.lid-edge-top,.lid-edge-bottom) {
+  left:0;
+  right:0;
+  width:100%;
+  bottom:auto;
+  background:linear-gradient(180deg,var(--shell-dark),var(--shell-plastic) 27%,var(--shell-light) 58%,var(--shell-dark));
+}
+#app .beta-tabletop .viewer-case :is(.viewer-top,.viewer-bottom) {
+  height:calc(var(--joint-width) + var(--lip-overlap));
+}
+#app .beta-tabletop .viewer-case .viewer-top {
+  transform:translateY(-50%) translateZ(var(--joint-z)) rotateX(90deg);
+}
+#app .beta-tabletop .viewer-case .viewer-bottom {
+  transform:translateY(-50%) translateZ(var(--joint-z)) rotateX(-90deg);
+}
+#app .beta-tabletop .viewer-case :is(.lid-edge-top,.lid-edge-bottom) {
+  height:calc(var(--lid-depth) + var(--lip-overlap));
+}
+#app .beta-tabletop .viewer-case .lid-edge-top {
+  top:0;
+  transform:translateY(-50%) translateZ(calc(var(--lid-depth) * -.5)) rotateX(90deg);
+}
+#app .beta-tabletop .viewer-case .lid-edge-bottom {
+  top:100%;
+  transform:translateY(-50%) translateZ(calc(var(--lid-depth) * -.5)) rotateX(-90deg);
+}
+#app .beta-tabletop .viewer-case :is(.viewer-outer,.lid-edge-opening,.lid-edge-hinge) {
+  top:0;
+  bottom:0;
+  height:100%;
+  left:100%;
+  right:auto;
+  border-radius:2px;
+  transform:translateX(-50%) translateZ(calc(var(--lid-depth) * -.5)) rotateY(90deg);
+}
+#app .beta-tabletop .viewer-case .viewer-outer {
+  width:calc(var(--joint-width) + var(--lip-overlap));
+  transform:translateX(-50%) translateZ(var(--joint-z)) rotateY(90deg);
+  background:var(--shell-edge);
+  box-shadow:inset 1px 0 #fff3,inset -1px 0 #0009;
+}
+#app .beta-tabletop .viewer-case :is(.lid-edge-opening,.lid-edge-hinge) {
+  width:calc(var(--lid-depth) + var(--lip-overlap));
+}
+#app .beta-tabletop .viewer-case .lid-edge-hinge {
+  left:0;
+  transform:translateX(-50%) translateZ(calc(var(--lid-depth) * -.5 + .75px)) rotateY(-90deg);
+}
+#app .beta-tabletop:not(.case-open) .viewer-case :is(.viewer-top,.viewer-bottom,.viewer-outer)::after {
+  content:"";
+  position:absolute;
+  inset:0 auto 0 34%;
+  width:.75px;
+  background:#07090a99;
+  box-shadow:1px 0 #ffffff1b;
+}
+#app .beta-tabletop:not(.case-open) .viewer-case :is(.viewer-top,.viewer-bottom)::after {
+  inset:34% 0 auto;
+  width:auto;
+  height:.75px;
+  box-shadow:0 1px #ffffff1b;
+}
+#app .beta-tabletop:not(.case-open) .lid-edge { visibility:hidden; }
+#app .beta-tabletop .viewer-case .case-grip {
+  position:absolute;
+  inset:39% 1px 39% 1px;
+  border-radius:45% 14% 14% 45% / 13%;
+  background:linear-gradient(90deg,var(--shell-dark),var(--shell-plastic) 72%,var(--shell-light));
+  box-shadow:inset 1px 0 2px #000c,1px 0 #ffffff18;
+}
+#app .beta-tabletop .viewer-case :is(.lid-latch,.tray-latch) {
+  position:absolute;
+  inline-size:70%;
+  block-size:8%;
+  inset:46% auto auto 0;
+  border-radius:3px 30% 30% 3px;
+  background:linear-gradient(90deg,var(--shell-plastic),var(--shell-light) 48%,var(--shell-dark));
+  box-shadow:inset 0 1px #ffffff31,0 1px 2px #000b;
+}
+#app .beta-tabletop .viewer-case .tray-latch {
+  inline-size:31%;
+  inset-inline-start:auto;
+  inset-inline-end:0;
+  opacity:.72;
+}
+#app .beta-tabletop .viewer-case .viewer-hinge {
+  transform:translateZ(calc(var(--half-depth) - var(--lid-depth) - .4px));
+  background:linear-gradient(90deg,var(--shell-dark),var(--shell-light) 40%,var(--shell-plastic));
+}
+#app .beta-tabletop .case-lid {
+  transform:translateZ(calc(var(--half-depth) - var(--lid-depth))) rotateY(0deg) translateZ(var(--lid-depth));
+}
+#app .beta-tabletop .is-open .case-lid {
+  transform:translateZ(calc(var(--half-depth) - var(--lid-depth))) rotateY(-151deg) translateZ(var(--lid-depth));
+}
+#app .beta-tabletop .viewer-case .viewer-cover {
+  transform:translateZ(.15px);
+  border-radius:9px 8px 8px 9px;
+}
+#app .beta-tabletop .viewer-case .viewer-back {
+  transform:rotateY(180deg) translateZ(calc(var(--half-depth) + .15px));
+}
+#app .beta-tabletop .viewer-case .viewer-interior {
+  transform:translateZ(calc(var(--half-depth) - var(--lid-depth) - 1px));
+}
+#app .beta-tabletop .viewer-case .lid-liner {
+  transform:translateZ(calc(-1 * var(--lid-depth) + 1px)) rotateY(180deg);
+}
+#app .beta-tabletop:not(.case-open) .lid-liner { visibility:hidden; }
+#app .case-action { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; }
+#app .case-tilt { display:flex; gap:3px; }
+#app .case-tilt button { min-inline-size:32px; }
+#app .shelf-track {
+  --lift-start:calc(12px + var(--shelf-face-width) * .035);
+  --lift-end:calc(17px + var(--shelf-face-width) * .045);
+  padding-inline:var(--lift-start) var(--lift-end);
+}

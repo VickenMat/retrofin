@@ -6,7 +6,7 @@ const dir=join(process.cwd(),'test-artifacts','interaction-refinement',process.e
 mkdirSync(dir,{recursive:true});
 const shot=(page:Page,name:string)=>page.screenshot({path:join(dir,`${name}.png`)});
 
-test('display geometry is uniform across formats and all physical shelf views',async({page})=>{
+test('shelf envelopes are uniform and selected cases use their physical format dimensions',async({page})=>{
   await page.setViewportSize({width:1440,height:1100});
   await page.goto('/');
   for(const zoom of [1,.9,1.25]){
@@ -24,8 +24,10 @@ test('display geometry is uniform across formats and all physical shelf views',a
     }
   }
   await page.goto('/#night-drive');
-  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','355px');
+  await expect(page.locator('.viewer-case.bluray')).toHaveCount(1);
+  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','317px');
   await page.goto('/#moon-garden');
+  await expect(page.locator('.viewer-case.dvd')).toHaveCount(1);
   await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','355px');
   const art=await page.locator('.viewer-cover .cover-image').evaluate(el=>getComputedStyle(el).backgroundSize);
   expect(art).toMatch(/^500%(?: auto)?$/);

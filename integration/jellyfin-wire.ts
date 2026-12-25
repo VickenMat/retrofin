@@ -41,12 +41,13 @@ export function records(value:unknown):Json[]{
 }
 export class CatalogWire {
   private token?:string;
-  private deviceId=randomUUID();
+  private readonly deviceId:string;
   readonly base:URL;
   private readonly send:typeof fetch;
-  constructor(base:URL,send:typeof fetch=fetch){this.base=base;this.send=send;}
+  constructor(base:URL,send:typeof fetch=fetch,deviceId:string=randomUUID()){this.base=base;this.send=send;this.deviceId=deviceId;}
+  credential(){return {base:this.base.href,token:this.token??'',deviceId:this.deviceId};}
   setToken(value:string):void{this.token=value;}
-  async response(path:string,query:Record<string,string>,signal:AbortSignal,body?:object):Promise<Response>{
+  async response(path:string,query:Record<string,string>,signal:AbortSignal,body?:object,deadline=8000):Promise<Response>{
     const url=new URL(path,this.base);
     url.search=new URLSearchParams(query).toString();
     const segments=[['Client','RetroFin'],['Device','RetroFin local browser'],['DeviceId',this.deviceId],['Version','0.1.0']];
@@ -56,7 +57,7 @@ export class CatalogWire {
     let response:Response;
     try{
       response=await this.send(url,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,
-        signal:AbortSignal.any([signal,AbortSignal.timeout(8000)]),redirect:'error'});
+        signal:AbortSignal.any([signal,AbortSignal.timeout(deadline)]),redirect:'error'});
     }catch{
       signal.throwIfAborted();
       throw new CatalogError(502,'The Jellyfin server could not be reached over a trusted connection.');

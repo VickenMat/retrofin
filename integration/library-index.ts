@@ -61,35 +61,43 @@ export class LibraryIndex {
 }
 
 /** Follow actual rows inside each bounded partition, including server-side page caps. */
-export async function collectLibrary(seed:LibraryChunk, read:(offset:number,limit:number)=>Promise<LibraryChunk>,signal:AbortSignal):Promise<LibraryIndex>{
-  const items=[...seed.items];
+export async function collectLibrary(seed:LibraryChunk,read:(offset:number,limit:number,signal:AbortSignal)=>Promise<LibraryChunk>,signal:AbortSignal):Promise<LibraryIndex>{
   const stride=128;
-  async function partition(start:number,end:number):Promise<LibraryRow[]>{
-    const rows:LibraryRow[]=[];
-    for(let offset=start;offset<end;){
-      signal.throwIfAborted();
-      let chunk:LibraryChunk;
-      let limit=end-offset;
-      try{chunk=await read(offset,limit);}
-      catch(error){
-        signal.throwIfAborted();
-        if(!(error instanceof CatalogError)||error.status!==502)throw error;
-        limit=Math.max(1,Math.ceil(limit/2));
-        chunk=await read(offset,limit);
+  const count=Math.ceil((seed.total-seed.consumed)/stride);
+  const parts:LibraryRow[][]=Array.from({length:count});
+  const cancel=new AbortController();
+  const active=AbortSignal.any([signal,cancel.signal]);
+  let next=0;
+  async function worker(){
+    while(next<count){
+      active.throwIfAborted();
+      const index=next++;
+      const start=seed.consumed+index*stride;
+      const end=Math.min(start+stride,seed.total);
+      const rows:LibraryRow[]=[];
+      for(let offset=start;offset<end;){
+        active.throwIfAborted();
+        let limit=end-offset;
+        let chunk:LibraryChunk;
+        try{chunk=await read(offset,limit,active);}
+        catch(error){
+          active.throwIfAborted();
+          if(!(error instanceof CatalogError)||error.status!==502)throw error;
+          limit=Math.max(1,Math.ceil(limit/2));
+          chunk=await read(offset,limit,active);
+        }
+        if(chunk.total!==seed.total||!chunk.consumed||chunk.consumed>limit){
+          throw new CatalogError(409,'The Jellyfin library changed or stopped paging. Retry to show every title.');
+        }
+        rows.push(...chunk.items);
+        offset+=chunk.consumed;
       }
-      if(chunk.total!==seed.total||!chunk.consumed||chunk.consumed>limit){
-        throw new CatalogError(409,'The Jellyfin library changed or stopped paging. Retry to show every title.');
-      }
-      rows.push(...chunk.items);
-      offset+=chunk.consumed;
+      parts[index]=rows;
     }
-    return rows;
   }
-  for(let offset=seed.consumed;offset<seed.total;offset+=stride*3){
-    signal.throwIfAborted();
-    const starts=[offset,offset+stride,offset+stride*2].filter(start=>start<seed.total);
-    const parts=await Promise.all(starts.map(start=>partition(start,Math.min(start+stride,seed.total))));
-    for(const part of parts)items.push(...part);
-  }
-  return new LibraryIndex(items,seed.total,Date.now());
+  try{
+    await Promise.all(Array.from({length:Math.min(3,count)},()=>worker()));
+    active.throwIfAborted();
+    return new LibraryIndex([...seed.items,...parts.flat()],seed.total,Date.now());
+  }catch(error){cancel.abort(error);throw error;}
 }

@@ -50,7 +50,8 @@ test('details, geometry and remote viewer controls', async ({page}) => {
   await expect(page.locator('.viewer-bottom')).toHaveCount(1);
   await expect(page.locator('.viewer-outer')).toHaveCount(1);
   await expect(page.locator('.disc-hub')).toHaveCount(1);
-  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','355px');
+  await expect(page.locator('.viewer-case.bluray')).toHaveCount(1);
+  await expect(page.locator('.viewer-rotator')).toHaveCSS('--case-height','317px');
   await shot(page,'movie-details');
   await page.locator('.case-interaction').focus();
   await expect(page.locator('.case-interaction')).toBeFocused();

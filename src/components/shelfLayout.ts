@@ -61,7 +61,8 @@ export function sizeHorizontalShelves(content: HTMLElement): void {
     const end=parseFloat(style.paddingInlineEnd)||0;
     const width = parseFloat(getComputedStyle(card).width) || card.offsetWidth;
     const insets=start+end;
-    const available = niche.clientWidth;
+    const nicheStyle=getComputedStyle(niche);
+    const available=niche.clientWidth-(parseFloat(nicheStyle.paddingInlineStart)||0)-(parseFloat(nicheStyle.paddingInlineEnd)||0);
     return [{track,gap,width,available,insets,start,end,offset:track.scrollLeft}];
   });
   for (const {track,gap,width,available,insets,start,end,offset} of measurements) {

@@ -14,6 +14,7 @@ import './styles/delta.css';
 import './styles/epsilon.css';
 import './styles/zeta.css';
 import './styles/theta.css';
+import './styles/iota.css';
 import { titles, type Format, type Season, type Title, type View } from './data/media.ts';
 import { browseView, type BrowseSection, type LibraryPanel } from './components/browse.ts';
 import { nextFocus, type Direction } from './navigation/directional.ts';
@@ -40,7 +41,7 @@ import { resumeEntry, type PlaybackRequest } from './data/playback.ts';
 import { caseDisplayRatio } from './components/caseGeometry.ts';
 import { ArtworkClient, ArtworkRequestError, decodeTexture, publicTextureUrl, type ArtworkSize } from './artwork/client.ts';
 import { approvedSurface, caseArt, mediaBackdrops, mediaImage } from './artwork/caseArt.ts';
-import {ConnectionError} from './jellyfin/client.ts';
+import {ConnectionError,type PosterStatus} from './jellyfin/client.ts';
 import {catalogPageSize,ConnectedDisplay} from './jellyfin/display.ts';
 import { catalogHome, catalogLibrary, catalogRack, connectionView, defaultControls, type CatalogControls } from './jellyfin/view.ts';
 import type { CatalogCard, CatalogDetails, CatalogSession } from './jellyfin/types.ts';
@@ -59,6 +60,31 @@ let artworkStatus='';
 let lastArtworkCheck=0;
 let turnWaiting=false;
 let turnTimer=0;
+let detailHint:{id:string;timer:number;controller:AbortController}|undefined;
+let posterPoll=0;
+let posterControlRequest:AbortController|undefined;
+
+function clearDetailHint():void{
+  if(!detailHint)return;
+  window.clearTimeout(detailHint.timer);
+  detailHint.controller.abort();
+  detailHint=undefined;
+}
+
+function scheduleDetailHint(card:HTMLElement):void{
+  const id=card.dataset.open;
+  const image=card.querySelector<HTMLImageElement>('.authentic-front,.spine-fragment');
+  if(!id||!connected.get(id)?.media||state.selected||detailHint?.id===id||
+    image&&(!image.complete||!image.naturalWidth))return;
+  clearDetailHint();
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>{
+    if(!card.isConnected||state.selected)return;
+    void connected.client.detail(id,controller.signal).catch(()=>{});
+  },300);
+  detailHint={id,timer,controller};
+}
+
 
 function releaseCaseTurn():void {
   window.clearTimeout(turnTimer);
@@ -586,6 +612,49 @@ function updateConnected():void{
     window.scrollTo({top:position.top,behavior:'instant'});
   }
 }
+function posterPreparationCard():string{
+  if(!connected.session?.posterPreparation)return '';
+  const movie=connected.session.libraries.find(library=>library.kind==='movies'&&!library.mixed);
+  if(!movie)return '';
+  return `<section class="settings-card" data-poster-preparation="${escapeHtml(movie.id)}">
+    <h3>Shelf poster cache</h3>
+    <p>Preparation uses shelf-sized images. A 774-title library at 20 kB per poster uses about 15 MB. The shared poster limit is 48 MiB.</p>
+    <p role="status" data-poster-progress>Checking local cache…</p>
+    <div class="catalog-actions"><button data-poster-command="prepare">Prepare posters</button>
+    <button data-poster-command="pause" disabled>Pause</button><button data-poster-command="resume" disabled>Resume</button></div>
+  </section>`;
+}
+
+function paintPosterPreparation(card:HTMLElement,value:PosterStatus):void{
+  const active=value.status==='listing'||value.status==='running';
+  const status=card.querySelector<HTMLElement>('[data-poster-progress]')!;
+  const mb=(bytes:number)=>(bytes/1_000_000).toFixed(1)+' MB';
+  const counts=value.total?`${value.processed} of ${value.total} · ${value.cached} cached · ${value.missing} missing · ${value.failed} failed`:
+    active?'Checking authorized titles…':value.status==='paused'?'Preparation paused.':'Poster preparation is idle.';
+  status.textContent=[value.message||counts,value.store?`${value.store.entries} stored images · ${mb(value.store.storedBytes)}`:''].filter(Boolean).join(' · ');
+  card.querySelector<HTMLButtonElement>('[data-poster-command="prepare"]')!.disabled=active;
+  card.querySelector<HTMLButtonElement>('[data-poster-command="pause"]')!.disabled=!active;
+  card.querySelector<HTMLButtonElement>('[data-poster-command="resume"]')!.disabled=!['paused','error'].includes(value.status);
+  if(active)posterPoll=window.setTimeout(()=>void updatePosterPreparation(),1200);
+}
+
+async function updatePosterPreparation(action?:string):Promise<void>{
+  window.clearTimeout(posterPoll);
+  posterControlRequest?.abort();
+  const card=app.querySelector<HTMLElement>('[data-poster-preparation]');
+  if(!card)return;
+  const request=new AbortController();
+  posterControlRequest=request;
+  try{
+    const value=await connected.client.posterPreparation(request.signal,action?{action,library:card.dataset.posterPreparation!}:undefined);
+    if(card.isConnected&&!request.signal.aborted)paintPosterPreparation(card,value);
+  }catch(error){
+    if(card.isConnected&&!request.signal.aborted){
+      card.querySelector('[data-poster-progress]')!.textContent=error instanceof ConnectionError?error.message:'Could not read poster preparation progress.';
+    }
+  }
+}
+
 function connectedMarkup():string{
   if(!connected.session)return '<main id="main"><div class="catalog-notice"><h1>Jellyfin session expired</h1><button data-section="settings" data-profile>Reconnect</button> <button data-catalog-disconnect>Open demo</button></div></main>';
   const library=currentLibrary();
@@ -593,12 +662,13 @@ function connectedMarkup():string{
     ({continue:'Continue Watching',favorites:'Favorites',movies:'Movies',series:'TV Shows','added-movies':'Recently Added (Movies)','added-series':'Recently Added (Shows)'} as Record<string,string>)[connectedRail||state.section]||'Library';
   const html=connectedScope().home?catalogHome({...connected.session,libraries},connected.home,state.homeOrder,state.view,state.focusedKey,features,settings.customCategoryArtwork):
     catalogLibrary({name:title,library,page:connected.page,facets:connected.facets,controls:connected.controls,view:currentPrefs().view,focus:state.focusedKey,
-      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,draft:catalogDraft,rail:connectedScope().rail??'',search:Boolean(state.query),pageSize:connected.indexed?connected.pageSize:undefined,rowFit:connected.indexed?connectedRowFit():undefined});
-  const status=connected.error?`<div class="catalog-notice" role="alert">${escapeHtml(connected.error)} <button data-catalog-retry>Retry</button></div>`
+      features,capacity:wallCapacity,capacityLimit:currentPrefs().casesPerShelf,start:connected.start,pending:connected.pending,panel:state.libraryPanel,draft:catalogDraft,rail:connectedScope().rail??'',search:Boolean(state.query),pageSize:connected.indexed?connected.pageSize:undefined,rowFit:connected.indexed?connectedRowFit():undefined,error:connected.error});
+  const status=connected.error&&connectedScope().home?`<div class="catalog-notice" role="alert">${escapeHtml(connected.error)} <button data-catalog-retry>Retry</button></div>`
     :'<p class="catalog-source">Jellyfin · read-only</p>';
   return html.replace('<div class="room-wall">','<div class="room-wall">'+status);
 }
 function expireConnected():void{
+  clearDetailHint();
   categoryPosition=restoreCategory=undefined;
   protectedShelves.clear();
   artworkClient.clearConnected();
@@ -729,6 +799,7 @@ function connectedAction(button:HTMLElement):boolean{
     }else openNative(button.dataset.nativeItem);
     return true;
   }
+  if(button.dataset.posterCommand){void updatePosterPreparation(button.dataset.posterCommand);return true;}
   if(button.hasAttribute('data-catalog-guide')){void showGuide(button);return true;}
   if(button.dataset.catalogCollection){
     collectionName=button.getAttribute('aria-label')??'Collection';
@@ -764,6 +835,12 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
   navigationMetrics.begin('details');
   navigationMetrics.mark('route');
   const brief=connected.get(id);
+  const shelfPoster=[...app.querySelectorAll<HTMLImageElement>(`.media-card[data-open="${CSS.escape(id)}"] :is(.shelf-approved-front,.authentic-front), [data-search-suggestion="${CSS.escape(id)}"] img`)]
+    .find(image=>image.complete&&image.naturalWidth>0);
+  const posterAddress=shelfPoster?new URL(shelfPoster.currentSrc,location.origin):undefined;
+  const shownPoster=posterAddress?.origin===location.origin?
+    mediaImage(posterAddress.pathname+posterAddress.search):undefined;
+  if(detailHint?.id!==id)clearDetailHint();
   const wasViewing=Boolean(state.selected);
   if(!wasViewing){
     state.scrollY=window.scrollY;
@@ -781,7 +858,10 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
   connectedRequest=request;
   const show=(data:CatalogDetails)=>{
     savedBrowse?.remove();
-    if(data.item.media)data.item.media.seasons=data.seasons;
+    if(data.item.media){
+      data.item.media.seasons=data.seasons;
+      if(shownPoster)data.item.media.viewerPoster=shownPoster;
+    }
     connectedDetails=data;
     state.pose=initialPose();
     state.selected=id;
@@ -815,6 +895,7 @@ async function openConnectedTitle(id:string,push=true):Promise<void>{
       // Keep the already mounted poster while enrichment updates the surrounding content.
       const detailPoster=media.poster;
       media.poster=brief.media.poster??detailPoster;
+      if(shownPoster)media.viewerPoster=shownPoster;
       media.format=connected.format(id)??media.format;
       media.seasons=data.seasons;
       connectedDetails=data;
@@ -1063,6 +1144,7 @@ function renderContent(): void {
     savedBrowse=undefined;
     layoutShelves();
     observeConnectedGenres();
+  if(app.querySelector('[data-poster-preparation]'))void updatePosterPreparation();
     return;
   }
   if(!selected)features.clear();
@@ -1070,7 +1152,7 @@ function renderContent(): void {
     : state.section === 'settings' ? `<main id="main" class="polish-settings"><header class="settings-title"><h1>Settings</h1></header>
       ${settingsNavigation(state.settingsCategory)}
       <div class="settings-main"><h2>${escapeHtml(state.settingsCategory)}</h2>
-      ${state.settingsCategory==='Profile'?connectionView(connected.session,connected.expired):refinementSettings(state.settingsCategory,state.homeOrder,settings.preset)}
+      ${state.settingsCategory==='Profile'?connectionView(connected.session,connected.expired)+posterPreparationCard():refinementSettings(state.settingsCategory,state.homeOrder,settings.preset)}
       ${state.settingsCategory==='Artwork'&&connected.session?`<label class="settings-card"><input type="checkbox" data-category-artwork ${settings.customCategoryArtwork?'checked':''}> Use Jellyfin library artwork on Home</label>`: ''}
       ${state.settingsCategory==='Advanced'?`<section class="settings-card diagnostic-card"><h3>Developer diagnostics</h3>
         <label><input type="checkbox" data-diagnostics ${diagnostics?'checked':''}> Collect timing and cache metrics</label>
@@ -1136,7 +1218,7 @@ function connectedRowFit():number {
     grouped?Math.min(clamp(width*.116,105,160,160)*scale,
       Math.max(clamp(width*.085,100,128,128)*scale,(innerHeight-240)/4.23-36)):clamp(width*.081,95,132,132)*scale;
   const item=prefs.view==='spine'?39.2*scale:face;
-  return shelfCapacity(usable-45-face*.14,item,14,prefs.casesPerShelf||Infinity);
+  return shelfCapacity(usable-33-face*.08,item,14,prefs.casesPerShelf||Infinity);
 }
 window.addEventListener('resize',()=>{
   cancelAnimationFrame(catalogFitFrame);
@@ -1794,6 +1876,7 @@ app.addEventListener('click', event => {
   if(button.hasAttribute('data-artwork-refresh')){if(state.selected)void loadDetailArtwork(state.selected);return;}
   if(button.hasAttribute('data-booklet')){openBooklet(button);return;}
   if(button.hasAttribute('data-close-booklet')){closeBooklet();return;}
+  if(button.dataset.caseTilt!==undefined){caseMotion?.tilt(Number(button.dataset.caseTilt));return;}
   if (button.hasAttribute('data-open-case')) { toggleCase(); return; }
   if (button.dataset.seasonCard) { selectSeason(Number(button.dataset.seasonCard)); return; }
   if (button.hasAttribute('data-launch')) { launch(); return; }
@@ -1805,7 +1888,7 @@ function showToast(message: string): void { const toast=document.createElement('
 function focusTarget(target: HTMLElement): void {
   if(!state.selected)state.focusedKey=target.dataset.focusKey || null;
   target.focus({preventScroll:true});
-  if(connected.engaged)shelfPosters.focus(target);
+  if(connected.engaged){shelfPosters.focus(target);scheduleDetailHint(target);}
   const track=target.closest<HTMLElement>('.shelf-track:not(.feature-track)');
   if(track) {
     const start=track.firstElementChild instanceof HTMLElement ? track.firstElementChild.offsetLeft : 0;
@@ -2054,6 +2137,7 @@ app.addEventListener('keydown', event => {
   if(target.matches('.case-interaction')) {
     if(event.key==='ArrowLeft'||event.key==='ArrowRight') {event.preventDefault();caseMotion?.rotate(event.key==='ArrowLeft'?-15:15);return;}
     if(event.key==='Enter'||event.key===' ') {event.preventDefault();toggleCase();return;}
+    if((event.key==='ArrowUp'||event.key==='ArrowDown')&&event.shiftKey){event.preventDefault();caseMotion?.tilt(event.key==='ArrowUp'?-20:20);return;}
     if(event.key==='ArrowUp'||event.key==='ArrowDown') {event.preventDefault(); moveControlFocus(event.key==='ArrowUp'?'up':'down',target);return;}
     if(event.key==='Escape'||event.key==='Backspace') {event.preventDefault();exitInspection();return;}
   }
@@ -2067,6 +2151,14 @@ app.addEventListener('keydown', event => {
     if(state.selected){event.preventDefault();goHome();return;}
     if(state.collectionId){event.preventDefault();state.collectionId=null;render();return;}
   }
+});
+app.addEventListener('pointerover',event=>{
+  const card=(event.target as Element).closest<HTMLElement>('.media-card[data-open]');
+  if(connected.engaged&&card&&!card.contains(event.relatedTarget as Node|null))scheduleDetailHint(card);
+});
+app.addEventListener('pointerout',event=>{
+  const card=(event.target as Element).closest<HTMLElement>('.media-card[data-open]');
+  if(card&&card.dataset.open===detailHint?.id&&!card.contains(event.relatedTarget as Node|null)&&document.activeElement!==card)clearDetailHint();
 });
 app.addEventListener('focusin',event=>{
   if (!(event.target as HTMLElement).matches('.case-interaction:focus-visible')) return;
@@ -2176,27 +2268,42 @@ function renderLocation():Title|undefined {
   return selected;
 }
 const restoring=localStorage.getItem(connectedHint)==='1';
-if(restoring)app.innerHTML='<main id="main"><p class="catalog-notice" role="status">Checking Jellyfin session…</p></main>';
-else {state.query=new URLSearchParams(location.search).get('q')?.trim().slice(0,150)??'';renderLocation();}
-void connected.client.session().catch(()=>null).then(session=>{
-  if(syntheticCatalog||connected.engaged)return;
-  if(session){
-    const hash=location.hash.slice(1);
-    const choice=history.state?.artworkEdition;
-    activateConnection(session);
-    if(/^[a-f0-9-]{36}$/.test(hash)){
-      if(choice?.id===hash&&typeof choice.edition==='string')artworkClient.selectEdition(hash,choice.edition);
-      void openConnectedTitle(hash);
+async function restoreConnection(expected:boolean):Promise<void>{
+  if(expected)app.innerHTML='<main id="main"><p class="catalog-notice" role="status">Checking Jellyfin session…</p></main>';
+  try{
+    const session=await connected.client.session();
+    if(syntheticCatalog||connected.engaged)return;
+    if(session){
+      const hash=location.hash.slice(1);
+      const choice=history.state?.artworkEdition;
+      activateConnection(session);
+      if(/^[a-f0-9-]{36}$/.test(hash)){
+        if(choice?.id===hash&&typeof choice.edition==='string')artworkClient.selectEdition(hash,choice.edition);
+        void openConnectedTitle(hash);
+      }
+    }else if(expected){
+      connected.engaged=true;
+      connected.expired=true;
+      expireConnected();
+    }else{
+      void loadLocalReference();
+      void loadShelfArtwork();
     }
-  }else if(restoring){
-    connected.engaged=true;
-    connected.expired=true;
-    expireConnected();
-  }else{
-    void loadLocalReference();
-    void loadShelfArtwork();
+  }catch{
+    if(expected&&!connected.engaged){
+      app.innerHTML='<main id="main"><div class="catalog-notice" role="alert">The Jellyfin session could not be checked. <button data-retry-session>Retry</button></div></main>';
+      app.querySelector('[data-retry-session]')?.addEventListener('click',()=>void restoreConnection(true),{once:true});
+    }else if(!expected){
+      void loadLocalReference();
+      void loadShelfArtwork();
+    }
   }
-});
+}
+if(!restoring){
+  state.query=new URLSearchParams(location.search).get('q')?.trim().slice(0,150)??'';
+  renderLocation();
+}
+void restoreConnection(restoring);
 
 if(import.meta.env.DEV){
   (window as Window & {__retrofinBenchmark?:{setSyntheticCount:(count:number, grouped?:boolean,genreCount?:number)=>number; setLibraries:(value:LibraryDestination[])=>void}}).__retrofinBenchmark={setSyntheticCount(count:number,grouped=false,genreCount=4){

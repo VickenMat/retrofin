@@ -1,7 +1,10 @@
 import {createHash,randomBytes} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {isDirectLoopback} from '../cover-engine/admin-session.ts';
-import {connectCatalog,JellyfinCatalog} from './jellyfin-catalog.ts';
+import {SharedReads} from '../src/navigation/sharedReads.ts';
+import {PosterPreparation} from './poster-preparation.ts';
+import type {CatalogSessions} from './catalog-sessions.ts';
+import {connectCatalog,restoreCatalog,JellyfinCatalog} from './jellyfin-catalog.ts';
 import type {CatalogCache} from './catalog-cache.ts';
 import type {CatalogArtwork} from './catalog-artwork.ts';
 import type {ArtworkSize} from '../src/artwork/manifest.ts';
@@ -13,6 +16,7 @@ const maxSessions=8;
 type WaitingImage={priority:boolean;activate:()=>void};
 class ImageLane{
   private active=0;
+  get busy(){return this.active>0||this.waiting.length>0;}
   private readonly waiting:WaitingImage[]=[];
   acquire(priority:boolean,signal:AbortSignal):Promise<()=>void>{
     signal.throwIfAborted();
@@ -42,7 +46,7 @@ class ImageLane{
     };
   }
 }
-type Session={catalog:JellyfinCatalog;expires:number;requests:number;images:ImageLane;lifetime:AbortController};
+type Session={catalog:JellyfinCatalog;expires:number;requests:number;images:ImageLane;lifetime:AbortController;posters?:PosterPreparation};
 const byteLimit=4096;
 
 function send(res:ServerResponse,status:number,body:unknown){
@@ -74,18 +78,46 @@ function sendImage(res:ServerResponse,image:{mime:string;data:Uint8Array}){
     'x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
   res.end(image.data);
 }
-export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork;cache?:CatalogCache}={}){
+export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork;cache?:CatalogCache;sessionStore?:CatalogSessions;preparePosters?:boolean}={}){
   const now=options.now??Date.now;
   const sessions = new Map<string,Session>();
   let credentialRequests=0;
+  const restoring=new SharedReads<Session|undefined>();
+  options.sessionStore?.prune(now());
+  const makeSession=(catalog:JellyfinCatalog,expires:number):Session=>({catalog,expires,requests:0,images:new ImageLane(),lifetime:new AbortController()});
+  const identify=async(id:string|undefined,signal:AbortSignal):Promise<Session|undefined>=>{
+    if(!id)return;
+    const current=sessions.get(id);
+    if(current)return current;
+    const record=options.sessionStore?.load(id,now());
+    if(!record)return;
+    return restoring.read(id,signal,async shared=>{
+      try{
+        const catalog=await restoreCatalog(record,shared,options.send,options.cache);
+        shared.throwIfAborted();
+        // A concurrent sign-out can remove the record while Jellyfin responds.
+        if(!options.sessionStore?.load(id,now()))return;
+        const session=makeSession(catalog,record.expires);
+        sessions.set(id,session);
+        return session;
+      }catch(error){
+        if(error instanceof CatalogError&&[401,403].includes(error.status)){
+          options.sessionStore?.delete(id);
+          return;
+        }
+        throw error;
+      }
+    });
+  };
   const describe=(catalog:JellyfinCatalog)=>{
     const state=!options.artwork?'not-configured':options.artwork.matches(catalog.artworkServerId)?'configured':'server-mismatch';
-    return {...catalog.session,coverArtwork:state==='configured',coverArtworkState:state};
+    return {...catalog.session,libraryIndex:true,posterPreparation:Boolean(options.preparePosters&&options.cache),coverArtwork:state==='configured',coverArtworkState:state};
   };
   function remove(id:string|undefined,logout=false){
     if(!id)return;
     const session=sessions.get(id);
     sessions.delete(id);
+    options.sessionStore?.delete(id);
     session?.lifetime.abort();
     if(logout&&session)void session.catalog.logout(AbortSignal.timeout(2500)).catch(()=>{});
   }
@@ -126,7 +158,10 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           remove(id,true);
           while(sessions.size>=maxSessions)remove(sessions.keys().next().value,true);
           const sid=randomBytes(32).toString('hex');
-          sessions.set(sid,{catalog,expires:now()+sessionMs,requests:0,images:new ImageLane(),lifetime:new AbortController()});
+          const expires=now()+sessionMs;
+          sessions.set(sid,makeSession(catalog,expires));
+          options.sessionStore?.save(sid,{...catalog.credential,expires});
+          options.sessionStore?.prune(now());
           setCookie(res,sid,sessionMs/1000);
           send(res,200,describe(catalog));
         }finally{credentialRequests--;}
@@ -139,12 +174,17 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         if(previous)await previous.catalog.logout(AbortSignal.timeout(3000)).catch(()=>{});
         send(res,200,{connected:false});return;
       }
-      if(method!=='GET'){send(res,405,{error:'This catalog supports read-only browsing.'});return;}
-      active=id?sessions.get(id):undefined;
+      const shelfBatch=method==='POST'&&path==='/cover-shelf';
+      const posterCommand=method==='POST'&&path==='/poster-preparation';
+      if(method!=='GET'&&!shelfBatch&&!posterCommand){send(res,405,{error:'This catalog supports read-only browsing.'});return;}
       if(path==='/artwork-status'){send(res,200,{configured:Boolean(options.artwork)});return;}
-      if(path==='/session'){send(res,200,active?describe(active.catalog):null);return;}
+      active=await identify(id,signal);
+      if(path==='/session'){
+        if(id&&!active)setCookie(res,'',0);
+        send(res,200,active?describe(active.catalog):null);return;
+      }
       if(!active)throw new CatalogError(401,'The Jellyfin session expired. Sign in to reconnect.');
-      const imageLane=/^\/(?:art|cover)\//.test(path);
+      const imageLane=shelfBatch||/^\/(?:art|cover)\//.test(path);
       const catalogSignal=AbortSignal.any([signal,active.lifetime.signal]);
       let release:()=>void;
       if(imageLane){
@@ -160,6 +200,36 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         catalogSignal.throwIfAborted();
         if(active.expires<=now())throw new CatalogError(401,'The Jellyfin session expired. Sign in to reconnect.');
         const catalog=active.catalog;
+        if(path==='/poster-preparation'){
+          if(!options.preparePosters||!options.cache)throw new CatalogError(403,'The preview owner has not enabled poster preparation.');
+          const job=active.posters??=new PosterPreparation(catalog);
+          if(posterCommand){
+            const input=await read(req);
+            send(res,200,await job.command(text(input.action),text(input.library),active.lifetime.signal,()=>active!.images.busy));
+          }else send(res,200,job.snapshot());
+          return;
+        }
+        if(shelfBatch){
+          if(!options.artwork)throw new CatalogError(404,'The delegated artwork bridge is unavailable.');
+          const input=await read(req);
+          const size=Number(input.size);
+          if(!Array.isArray(input.ids)||input.ids.length<1||input.ids.length>24||![192,400].includes(size)||
+            input.ids.some(id=>typeof id!=='string'||!(/^[a-f0-9-]{36}$/).test(id))){
+            throw new CatalogError(400,'Choose up to 24 shelf items.');
+          }
+          const editions=object(input.editions);
+          const requested=new Map((input.ids as string[]).map(id=>{
+            const edition=text(editions[id],36);
+            if(edition&&!(/^[a-f0-9-]{36}$/).test(edition))throw new CatalogError(400,'Invalid shelf edition.');
+            return [id,edition||undefined] as const;
+          }));
+          const access=await catalog.shelfAccess(requested,catalogSignal);
+          const manifests=await options.artwork.shelfBatch(access,size as 192|400,catalogSignal,requested);
+          const unavailable=[...requested.keys()].filter(id=>!access.has(id)).map(mediaId=>({
+            version:1,mediaId,availability:'missing',textures:{},suggestedCase:'dvd',acquisitionStatus:'not_started',alternates:[]
+          }));
+          send(res,200,[...manifests,...unavailable]);return;
+        }
         if(path==='/home'){
           const sections=url.searchParams.get('sections');
           send(res,200,await catalog.home(catalogSignal,sections===null?undefined:new Set(sections.split(',').slice(0,12))));return;
@@ -220,7 +290,8 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
           if(url.searchParams.has('w')&&![96,192,320,640,1280].includes(width))throw new CatalogError(400,'Invalid image size.');
           const image=await catalog.artwork(art[1]!,catalogSignal,width||undefined,/(?:^|,)\s*image\/webp(?:[,;]|$)/.test(req.headers.accept??''));
           const headers={'cache-control':'private, no-cache','etag':image.etag,'x-content-type-options':'nosniff',
-            'cross-origin-resource-policy':'same-origin','vary':'Cookie, Accept'};
+            'cross-origin-resource-policy':'same-origin','vary':'Cookie, Accept',
+            'server-timing':`poster-cache;desc="${image.source??'upstream'}"`};
           if(req.headers['if-none-match']===image.etag){res.writeHead(304,headers).end();return;}
           res.writeHead(200,{...headers,'content-type':image.mime,'content-length':image.data.length}).end(image.data);return;
         }

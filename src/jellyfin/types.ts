@@ -22,6 +22,8 @@ export interface CatalogSession {
   account:string;
   libraries:LibraryDestination[];
   playback:boolean;
+  libraryIndex?:boolean;
+  posterPreparation?:boolean;
   coverArtwork?:boolean;
   coverArtworkState?:'not-configured'|'configured'|'server-mismatch';
 }
@@ -51,4 +53,11 @@ export interface CatalogHome {
   addedMovies:CatalogCard[];
   addedSeries:CatalogCard[];
   live:CatalogCard[];
+}
+
+export interface PosterStatus {
+  status:'idle'|'listing'|'running'|'paused'|'complete'|'error';
+  message:string;total:number;processed:number;ready:number;cached:number;missing:number;failed:number;
+  downloadedBytes:number;estimatedBytes:number;
+  store?:{entries:number;storedBytes:number;limitBytes:number};
 }

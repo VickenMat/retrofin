@@ -4,12 +4,14 @@ import {approvedSurface} from './caseArt.ts';
 export class ShelfArtwork {
   private readonly cards=new Map<HTMLElement,string>();
   private readonly visible=new Set<HTMLElement>();
-  private readonly requests=new Map<string,AbortController>();
+  private batch?:{controller:AbortController;ids:Set<string>};
+  private unavailableUntil=0;
   private readonly seen=new Map<string,number>();
   private readonly replacements=new WeakMap<HTMLElement,string>();
   private observer?:IntersectionObserver;
   private size:ArtworkSize=192;
   private lastFocus=0;
+  private refreshPending=false;
 
   constructor(private readonly artwork:ArtworkClient) {}
 
@@ -37,9 +39,7 @@ export class ShelfArtwork {
       this.cards.set(card,id);
       this.observer.observe(card);
     }
-    for(const [id,request] of this.requests){
-      if(![...this.visible].some(card=>this.cards.get(card)===id))request.abort();
-    }
+    if(this.batch&&![...this.visible].some(card=>this.batch!.ids.has(this.cards.get(card)??'')))this.batch.controller.abort();
   }
 
   private apply(card:HTMLElement,manifest?:ArtworkManifest):void{
@@ -70,18 +70,21 @@ export class ShelfArtwork {
   refresh(id?:string):void{
     if(id){
       this.seen.delete(id);
-      this.requests.get(id)?.abort();
+      this.batch?.controller.abort();
     }else{
-      if(Date.now()-this.lastFocus<3000)return;
+      if(Date.now()-this.lastFocus<250)return;
       this.lastFocus=Date.now();
       this.seen.clear();
     }
-    this.pump(true);
+    this.refreshPending=true;
+    this.batch?.controller.abort();
+    this.pump();
   }
 
   focus():void{if(this.observer)this.pump();}
 
-  private pump(refresh=false):void{
+  private pump():void{
+    const refresh=this.refreshPending;
     const focused=document.activeElement;
     const nearby=[...this.visible].filter(card=>card.isConnected);
     const priority=nearby.find(card=>card===focused);
@@ -93,50 +96,65 @@ export class ShelfArtwork {
     const budget=new Set<string>();
     for(const card of candidates){
       const id=this.cards.get(card);
-      if(!id)continue;
-      if(!budget.has(id)&&budget.size>=16)continue;
-      budget.add(id);
-      if(this.requests.size>=2)return;
-      if(this.requests.has(id))continue;
+      if(!id||card.hasAttribute('data-shelf-occluded'))continue;
       const edition=this.artwork.edition(id);
       const recent=this.seen.get(id);
-      const present=this.artwork.peekConnected(id,this.size,edition);
-      if(present&&(!refresh||recent)){
-        this.apply(card,present);
-        continue;
-      }
-      if(awaitingPosters||recent&&Date.now()-recent<12000)continue;
-      const request=new AbortController();
-      this.requests.set(id,request);
-      const size=this.size;
-      void this.artwork.getConnectedManifest(id,size,request.signal,edition,refresh)
-        .then(manifest=>{
-          if(!request.signal.aborted)for(const [candidate,media] of this.cards)if(media===id&&this.visible.has(candidate))this.apply(candidate,manifest);
-        }).catch(error=>{
-          if(!request.signal.aborted&&[401,403,404].includes((error as {status?:number})?.status??0)){
-            for(const [candidate,media] of this.cards)if(media===id)this.apply(candidate);
-          }
-        }).finally(()=>{
-          if(this.requests.get(id)===request)this.requests.delete(id);
-          if(!request.signal.aborted){
-            this.seen.delete(id);
-            this.seen.set(id,Date.now());
-            while(this.seen.size>144)this.seen.delete(this.seen.keys().next().value!);
-          }
-          if(this.observer)this.pump(refresh);
-        });
+      const cached=this.artwork.peekConnected(id,this.size,edition);
+      if(cached&&(!refresh||recent)){this.apply(card,cached);continue;}
+      if(awaitingPosters||recent&&Date.now()-recent<12000||budget.size>=24)continue;
+      budget.add(id);
     }
+    if(this.batch||!budget.size)return;
+    this.refreshPending=false;
+    const controller=new AbortController();
+    const ids=budget;
+    const size=this.size===192?192:400;
+    this.batch={controller,ids};
+    const priorityId=priority?this.cards.get(priority):undefined;
+    const legacy=async()=>{
+      // Keep legacy bridges usable without turning a batch into a request for every visible title.
+      const selection=[...new Set([priorityId,...ids].filter((id):id is string=>Boolean(id)))].slice(0,3);
+      const results=await Promise.all(selection.map(async id=>{
+        try{
+          const manifest=await this.artwork.getConnectedManifest(id,size,controller.signal,this.artwork.edition(id),refresh);
+          return [id,manifest] as const;
+        }catch{return undefined;}
+      }));
+      return new Map(results.filter((value):value is NonNullable<typeof value>=>Boolean(value)));
+    };
+    const fetch=async()=>{
+      if(Date.now()<this.unavailableUntil)return legacy();
+      try{return await this.artwork.getConnectedShelf([...ids],size,controller.signal);}
+      catch(error){
+        if(controller.signal.aborted||((error as {status?:number})?.status??0)!==404)throw error;
+        this.unavailableUntil=Date.now()+30000;
+        return legacy();
+      }
+    };
+    void fetch().then(results=>{
+      if(controller.signal.aborted)return;
+      for(const [card,id] of this.cards){
+        if(ids.has(id)&&this.visible.has(card)&&results.has(id))this.apply(card,results.get(id));
+      }
+    }).catch(()=>{}).finally(()=>{
+      if(this.batch?.controller===controller)this.batch=undefined;
+      if(!controller.signal.aborted){
+        for(const id of ids){this.seen.delete(id);this.seen.set(id,Date.now());}
+        while(this.seen.size>144)this.seen.delete(this.seen.keys().next().value!);
+      }
+      if(this.observer)this.pump();
+    });
   }
 
   stop():void{
     if(!this.observer)return;
     this.observer.disconnect();
     this.observer=undefined;
-    for(const request of this.requests.values())request.abort();
-    this.requests.clear();
+    this.batch?.controller.abort();
+    this.batch=undefined;
     this.cards.clear();
     this.visible.clear();
   }
 
-  clear():void{this.stop();this.seen.clear();this.lastFocus=0;}
+  clear():void{this.stop();this.seen.clear();this.lastFocus=0;this.unavailableUntil=0;this.refreshPending=false;}
 }

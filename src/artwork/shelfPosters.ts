@@ -30,7 +30,8 @@ export class ShelfPosters {
   private load(image:HTMLImageElement,visible:boolean):void{
     if(!image.isConnected||!image.dataset.posterSrc)return;
     if(visible)navigationMetrics.mark('imageRequest');
-    image.fetchPriority=visible?'auto':'low';
+    image.fetchPriority=visible?'high':'low';
+    if(visible)image.loading='eager';
     const path=image.dataset.posterSrc;
     const sleeve=image.closest<HTMLElement>('.cover-art,.case-spine');
     if(sleeve)sleeve.dataset.posterState='loading';
@@ -50,7 +51,7 @@ export class ShelfPosters {
         if(sleeve)sleeve.dataset.posterState='loading';
         image.removeAttribute('srcset');
         image.src=path+(path.includes('?')?'&':'?')+'w=192';
-      },1200);
+      },450);
     };
     image.addEventListener('load',loaded,{once:true});
     image.addEventListener('error',failed);
