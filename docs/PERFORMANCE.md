@@ -407,3 +407,47 @@ Median cold connected JS heap rose from 5.61 to 6.43 MB. Warm median heap fell f
 At 100,000 synthetic titles the initial wall was 41.1 ms on Delta and 42.9 ms on Epsilon. Grouping was 43.2 and 44.2 ms respectively, with 160 mounted cases in both runs and 16.8 / 16.7 ms active frame p95. In three isolated immediate scroll trials after three consecutive rebuilds, first-frame intervals were 150.0–150.1 ms on Delta and 150.0–166.6 ms on Epsilon. The scroll calls took 0.4–0.6 ms. Waiting six browser composition frames held every sampled interval to 16.8 ms or lower in both builds. The evidence localizes the delay to the immediate rebuild-to-scroll transition. The exact paint and compositor costs remain open. Epsilon's 180-round stress run kept 160 cases mounted, used 31.21–32.07 MB of sampled JS heap and measured a 22.2 ms navigation p95.
 
 The compressed production entry grew from 56.98 to 59.09 kB of JavaScript and from 34.33 to 34.73 kB of CSS. Diagnostics is a separate 1.03 kB compressed chunk loaded on demand.
+
+## Live Zeta navigation and artwork
+
+The matched category test used a 774-title synthetic Movies catalog in desktop Chrome. Both builds used the same 55 ms metadata delay, 85 ms artwork delay and valid 320 × 465 fixture poster. Each group had five browser trials. Times are p50 / p95 in milliseconds. With five trials, p95 is the highest observed value. Zeta mounted a genre slice and Epsilon mounted an alphabetical wall, so the visible-poster completion figures cover different numbers of cases.
+
+| Category milestone | Epsilon cold | Zeta cold | Epsilon warm | Zeta warm |
+| --- | ---: | ---: | ---: | ---: |
+| First visible shelf | 89.1 / 99.7 | 74.5 / 80.1 | 52.3 / 53.7 | 49.2 / 51.3 |
+| First decoded poster | 251.4 / 273.4 | 187.5 / 196.9 | 52.4 / 53.8 | 57.2 / 58.1 |
+| Visible posters decoded | 1332.3 / 1358.0 | 520.3 / 540.0 | 52.4 / 53.8 | 73.0 / 74.3 |
+| Mounted cases | 48 | 24 | 48 | 24 |
+| Measured visible posters | 44 | 19 | 44 | 19 |
+| Browser catalog and image requests | 49 | 20 | 0 | 1 |
+| Measured transfer | 202.0 kB | 85.4 kB | 0 | 19.0 kB |
+| Sampled JS heap | 6.59 MB | 6.09 MB | 7.38 MB | 6.71 MB |
+
+Warm Zeta visits reused the first-page catalog and image bytes in all five fixture trials. The extra request revalidated category data. Higher warm image completion times are visible in the table. The 19 mounted visible fixture images correspond to about 11.3 MB if each uses its own uncompressed RGBA allocation. The equivalent estimate for 44 is 26.2 MB. These are upper estimates from dimensions. Browser decode sharing and GPU allocations were not measured.
+
+### Real authorized HTTPS reads
+
+The existing Movies-only account returned 774 titles. These measurements go from Project A's server through Jellyfin over verified HTTPS. They exclude browser scheduling and image decode. The first recorded 24-item read took 2,422 ms. Three repeats took 767, 1,312 and 2,196 ms. Earlier 48-item reads took 1,944 ms initially and a median of 3,560 ms across three repeats. Those two series used the same account but were run at different times. They do not isolate a causal throughput improvement from the smaller page.
+
+The four search calls took 170–668 ms. The first Dune JPEG byte read took 1,769 ms and the repeat median was 470 ms. The detail read took 479–1,558 ms. The default approved set took 323–1,302 ms to authorize, select and fetch. The known edition took 664–1,488 ms. Each four-texture trial transferred roughly 104 kB. This sample identifies remote catalog retrieval and independent image authorization as bottlenecks in the live path. It does not meet the proposed cold LAN targets, and it was not obtained on a LAN. The synthetic proxy results describe the controlled fixture path.
+
+### Larger catalogs and animation
+
+| Synthetic titles | Epsilon grouped build (ms) | Zeta grouped build (ms) | Epsilon / Zeta mounted cases | Epsilon / Zeta largest frame (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 4.5 | 3.9 | 12 / 12 | 16.8 / 16.8 |
+| 774 | 10.0 | 10.3 | 76 / 76 | 16.8 / 16.8 |
+| 1,000 | 11.6 | 10.8 | 96 / 96 | 33.3 / 33.3 |
+| 10,000 | 25.1 | 20.9 | 160 / 160 | 66.7 / 50.0 |
+| 30,000 | 39.8 | 22.4 | 160 / 160 | 116.7 / 66.8 |
+| 100,000 | 55.4 | 35.0 | 160 / 160 | 149.9 / 133.3 |
+
+Active frame p95 stayed within 16.7–16.8 ms in both runs. In the matched first-scroll isolation after three 100,000-title rebuilds, Epsilon recorded 166.7–183.3 ms and Zeta recorded 116.7–150.1 ms. The scroll calls cost 0.5–0.9 ms. Giving the compositor six frames after the rebuild reduced the peak in both builds to 16.8 ms. Lower grouping overhead did not eliminate the rebuild-to-composition spike.
+
+In one full synthetic Chrome run per preset, Disc Launch frame p95 was 16.7 ms on Eco, Balanced and Ultra. The longest interval was 133.3 ms on Eco, 183.3 ms on Balanced and 16.8 ms on Ultra. Each of the first two traces had one interval above 25 ms. End-to-end duration was about 5.30 seconds. The figures are desktop browser measurements. Phone and television layouts used emulated viewports and remote key or gamepad input. Physical television hardware is unmeasured.
+
+The compressed production entry is approximately 64.3 kB JavaScript and 35.85 kB CSS, up from 59.09 and 34.73 kB. The diagnostic module remains a separate 1.03 kB compressed chunk.
+
+### Search and details
+
+Six cold and six warm matched search journeys used the same delayed fixture in both builds. Input to first suggestion was 244.5 / 258.7 ms cold and 2.5 / 2.7 ms warm on Epsilon. Zeta measured 244.2 / 244.7 ms cold and 2.8 / 10.4 ms warm. The first decoded suggestion poster was 325.5 / 337.8 ms cold and 5.5 / 5.5 ms warm on Epsilon, versus 324.7 / 329.4 ms cold and 5.5 / 15.0 ms warm on Zeta. The details shell measured 55.4 / 56.6 ms cold and 30.5 / 31.7 ms warm on Epsilon, versus 48.9 / 56.1 ms cold and 30.3 / 46.8 ms warm on Zeta. The warm search journey can include background category revalidation, which raised the measured median transfer from zero to 14.8 kB. The cold median went from 4.69 to 5.11 kB. The warm latency targets held in these fixture samples; cold results on the remote HTTPS account were variable.

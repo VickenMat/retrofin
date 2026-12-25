@@ -50,3 +50,9 @@ The room's existing scroll padding, case lift and top-of-shelf clearance remain.
 Connected shelves and the selected case resolve approved front, back, spine, disc and paper insert independently from the current item and edition. Shelf images load within the nearby scroll window. The authorized Jellyfin poster remains visible until an approved front decodes. Approved spine images retain their lettering, while the fallback spine and focus preview carry the canonical title. The selected case retains its existing one-turn opening sequence and is retextured in place when approved art changes.
 
 The CSS viewer uses tighter joints at the outer edges, with the paper under the lid clips and the printed disc fitted to the tray. The Jellyfin backdrop remains visible on the left of the desktop view, with a darker gradient behind the details. The renderer keeps the CSS 3D geometry, shelf stance, cast shadows and 200 ms hover lift. The isolated gallery includes the fixture case at eight angles and a silent inspection recording. It uses synthetic art.
+
+## Live Zeta physical shelves
+
+Comfortable is the default case density. Its base scale is 1.24 times Compact, with Large at 1.40 times Compact. Shelf widths still fit whole cases and the tall desktop wall fits rows dynamically. Cover and Spine retain DVD and Blu-ray proportions and reserve space for the 200 ms lift. Spine focus slightly turns the selected case and reveals a narrow front cover next to it. Approved spines keep their original lettering. The fallback spine keeps the full title in the accessible name and in the revealed case caption.
+
+Disc Launch places the printed disc at the tray hub, lifts it into a continuous flight and aligns its thin edge with the player slot. The player face occludes the disc as it enters. The same artwork is painted from the selected viewer edition when the dialog opens. Skip, reduced motion and native handoff keep using the existing playback path.

@@ -83,7 +83,7 @@ try{
     await page.getByLabel('Password',{exact:true}).fill('fixture-password');
     await page.getByRole('button',{name:'Connect',exact:true}).click();
     await page.getByRole('button',{name:'Open Fixture Movies library'}).click();
-    await page.locator('.wall-track .media-card').first().waitFor();
+    await page.locator('.wall-track .media-card, [data-catalog-genre] .media-card').first().waitFor();
     for(const cache of ['cold','warm']){
       const upstreamStart=fixture.calls.length;
       await page.evaluate(()=>{
@@ -153,7 +153,7 @@ try{
       await page.getByRole('button',{name:'Back to library'}).click();
       // Open from a nonmatching page without deleting the cached suggestions.
       await page.getByRole('navigation',{name:'Primary'}).getByRole('button',{name:'Fixture Movies'}).click();
-      await page.locator('.wall-track .media-card').first().waitFor();
+      await page.locator('.wall-track .media-card, [data-catalog-genre] .media-card').first().waitFor();
     }
     await context.close();
   }
