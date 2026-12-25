@@ -1,0 +1,6 @@
+:root {
+  --rf-wall: url("rf-asset:brick");
+  --rf-ceiling-image: url("rf-asset:store-ceiling");
+  --rf-floor: url("rf-asset:carpet");
+  --rf-brand: url("rf-asset:logo");
+}

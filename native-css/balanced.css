@@ -1,1 +1,1 @@
-:root { --rf-glare: .7; --rf-rise: .46rem; --rf-tilt: -8deg; --rf-duration: 200ms; --rf-contact: 0 .37rem .52rem -.31rem #080b0de0; }
+:root { --rf-motion: 200ms; --rf-rise: 11px; --rf-tilt: -12deg; --rf-roll: -1deg; --rf-depth: 10px; --rf-glare: .64; --rf-hover-shadow: .38rem .77rem .9rem -.28rem #020609e0; }

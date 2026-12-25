@@ -710,3 +710,27 @@ The reference took 50 ms to switch to A–Z, 107 ms to reach page two, and 197 m
 A separate installed-Mu trace used the existing authorized 774-film viewer with an initially empty gateway cache, 1,600 × 1,000 Chrome viewport and upstream writes blocked. Its ten warm Movies visits reached the shelf in 11.5 / 24.6 / 24.6 ms, first poster in 28.2 / 41.3 / 41.3 ms and all visible posters in 44.8 / 57.9 / 57.9 ms. Lambda previously measured 15.7, 33.8 and 50.5 ms p95 respectively under the same type of harness, with a separate run and different network conditions. Mu's one first visit took 278 ms to the shelf and 811 ms until all visible posters were ready. The single reload took 490 ms and 1,257 ms respectively. These samples do not guarantee a prepared restart budget. Warm traffic had a median of three requests and 9.4 kB transferred. The browser heap and estimated mounted RGBA medians were 6.1 MB and 5.3 MB.
 
 The authorized Mu trace recorded 40 scoped permission responses. Time to headers was 191 / 490 / 697 ms, with body completion at 388 / 834 / 863 ms from request start. Seven catalog listing responses completed in 527 / 1,738 / 1,738 ms. These measurements place the initial bottleneck upstream. Sending the visible item permission batch before a background catalog window is the next comparison to run. The private capture recorded zero Jellyfin writes.
+
+## Live Nu on native Jellyfin Web
+
+Chrome used Jellyfin 12.1 at 1,600 × 900 with 774 fictional movies and the same native Web build for every row. The test changed only the server's Branding CSS between captures. Each variant had a fresh browser context, one first visit, and eight warm Home-to-Movies visits. Timings start at the click and end at the mounted shelf, the first visible image, or the last of up to eight visible images. Image readiness uses native image decoding or a completed native background-image resource followed by a browser frame. Results are local loopback measurements. With eight samples, the nearest-rank p95 equals the maximum.
+
+| CSS | First visit shelf / first / all visible (ms) | Warm shelf p50 / p95 / max (ms) | Warm first poster p50 / p95 / max (ms) | Warm all visible p50 / p95 / max (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 261.9 / 275.6 / 308.7 | 119.2 / 151.9 / 151.9 | 128.9 / 158.6 / 158.6 | 128.9 / 158.6 / 158.6 |
+| Lambda | 241.2 / 259.0 / 309.7 | 134.1 / 160.0 / 160.0 | 144.3 / 163.2 / 163.2 | 144.3 / 163.2 / 163.2 |
+| Video Store | 294.6 / 309.4 / 327.5 | 126.2 / 157.0 / 157.0 | 141.7 / 157.5 / 157.5 | 141.7 / 157.5 / 157.5 |
+| Home Cinema Light | 264.6 / 294.0 / 310.7 | 128.1 / 155.0 / 155.0 | 139.2 / 172.4 / 172.4 | 139.2 / 172.4 / 172.4 |
+| Home Cinema Dark | 255.6 / 276.0 / 293.4 | 132.4 / 157.9 / 157.9 | 141.7 / 158.8 / 158.8 | 141.7 / 158.8 / 158.8 |
+
+| CSS | Pasteable CSS (kB) | Initial Branding responses (kB) | Login through Home transfer (MB) | Warm median JS heap (MB) | Scroll p95 / max frame (ms) | Scroll layout / style / paint / raster (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 0.0 | 0.7 | 2.39 | 66.9 | 16.7 / 33.3 | 1.12 / 15.11 / 8.55 / 3.74 |
+| Lambda | 7.2 | 5.8 | 2.56 | 62.3 | 16.8 / 33.3 | 2.81 / 18.95 / 7.49 / 5.03 |
+| Video Store | 225.1 | 319.6 | 2.59 | 66.9 | 16.8 / 16.8 | 1.70 / 40.50 / 22.17 / 11.13 |
+| Home Cinema Light | 165.9 | 226.5 | 2.55 | 66.8 | 16.7 / 16.8 | 2.22 / 53.76 / 24.41 / 9.29 |
+| Home Cinema Dark | 168.3 | 230.2 | 2.62 | 66.9 | 16.7 / 16.8 | 2.10 / 51.30 / 22.77 / 10.34 |
+
+Each scroll sample contains 74 animation-frame intervals. Trace durations are sums across recorded events, and raster work can overlap on different threads. GPU utilization and decoded artwork memory were unavailable. The reported heap is a JavaScript snapshot. CSS assets are embedded in the Branding payload, so the paste makes no separate environment-image requests. Every theme's warm median Movies transfer was zero bytes in the browser timing window. Video Store adds about 198 kB to the observed initial session and 13.6 ms of paint work to the scroll trace. The themes kept warm p95 below 200 ms and missed the earlier 50 ms first-poster target. These runs showed no sustained scroll slowdown at desktop refresh rate, but a single trace per theme cannot establish equal performance on low-power hardware.
+
+The enhanced 5175 reference used the same fictional catalog for the side-by-side screenshots. Its separate first-visit sample reached all visible covers in 99 ms with a prepared artwork cache. Its standalone renderer and different caching make that a visual reference and a separate measurement. The matched native comparison above isolates the stylesheet choice.

@@ -1,77 +1,110 @@
-/* Stable Jellyfin Web 12.1 shell and component hooks. */
-html body { color: var(--rf-ink); }
-html .backgroundContainer {
-  background: linear-gradient(155deg, var(--rf-ceiling), var(--rf-room) 52%);
-  opacity: var(--rf-room-light);
-}
-html .backgroundContainer.withBackdrop {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--rf-room) 71%, transparent), var(--rf-room));
-}
-html .skinHeader:not(.osdHeader), html .MuiAppBar-root:not(.osdHeader) {
+/* Jellyfin keeps its own links, route navigation and focus handlers. */
+:where(.homePage, .libraryPage:not(.itemDetailPage), .searchPage) {
   color: var(--rf-ink);
-  background: var(--rf-room);
-  border-block-end: 1px solid var(--rf-line);
+  background: var(--rf-wall) center top / var(--rf-wall-size) repeat var(--rf-room);
 }
-html .skinHeader:not(.osdHeader) .headerTop { padding-block: .08rem; }
-html .skinHeader .headerTabs { background: var(--rf-room); }
-html .skinHeader .emby-tab-button-active { color: var(--rf-accent); }
-html .searchFields {
-  padding-block: .5rem;
-  background: var(--rf-room);
-  border-block-end: 1px solid var(--rf-line);
+:where(.homeSectionsContainer, #moviesPage, #tvPage, #boxsetsPage, #collectionsPage, #favoritesPage, .homePage #favoritesTab, #livetvPage)::before {
+  content: "";
+  display: block;
+  block-size: var(--rf-ceiling-height);
+  background: var(--rf-ceiling-image) center top / 100% 100% no-repeat var(--rf-header);
+  border-block-end: 3px solid var(--rf-ceiling-border,var(--rf-header));
+  pointer-events: none;
 }
-html .searchFieldsInner { margin-inline: auto; max-inline-size: 42rem; }
-html :is(.searchfields-txtSearch, .emby-input, .emby-select, .emby-textarea) {
-  color: var(--rf-ink);
-  background-color: var(--rf-surface);
+:where(.homeSectionsContainer, #moviesPage, #tvPage, #boxsetsPage, #collectionsPage, .homePage #favoritesTab)::after {
+  content: "";
+  display: block;
+  block-size: clamp(2.5rem,6vw,6.5rem);
+  background: var(--rf-floor) center bottom / var(--rf-floor-size) repeat-x var(--rf-header);
+  border-block-start: .38rem solid var(--rf-header);
+  pointer-events: none;
+}
+html :is(.skinHeader:not(.osdHeader), header.MuiAppBar-root) {
+  color: var(--rf-header-ink);
+  background: var(--rf-header);
+  border-block-end: 1px solid color-mix(in srgb,var(--rf-line) 60%,transparent);
+}
+html .skinHeader:not(.osdHeader) .headerTabs { background: var(--rf-header); }
+html :is(.skinHeader, header.MuiAppBar-root) :is(.selected,.Mui-selected,.emby-tab-button-active,[aria-current="page"]) {
+  color: var(--rf-header-ink);
+  box-shadow: inset 0 -2px var(--rf-accent);
+}
+html header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img) {
+  flex: none;
+  inline-size: clamp(7.3rem,12vw,10rem);
+  min-block-size: 2.45rem;
+  margin-inline-end: .4rem;
+  overflow: hidden;
+  white-space: nowrap;
+  color: transparent;
+  background: var(--rf-brand) center / min(100%,9rem) auto no-repeat;
+}
+html header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img):hover {
+  color: transparent;
+  background-color: color-mix(in srgb,var(--rf-header-ink) 9%,transparent);
+}
+html header.MuiAppBar-root a.MuiButton-root > .MuiButton-startIcon > img { opacity: 0; }
+html .skinHeader:not(.osdHeader) .pageTitleWithDefaultLogo {
+  background-image: var(--rf-brand);
+  background-size: contain;
+  min-inline-size: 7rem;
+}
+html :is(header.MuiAppBar-root,.skinHeader) :is(.MuiChip-root,.viewSettings,.btnFilter,.btnSort) {
+  color: var(--rf-header-ink);
+  background-color: color-mix(in srgb,var(--rf-header-ink) 13%,transparent);
+}
+html :is(.searchPage,.libraryPage) :is(.searchFields,.searchFieldsInner) {
+  padding-block: .45rem;
+  background-color: var(--rf-header);
+  color: var(--rf-header-ink);
+}
+html header.MuiAppBar-root :is(.MuiButton-containedPrimary,.MuiButtonGroup-groupedContainedPrimary) {
+  color: var(--rf-accent-ink);
+  background-color: var(--rf-accent);
+}
+html header.MuiAppBar-root :is(a.MuiButton-colorPrimary,.emby-tab-button-active) {
+  color: var(--rf-header-ink);
+  box-shadow: inset 0 -2px var(--rf-accent);
+}
+html .searchFieldsInner { margin-inline: auto; max-inline-size: 45rem; }
+html :where(.searchPage,.searchFields) :is(.searchfields-txtSearch,input[type="search"]) {
+  color: var(--rf-header-ink);
+  background-color: color-mix(in srgb,var(--rf-header-ink) 8%,var(--rf-header));
   border-color: var(--rf-line);
 }
-html .libraryPage :is(.filterButton, .btnFilter, .btnSort, .viewSettings) { color: var(--rf-ink); }
-html :is(.dialog, .actionSheet, .MuiMenu-paper, .MuiDialog-paper, .MuiDrawer-paper) {
+html :where(.searchPage,.searchFields) :is(.searchfields-txtSearch,input[type="search"]):focus {
+  border-color: var(--rf-accent);
+  outline-color: var(--rf-accent);
+}
+html .userPreferencesPage { color: var(--rf-ink); background: var(--rf-panel); }
+html .userPreferencesPage :is(.MuiInputBase-root,.emby-select,.emby-input,.emby-textarea) {
+  color: var(--rf-ink);
+  background-color: var(--rf-surface);
+}
+html .userPreferencesPage :is(.MuiFormHelperText-root,.fieldDescription) { color: var(--rf-muted); }
+html :is(.dialog, .actionSheet, .MuiMenu-paper, .MuiDialog-paper, .MuiDrawer-paper, .filterDialog) {
   color: var(--rf-ink);
   background-color: var(--rf-panel);
+  background-image: none;
 }
-html :is(.emby-button, .paper-icon-button-light, .card, .MuiButtonBase-root, a, input, select, textarea):focus-visible {
-  outline: 2px solid var(--rf-accent) !important;
+html :is(.dialog,.actionSheet,.filterDialog,.userSettingsPage,[id^="userSettings"]) :is(.emby-input,.emby-select,.emby-textarea,.emby-button,.paper-icon-button-light) {
+  color: var(--rf-ink);
+  border-color: var(--rf-line);
+}
+html :is(.dialog,.actionSheet,.filterDialog) :is(.button-submit,.raised.button-submit) {
+  color: var(--rf-accent-ink);
+  background-color: var(--rf-accent);
+}
+html :is(.homePage,.libraryPage,.searchPage,.skinHeader:not(.osdHeader),header.MuiAppBar-root,.dialog,.actionSheet,.MuiMenu-paper) :is(a,button,input,select,textarea,.card):focus-visible {
+  outline: 2px solid var(--rf-accent);
   outline-offset: 2px;
 }
-html :is(.button-submit, .raised.button-submit, .btnPlayOrResume, .mainDetailButtons .btnPlay) {
-  color: var(--rf-accent-ink);
-  background: var(--rf-accent);
-}
-html :is(.secondaryText, .fieldDescription, .overview-text, .itemMiscInfo, .cardText-secondary) { color: var(--rf-muted); }
-html .MuiAppBar-root .MuiChip-root { color: var(--rf-ink); background-color: var(--rf-panel); }
-html .itemDetailPage .itemBackdrop {
-  background-position: center 28%;
-  filter: none;
-}
-html .itemDetailPage .detailPageWrapperContainer {
-  background: linear-gradient(0deg, var(--rf-room) 80%, color-mix(in srgb,var(--rf-room) 61%,transparent));
-}
-html .itemDetailPage .detailLogo { background-size: contain; }
-html .itemDetailPage .detailRibbon { background-color: transparent; }
-html .itemDetailPage .mainDetailButtons { align-items: center; flex-wrap: wrap; gap: .3rem; }
-html .mainDetailButtons :is(.detailButton, .btnPlayTrailer, .btnPlayOrResume) { border-radius: .45rem; min-block-size: 2.4rem; }
-html .itemDetailPage :is(.detailImageContainer .cardScalable, .detailImageContainer .detailImage) {
-  border-radius: var(--rf-case-radius);
-  box-shadow: var(--rf-contact);
-}
-html .itemDetailPage :is(.castSection,.similarSection) .sectionTitle { color: var(--rf-muted); }
-/* Native video and audio controls keep their existing geometry and visibility rules. */
-html :is(.osdHeader, .videoOsdBottom, .nowPlayingBar) { --rf-ink: #fff; --rf-accent: #ffd389; color: var(--rf-ink); }
-html .osdHeader { border-color: #ffffff50; }
-html :is(.videoOsdBottom, .nowPlayingBar) :focus-visible { outline-color: var(--rf-accent); }
-@media(max-width:42rem) {
-  :root { --rf-gutter: .7rem; --rf-card-gap: .55rem; --rf-frame: .2rem; }
-  html .searchFields { padding-inline: var(--rf-gutter); }
-}
-/* Keep the native program grid and highlighting, with a visible keyboard edge. */
 html :is(.guide-channelHeaderCell,.guideHeaderDateSelection) {
   color: var(--rf-ink);
   background-color: var(--rf-panel);
 }
-html .programCell { border-color: var(--rf-line); }
-html .programCell:focus-visible {
-  outline: 2px solid var(--rf-accent) !important;
-  outline-offset: -2px;
+html .programCell:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: -2px; }
+@media (max-width: 42rem) {
+  :root { --rf-gutter: .78rem; --rf-caption: 3rem; --rf-ceiling-height: clamp(2.65rem,8vw,4rem); }
+  html .searchFields { padding-inline: var(--rf-gutter); }
 }

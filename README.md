@@ -1,6 +1,6 @@
 # RetroFin
 
-[Install the full RetroFin experience alongside Jellyfin](docs/JELLYFIN_INSTALLATION.md).
+[Install the RetroFin theme through Jellyfin Custom CSS](docs/NATIVE_CSS.md).
 
 **Your digital library. Your physical collection.**
 
@@ -17,7 +17,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Mu, open the installed RetroFin experience at http://127.0.0.1:5177/. The enhanced reference is on port 5175, and the archived Lambda CSS comparison is on 5176. [Installation and local review](docs/JELLYFIN_INSTALLATION.md) · [Performance](docs/PERFORMANCE.md#live-mu-installation-comparison)
+For Live Nu, open native Jellyfin at http://127.0.0.1:5186/. Port 5175 is the enhanced visual reference and port 5176 is the earlier Lambda CSS fixture. [Custom CSS installation and local review](docs/NATIVE_CSS.md) · [Optional enhanced deployment](docs/JELLYFIN_INSTALLATION.md)
 
 ## What is here
 

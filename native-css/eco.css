@@ -1,1 +1,1 @@
-:root { --rf-glare: 0; --rf-rise: 0px; --rf-tilt: 0deg; --rf-duration: 0ms; --rf-contact: none; }
+:root { --rf-motion: 110ms; --rf-rise: 4px; --rf-tilt: -3deg; --rf-roll: 0deg; --rf-depth: 0px; --rf-glare: .27; --rf-hover-shadow: var(--rf-contact); --rf-shelf-shadow: none; --rf-shelf-grain: none; --rf-shelf-pattern: none; --rf-shelf-hole: transparent; }
