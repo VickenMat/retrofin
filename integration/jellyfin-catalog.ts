@@ -910,14 +910,15 @@ async function visibleAlpha(data:Uint8Array):Promise<boolean>{
   try{
     const logo=sharp(Buffer.from(data),{limitInputPixels:3_000_000});
     if(!(await logo.metadata()).hasAlpha)return false;
-    const {data:pixels,info}=await logo.resize(40,24,{fit:'inside'}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+    // A small thumbnail can average away the strokes of a legitimate wordmark.
+    const {data:pixels,info}=await logo.resize(160,96,{fit:'inside'}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
     let transparent=0,painted=0;
     for(let i=info.channels-1;i<pixels.length;i+=info.channels){
       if(pixels[i]!<100)transparent++;
       if(pixels[i]!>185)painted++;
     }
     const area=info.width*info.height;
-    return transparent>area*.025&&painted>area*.015;
+    return transparent>area*.025&&painted>area*.008;
   }catch{return false;}
 }
 

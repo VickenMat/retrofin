@@ -1,4 +1,6 @@
-# RetroFin for native Jellyfin Web
+# Lambda native Jellyfin CSS reference
+
+This is the archived Live Lambda styling comparison. Install [RetroFin alongside Jellyfin](JELLYFIN_INSTALLATION.md) for the Video Store, physical browsing and interactive cases.
 
 RetroFin provides two delivery modes in the same repository. **Native CSS** uses Jellyfin Web and Jellyfin's Custom CSS setting. **Enhanced RetroFin** adds the physical viewer, discovery and optional approved artwork through the existing integration.
 
@@ -69,4 +71,4 @@ Open **http://127.0.0.1:5176/** for the test instance. Use the synthetic login `
 
 The CSS installation adds no JavaScript. Dynamic work stays in the enhanced frontend and the existing same-origin gateway, where a session can validate access and cancel stale work. The signed CE-19 contract sends one bounded batch of currently needed front/spine manifests and requests detailed textures on selection. Movie browsing and ordinary Jellyfin images continue independently of the bridge. The CE-20 frontend contract preserves those v1 routes and adds optional case packaging, numbered discs and print geometry. Lambda still uses the legacy first approved disc and connector-owned package choices. The local CE-20 contract at `ef64a3c` was reviewed without merging. The live review of approved artwork used the existing CE-19 bridge. [CE-20 frontend integration](https://github.com/VickenMat/retrofin/blob/ef64a3c/docs/cover-engine/CE-20-INTEGRATION.md)
 
-The next native milestone is device validation in the actual Web wrappers and tuning the measured browser tail. A future native enhancement would require an explicitly installed, versioned adapter with its own consent and lifecycle, documented DOM hooks, protected same-origin calls and one selected viewer. The Custom CSS file cannot bootstrap or maintain that state.
+Live Mu reuses the complete renderer at a companion Web origin. [Installation, security and compatibility](JELLYFIN_INSTALLATION.md) describe the supported integration path.

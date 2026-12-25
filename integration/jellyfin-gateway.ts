@@ -10,7 +10,6 @@ import type {CatalogArtwork} from './catalog-artwork.ts';
 import type {ArtworkSize} from '../src/artwork/manifest.ts';
 import {CatalogError,CatalogWire,object,text,trustedBase} from './jellyfin-wire.ts';
 
-const cookieName='retrofin_catalog';
 const sessionMs=60*60*1000;
 const maxSessions=8;
 type WaitingImage={priority:boolean;activate:()=>void};
@@ -54,12 +53,6 @@ function send(res:ServerResponse,status:number,body:unknown){
     'x-content-type-options':'nosniff','referrer-policy':'no-referrer','cross-origin-resource-policy':'same-origin'});
   res.end(JSON.stringify(body));
 }
-function cookie(req:IncomingMessage){
-  return (req.headers.cookie??'').match(/(?:^|;\s*)retrofin_catalog=([a-f0-9]{64})(?:;|$)/)?.[1];
-}
-function setCookie(res:ServerResponse,value:string,seconds:number){
-  res.setHeader('set-cookie',`${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/catalog-api; Max-Age=${seconds}`);
-}
 async function read(req:IncomingMessage){
   if(req.headers['content-type']?.split(';')[0]!=='application/json')throw new CatalogError(415,'JSON required.');
   let size=0;
@@ -78,7 +71,14 @@ function sendImage(res:ServerResponse,image:{mime:string;data:Uint8Array}){
     'x-content-type-options':'nosniff','cross-origin-resource-policy':'same-origin'});
   res.end(image.data);
 }
-export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork;cache?:CatalogCache;sessionStore?:CatalogSessions;preparePosters?:boolean}={}){
+type Installation={publicOrigin:URL;jellyfinBase:URL};
+export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>number; artwork?:CatalogArtwork;cache?:CatalogCache;sessionStore?:CatalogSessions;preparePosters?:boolean;installation?:Installation}={}){
+  const {installation}=options;
+  const secure=installation?.publicOrigin.protocol==='https:';
+  const cookieName=installation?(secure?'__Secure-retrofin_installed':'retrofin_installed'):'retrofin_catalog';
+  const cookiePattern=new RegExp(`(?:^|;\\s*)${cookieName}=([a-f0-9]{64})(?:;|$)`);
+  const setCookie=(res:ServerResponse,value:string,seconds:number)=>res.setHeader('set-cookie',
+    `${cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/catalog-api; Max-Age=${seconds}${secure?'; Secure':''}`);
   const now=options.now??Date.now;
   const sessions = new Map<string,Session>();
   let credentialRequests=0;
@@ -90,7 +90,7 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
     const current=sessions.get(id);
     if(current)return current;
     const record=options.sessionStore?.load(id,now());
-    if(!record)return;
+    if(!record||installation&&record.base!==installation.jellyfinBase.href)return;
     return restoring.read(id,signal,async shared=>{
       try{
         const catalog=await restoreCatalog(record,shared,options.send,options.cache);
@@ -130,14 +130,17 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
     const site=req.headers['sec-fetch-site'];
     const method=req.method;
     const request=req.url??'/';
-    if(!isDirectLoopback(req)||(origin&&origin!==`http://${host}`)||
-        (site&&site!=='same-origin'&&site!=='none')||
-        (method==='POST'&&origin!==`http://${host}`)){
+    const publicOrigin=installation?.publicOrigin.origin??`http://${host}`;
+    const trustedPeer=installation
+      ? req.socket.localAddress==='127.0.0.1'&&req.socket.remoteAddress==='127.0.0.1'&&host===installation.publicOrigin.host
+      : isDirectLoopback(req);
+    if(!trustedPeer||(origin&&origin!==publicOrigin)||(site&&site!=='same-origin'&&site!=='none')||
+        (method==='POST'&&origin!==publicOrigin)){
       send(res,403,{error:'Open RetroFin directly on its local integration address.'});return;
     }
     if(!request.startsWith('/')||request.startsWith('//')||request.includes('\\')||request.length>2000){send(res,400,{error:'Invalid catalog request.'});return;}
-    const url=new URL(request,`http://${host}`);
-    const id=cookie(req);
+    const url=new URL(request,publicOrigin);
+    const id=(req.headers.cookie??'').match(cookiePattern)?.[1];
     const abort=new AbortController();
     res.once('close',()=>{if(!res.writableEnded)abort.abort();});
     const signal=abort.signal;
@@ -150,7 +153,9 @@ export function createCatalogGateway(options:{send?:typeof fetch; now?:()=>numbe
         credentialRequests++;
         try{
           const input=await read(req);
-          const wire=new CatalogWire(trustedBase(input.url),options.send);
+          const url=trustedBase(input.url??installation?.jellyfinBase.href);
+          if(installation&&url.href!==installation.jellyfinBase.href)throw new CatalogError(400,'This RetroFin installation connects only to its configured Jellyfin server.');
+          const wire=new CatalogWire(url,options.send);
           if(path==='/probe'){const {version}=await wire.probe(signal);send(res,200,{version});return;}
           const username=text(input.username,200), password=typeof input.password==='string'&&input.password.length<=500?input.password:undefined;
           if(!username||password===undefined)throw new CatalogError(400,'Enter the dedicated account name and password.');

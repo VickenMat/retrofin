@@ -691,3 +691,18 @@ At 100,000 synthetic titles, Lambda mounted two initial genre shelves instead of
 The 256 MiB default viewer thumbnail budget and configurable 128, 256 and 512 MiB limits were retained from Kappa. The older 48 MiB ceiling is no longer the default in this branch. No full-library live job was started to derive an eviction rate. The fixture verifies checkpoint recovery, cache hits on a repeated preparation, and scope isolation.
 
 Independent coverage verified all 774 unique Movie records in all six combinations of organization and page size. This used the authorized viewer and existing CE-19 bridge. The native CSS fixture uses separate fictional records and no production settings. All phone and television coverage was emulated. The private evidence bundle includes before-and-after screenshots and recordings, response waterfalls, thumbnail timing, and the native results.
+
+## Live Mu installation comparison
+
+Chrome navigated the same real Jellyfin 12.1 server and 774 original fictional movies from four fresh browser contexts at 1,600 × 900. Stock and Lambda styling used the same Web bundle and Branding-response test path. The running Lambda enhanced reference used a loopback adapter only to negotiate Jellyfin's Pascal-case response profile. Mu requested that profile directly. Each path completed one first visit and ten Home-to-Movies revisits. Native Web built its own grid and showed up to eight sampled visible posters. The enhanced layouts showed five to eight in this run. Native CSS background readiness uses completed image resources followed by a paint interval. Enhanced readiness checks actual image dimensions. All values are milliseconds.
+
+| View | First visit to all visible | Warm first poster p50 / p95 / max | Warm all visible p50 / p95 / max | Warm shelf p50 / p95 / max |
+| --- | ---: | ---: | ---: | ---: |
+| Stock Jellyfin | 337.7 | 112.5 / 131.9 / 131.9 | 112.5 / 131.9 / 131.9 | 109.1 / 124.1 / 124.1 |
+| Lambda CSS | 207.5 | 129.4 / 146.0 / 146.0 | 129.4 / 146.0 / 146.0 | 121.6 / 140.7 / 140.7 |
+| Lambda enhanced reference | 248.8 | 31.2 / 32.1 / 32.1 | 31.2 / 32.1 / 32.1 | 8.0 / 10.0 / 10.0 |
+| Mu installed | 114.7 | 31.5 / 64.0 / 64.0 | 31.5 / 79.9 / 79.9 | 8.1 / 9.3 / 9.3 |
+
+Installed Mu held the warm median close to the enhanced reference. Its first-poster tail missed Lambda's 50 ms engineering target. It remained within the 200 ms visible-shelf target in this local comparison. Median warm request/transfer counts were 1/7,130 bytes in stock and Lambda CSS and 1/319 bytes in both RetroFin modes. Mu's tail reached 13 requests and 54,479 bytes, compared with 1 and 319 for the Lambda enhanced reference. The first Mu window registered 11 upstream image responses. A separate warm disk review registered 11 local disk image responses. The JavaScript heap counters are point-in-time samples affected by garbage collection. Median values were 77.4 MB for stock, 77.8 MB with Lambda CSS, 8.0 MB for enhanced, and 4.8 MB for installed Mu. They exclude decoded art and GPU memory.
+
+The reference took 50 ms to switch to A–Z, 107 ms to reach page two, and 197 ms to restore the Movies shelf in its local reload sample. The later Mu visual pass took 98 ms, 120 ms and 101 ms respectively, with posters visible at 173 ms after reload. That Mu pass was already prepared at the gateway. It does not establish a cold restart improvement or a faster first page switch. Prioritize first-window authorization and the visible request queue when an upstream catalog listing or permission read runs long. Keep the comparison HTML, CSS and rendering code unchanged when isolating those costs.

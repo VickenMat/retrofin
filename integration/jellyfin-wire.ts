@@ -52,7 +52,7 @@ export class CatalogWire {
     url.search=new URLSearchParams(query).toString();
     const segments=[['Client','RetroFin'],['Device','RetroFin local browser'],['DeviceId',this.deviceId],['Version','0.1.0']];
     if(this.token)segments.push(['Token',this.token]);
-    const headers:Record<string,string>={authorization:'MediaBrowser '+segments.map(([key,value])=>`${key}="${encodeURIComponent(value!)}"`).join(', '), accept:'application/json'};
+    const headers:Record<string,string>={authorization:'MediaBrowser '+segments.map(([key,value])=>`${key}="${encodeURIComponent(value!)}"`).join(', '), accept:'application/json; profile="PascalCase", application/json;q=0.8'};
     if(body)headers['content-type']='application/json';
     let response:Response;
     try{

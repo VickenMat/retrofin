@@ -16,6 +16,7 @@
     "cover:reference": "node --experimental-strip-types cover-engine/reference-eval.ts",
     "cover:bench": "node --experimental-strip-types cover-engine/bench.ts",
     "dev:integration": "node --experimental-strip-types integration/dev.ts",
+    "serve:jellyfin": "node --experimental-strip-types integration/serve.ts",
     "css:build": "node scripts/build-native-css.mjs",
     "css:preview": "node --experimental-strip-types scripts/native-preview.mts"
   },

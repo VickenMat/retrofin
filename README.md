@@ -1,5 +1,7 @@
 # RetroFin
 
+[Install the full RetroFin experience alongside Jellyfin](docs/JELLYFIN_INSTALLATION.md).
+
 **Your digital library. Your physical collection.**
 
 RetroFin is a physical media inspired interface concept for Jellyfin. RetroFin includes a fictional demo and an optional local integration preview for read-only browsing of a Jellyfin library. Native Jellyfin handles actual playback.
@@ -15,7 +17,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Lambda, open enhanced RetroFin at http://127.0.0.1:5175/. The isolated Jellyfin Web preview runs at http://127.0.0.1:5176/. The CSS distribution installs independently through Jellyfin Custom CSS. [Review guide](docs/INTEGRATION.md#live-lambda-review) · [Native CSS](docs/NATIVE_CSS.md) · [Performance](docs/PERFORMANCE.md#live-lambda-performance)
+For Live Mu, open the installed RetroFin experience at http://127.0.0.1:5177/. The enhanced reference is on port 5175, and the archived Lambda CSS comparison is on 5176. [Installation and local review](docs/JELLYFIN_INSTALLATION.md) · [Performance](docs/PERFORMANCE.md#live-mu-installation-comparison)
 
 ## What is here
 
