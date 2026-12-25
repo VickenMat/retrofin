@@ -451,3 +451,51 @@ The compressed production entry is approximately 64.3 kB JavaScript and 35.85 kB
 ### Search and details
 
 Six cold and six warm matched search journeys used the same delayed fixture in both builds. Input to first suggestion was 244.5 / 258.7 ms cold and 2.5 / 2.7 ms warm on Epsilon. Zeta measured 244.2 / 244.7 ms cold and 2.8 / 10.4 ms warm. The first decoded suggestion poster was 325.5 / 337.8 ms cold and 5.5 / 5.5 ms warm on Epsilon, versus 324.7 / 329.4 ms cold and 5.5 / 15.0 ms warm on Zeta. The details shell measured 55.4 / 56.6 ms cold and 30.5 / 31.7 ms warm on Epsilon, versus 48.9 / 56.1 ms cold and 30.3 / 46.8 ms warm on Zeta. The warm search journey can include background category revalidation, which raised the measured median transfer from zero to 14.8 kB. The cold median went from 4.69 to 5.11 kB. The warm latency targets held in these fixture samples; cold results on the remote HTTPS account were variable.
+
+## Live Eta performance and rendering
+
+### Real authorized HTTPS measurements
+
+These are desktop Chrome journeys using the existing 774-movie account, the same real Jellyfin HTTPS origin and the existing delegated artwork service. The Zeta baseline was captured from committed source before editing. The login harness reused the existing authorized account. Consequently the reported profile, library validation and session setup times exclude a fresh password exchange. The body, server and browser phases are measured independently where the available instrumentation permits.
+
+| Live category milestone | Zeta first | Eta first | Zeta warm p50 / p95 | Eta warm p50 / p95 | Zeta reload | Eta reload |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First shelf, ms | 831 | 1,179 | 10 / 41 | 8 / 36 | 1,525 | 7 |
+| First decoded poster, ms | 1,448 | 1,663 | 27 / 58 | 24 / 53 | 2,209 | 191 |
+| All nine visible posters, ms | 3,114 | 4,012 | 43 / 74 | 41 / 70 | 3,775 | 357 |
+| Requests through visible completion | 19 | 13 | 0 / 0 | 0 / 0 | 18 | 10 |
+| Transfer through visible completion | 140.5 kB | 98.0 kB | 0 | 0 | 139.9 kB | 96.0 kB |
+
+Each build contributed one first visit, three warm repeats and one reload. For three repeats the nearest-rank p95 equals the worst observation. The first and reload columns are single observations. The cold sample regressed despite lower transfer, and the first cold shelf exceeded the one-second target. All three warm category and first-poster samples met their 100 ms budgets. Zeta required eleven separate item reads in the recorded reload window. Eta used two batched permission lookups and one revalidation read during its corresponding reload. Browser memory reuse avoided transfers through visible completion on all three warm runs. The first page was a memory hit on those three revisits and a disk hit in the separate gateway restart trial. These sampled hit rates describe the exercised journeys. These results are descriptive of the small trace, rather than an attribution of every timing difference to the code.
+
+A fresh gateway session restored a 24-record live page from disk in 551 ms, including an independent Jellyfin check. In the measured live cold path, one uncached TLS probe reached DNS at 3–8 ms, TCP at 124–135 ms, TLS at 262–281 ms and first response headers at 388–585 ms. These are cumulative times from two probes and include the HTTPS path. The authorized browser session setup took approximately 836–962 ms in the two main traces. Across those journeys, the first listing response's upstream headers took 172–187 ms, while Eta's browser saw the full catalog response at 1,171 ms. Remote response time, body transfer and overlapping initial Home and image requests can contribute to the gap. The trace does not isolate Jellyfin application time from its reverse proxy or network. Eta measured about 9.6 ms of layout and 3.9 ms of style recalculation across the cold category journey. The long cold image tail included upstream image reads taking up to 1,736 ms, so increasing the browser rendering budget alone cannot meet the cold target.
+
+The Dune rear was decoded at 904 px wide in both builds. Zeta hid the image and reset the rear plane to a plain color. Eta paints the decoded image, preserves it across hydration and shows the synopsis and authorized artwork fallback when a texture fails. A replay measured all four Eta texture response headers near 303–305 ms, versus 770–1,523 ms in the recorded Zeta run. Remote variation was substantial. Complete warm artwork was 358, 459 and 894 ms from selection in three additional Eta visits. These missed the 150 ms target. The capture session's first selection took 3,810 ms. A live CE interruption returned 404 during a separate attempt, and the renderer retained the basic case until the artwork service became available again.
+
+### Matched delay-fixture comparisons
+
+The delayed loopback fixture uses the same 774-title catalog, 55 ms metadata delay, 85 ms image delay and valid raster posters in both builds. Each category group has five trials. Results are p50 / p95, with p95 equal to the worst observation.
+
+| Category metric | Zeta cold | Eta cold | Zeta warm | Eta warm |
+| --- | ---: | ---: | ---: | ---: |
+| First shelf, ms | 78.5 / 92.4 | 82.3 / 87.4 | 42.3 / 44.3 | 40.5 / 45.0 |
+| First poster, ms | 209.4 / 212.9 | 184.4 / 199.6 | 58.6 / 61.5 | 51.3 / 61.2 |
+| Visible posters complete, ms | 466.7 / 493.7 | 434.4 / 565.7 | 74.3 / 77.9 | 68.6 / 77.6 |
+| Upstream requests | 39 / 39 | 11 / 26 | 1 / 1 | 1 / 1 |
+| Browser transfer | 85.4 / 85.4 kB | 85.7 / 85.7 kB | 19.0 / 19.0 kB | 0 / 0.30 kB |
+
+The remote image tail still drove the worst cold fixture sample. Eta's warm condition typically received no payload through poster completion, or a 300-byte conditional response. For six cold and six warm matched search journeys, Eta first suggestions measured about 244 / 256 ms cold and 2.3 / 2.8 ms warm. The earlier Zeta samples were about 244 / 245 ms and 3.4 / 6.1 ms. Eta warm details shell took about 31 / 52 ms, and its warm measured transfer fell from 14.8 kB to at most 653 bytes in these samples. The live HTTPS account did not supply these search budget figures.
+
+Category JS heap sample medians were 6.05 MB cold and 6.66 MB warm on Zeta and 6.09 MB cold and 6.66 MB warm on Eta. The real mounted image estimate stayed near 1 MB in the measured view. The estimates describe decoded RGBA dimensions and JavaScript heap separately. They exclude GPU and browser-wide image caches. The optional diagnostics measure long tasks and layout. No physical television or GPU memory instrumentation was available.
+
+### Large catalog and animation
+
+In a matched 100,000-title scroll isolation, the immediate first frame after three consecutive rebuilds was 149.9–399.9 ms on Zeta and 133.4–166.7 ms on Eta. The largest Zeta observation coincided with other browser activity, so treat that peak as a desktop scheduling outlier. Both builds returned to at most 16.8 ms after six settled frames. The earlier approximately 150 ms outlier remains reproducible. Memoized connected genre ordering helps ordinary revisits, while the synthetic rebuild is still limited by synchronous data reconstruction and browser composition.
+
+In one synthetic desktop Chrome Disc Launch run per preset, Eta frame p95 was 16.7 ms on Eco, 16.8 ms on Balanced and 16.7 ms on Ultra. The longest interval was 16.8 ms in each run, with no interval above 25 ms. Zeta recorded 16.7 ms p95 and 16.8 ms maximum across all three presets. With the local artwork already available, Eta preparation took 4.5–4.7 ms and the visible sequence took approximately 5.30 seconds.
+
+One isolated Chromium trace alternated 774 and 100,000 synthetic titles over eight rebuilds. End-of-run JavaScript heap went from 66.2 MB to 57.8 MB. Zeta recorded eleven minor collections, with a 6.78 ms maximum, and one 11.43 ms major collection. Eta recorded twelve minor collections, with an 8.55 ms maximum, and one 1.91 ms major collection. Collection scheduling and heap retention vary between runs. These samples do not establish a production memory reduction.
+
+The gzip production entry is 65.81 kB JavaScript and 35.87 kB CSS. Diagnostics are a separate 1.11 kB gzip chunk.
+
+Phone, 1080p and 4K television checks used emulated viewport dimensions and directional input. Those checks cover layout and control behavior. Low-powered device performance remains unmeasured.
