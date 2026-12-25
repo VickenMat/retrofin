@@ -9,7 +9,7 @@ export { preparePackagingDesign, type Composition } from './packaging-design.ts'
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 7;
+export const templateVersion = 8;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string }> = {
   classic_dvd: { label: 'Classic DVD', width: 1200, height: 1700, spine: 150, ink: '#f7f2e9', bg: '#17222a', accent: '#c69e6b' },
@@ -85,8 +85,9 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   const title = lines(meta.identity.title, 23, 2);
   let body = `<defs><linearGradient id="ink" x2="0" y2="1"><stop offset=".48" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".75" stop-color="${t.bg}" stop-opacity=".96"/></linearGradient></defs>
     <circle cx="500" cy="500" r="480" fill="url(#ink)" stroke="${t.accent}" stroke-width="8"/>
-    <circle cx="500" cy="500" r="82" fill="none" stroke="${t.accent}" stroke-width="3"/>
-    <path d="M320 645H680" stroke="${t.accent}" stroke-width="3"/>`;
+    <circle cx="500" cy="500" r="86" fill="none" stroke="${design.accent}" stroke-width="2" opacity=".8"/>
+    <circle cx="500" cy="500" r="69" fill="none" stroke="${t.ink}" stroke-width="2" opacity=".36"/>
+    <path d="M374 644H626" stroke="${design.accent}" stroke-width="3"/>`;
   const logo = await wordmarkLayer(design, 235, 671, 530, 115);
   if (logo && !design.logoLight) body += '<rect x="195" y="651" width="610" height="140" rx="8" fill="#fff6e4"/>';
   if (!logo) body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');

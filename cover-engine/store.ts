@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { constants } from 'node:fs';
 import { mkdir, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -10,6 +10,10 @@ export class ArtworkStore {
   readonly db: DatabaseSync;
   readonly root: string;
   private readonly derivativeLimit?: number;
+  private readonly readDeliveryRevision: StatementSync;
+  private readonly readTexturePath: StatementSync;
+  private readonly readApprovedTexturePath: StatementSync;
+  private readonly checkApproval: StatementSync;
   private readonly writing = new Map<string, Promise<string>>();
   constructor(root: string, derivativeLimit?: number) {
     this.derivativeLimit = derivativeLimit;
@@ -62,6 +66,24 @@ export class ArtworkStore {
         COMMIT;`);
     }
     this.db.exec("CREATE UNIQUE INDEX IF NOT EXISTS jobs_active ON jobs(media_id) WHERE status IN ('queued','running','retry')");
+    this.db.exec(`CREATE TABLE IF NOT EXISTS delivery_revision (media_id TEXT PRIMARY KEY, version INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS artwork_content ON artwork(hash,kind);
+      CREATE INDEX IF NOT EXISTS jobs_media ON jobs(media_id);`);
+    for (const table of ['artwork', 'selections', 'edition_selections', 'jobs']) {
+      for (const event of ['INSERT', 'UPDATE', 'DELETE']) {
+        const row = event === 'DELETE' ? 'OLD' : 'NEW';
+        this.db.exec(`CREATE TRIGGER IF NOT EXISTS delivery_${table}_${event} AFTER ${event} ON ${table}
+          BEGIN INSERT INTO delivery_revision VALUES(${row}.media_id,1)
+            ON CONFLICT(media_id) DO UPDATE SET version=version+1; END;`);
+      }
+    }
+    this.readDeliveryRevision = this.db.prepare('SELECT version FROM delivery_revision WHERE media_id=?');
+    this.readTexturePath = this.db.prepare('SELECT media_id, record ->> ? AS path FROM artwork WHERE id=?');
+    this.readApprovedTexturePath = this.db.prepare(`SELECT media_id, record ->> ? AS path FROM artwork WHERE id=? AND media_id=?
+      AND (EXISTS(SELECT 1 FROM selections WHERE artwork_id=artwork.id)
+        OR EXISTS(SELECT 1 FROM edition_selections WHERE artwork_id=artwork.id))`);
+    this.checkApproval = this.db.prepare(`SELECT 1 FROM selections WHERE artwork_id=?
+      UNION ALL SELECT 1 FROM edition_selections WHERE artwork_id=? LIMIT 1`);
     this.db.exec(`CREATE TABLE IF NOT EXISTS cache_files (path TEXT PRIMARY KEY, bytes INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS cache_accounting (id INTEGER PRIMARY KEY CHECK(id=1), bytes INTEGER NOT NULL, seeded INTEGER NOT NULL);
       INSERT OR IGNORE INTO cache_accounting VALUES(1,0,0);
@@ -83,13 +105,20 @@ export class ArtworkStore {
   cacheBytes() { return Number(this.db.prepare('SELECT bytes FROM cache_accounting WHERE id=1').get()?.bytes ?? 0); }
   releaseDerivative(path: string) { this.db.prepare('DELETE FROM cache_files WHERE path=?').run(path); }
   close() { this.db.close(); }
+  deliveryRevision(mediaId: string) { return Number(this.readDeliveryRevision.get(mediaId)?.version ?? 0); }
+  texturePath(id: string, variant: string, mediaId?: string) {
+    const path = '$.derivatives.' + variant + '.path';
+    return mediaId ? this.readApprovedTexturePath.get(path, id, mediaId) : this.readTexturePath.get(path, id);
+  }
+  hasArtwork(mediaId: string) {
+    return Boolean(this.db.prepare('SELECT 1 FROM artwork WHERE media_id=? LIMIT 1').get(mediaId));
+  }
   artworkRevision() { return Number(this.db.prepare('SELECT version FROM artwork_revision WHERE id=1').get()?.version); }
   list(mediaId: string): ArtworkRecord[] {
     return this.db.prepare('SELECT record FROM artwork WHERE media_id=?').all(mediaId).map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
   isApproved(artworkId: string) {
-    return Boolean(this.db.prepare(`SELECT 1 FROM selections WHERE artwork_id=?
-      UNION ALL SELECT 1 FROM edition_selections WHERE artwork_id=? LIMIT 1`).get(artworkId, artworkId));
+    return Boolean(this.checkApproval.get(artworkId, artworkId));
   }
   selected(mediaId: string, kind: string, editionId?: string): ArtworkRecord | undefined {
     const row = editionId
@@ -152,6 +181,10 @@ export class ArtworkStore {
   findDuplicate(mediaId: string, hash: string, kind: string) {
     const row = this.db.prepare('SELECT record FROM artwork WHERE media_id=? AND hash=? AND kind=?').get(mediaId, hash, kind);
     return row ? JSON.parse(String(row.record)) as ArtworkRecord : undefined;
+  }
+  sameContent(hash: string, kind: ArtworkKind): ArtworkRecord[] {
+    return this.db.prepare('SELECT record FROM artwork WHERE hash=? AND kind=? LIMIT 8').all(hash, kind)
+      .map(row => JSON.parse(String(row.record)) as ArtworkRecord);
   }
   save(record: ArtworkRecord) {
     this.db.prepare('INSERT INTO artwork(id,media_id,hash,kind,pinned,record) VALUES(?,?,?,?,?,?)').run(record.id, record.mediaItemId, record.hash, record.kind, Number(record.pinned), JSON.stringify(record));

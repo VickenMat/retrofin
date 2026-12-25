@@ -110,7 +110,7 @@ test('rotation preserves streamed originals, library metadata, prior selections 
     assert.equal((await json(await http.get('/v1/admin/wanted?ignored=1&q=copper'))).total, 0);
 
     const check = await json(await http.change('/v1/admin/cache', { remove: false }));
-    assert.equal(check.files, 4);
+    assert.equal(check.files, 1); // The four requested tiers share the native-size orphan.
     const cleaned = await json(await http.change('/v1/admin/cache', { remove: true }));
     assert.equal(cleaned.files, check.files);
     assert.equal((await http.get(corrected.variants.front_192.url)).status, 200);

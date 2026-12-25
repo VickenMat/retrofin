@@ -177,3 +177,10 @@ The v1 manifest keeps independently selected front, spine, back, disc, and optio
 - `GET /v1/admin/review/:mediaId` includes whether the server accepts viewer grants and any explicitly recorded case format for preview geometry.
 - File import accepts the optional `physicalFormat` query parameter. Approved direct URL import accepts the same field in JSON. Valid values are `dvd`, `bluray` and `uhd_bluray`. This is operator-supplied physical format and guides initial crop suggestions.
 - The release metadata update accepts an optional `upcEan` string. Valid lengths are 8, 12, 13 and 14 digits with a GS1 check digit. An empty string removes the value and omission preserves it. The value records an administrator-supplied identifier for corroboration during edition review.
+
+### CE-16 delivery
+
+- `GET /v1/media/:mediaId/manifest?size=192|400|640|1280` selects a precomputed rendition, including independent back, spine, disc and insert textures. The default remains 1280 and the selection revision stays identical across sizes. The ETag validates the exact response.
+- Delegated manifests omit originals, alternates and private provenance. The server reuses only the redacted representation, keyed by title, edition, size and current revision. Entry and byte limits bound memory use. Authorization precedes reuse and conditional response evaluation.
+- `GET /v1/admin/overview` reports the server-local viewer manifest cache's hits, misses, entries and payload bytes. `GET /v1/admin/review/:mediaId` provides effective selection metadata for pinned indicators and authentic wrap geometry.
+- Cache maintenance removes only unreferenced recognized derivatives, including unused wrap previews. Referenced objects and originals remain available to current selections and review history.

@@ -68,6 +68,15 @@ test('correcting a selected wrap invalidates its revision and texture validator 
       headers: { Authorization: issueArtworkGrant(secret, title, user), ...(etag ? { 'If-None-Match': etag } : {}) }
     });
     const original = await read(path);
+    const smallPath = `${path}?size=192`;
+    const small = await read(smallPath);
+    const smallRef = await small.json() as { revision: string; textures: { back: { url: string; height: number } } };
+    assert.match(smallRef.textures.back.url, /back_192$/);
+    assert.equal(smallRef.textures.back.height, 192);
+    assert.equal((await read(smallPath, small.headers.get('etag')!)).status, 304);
+    const unrelated = await importArtwork(service.store, { mediaItemId: other, kind: 'front', data });
+    service.store.select(other, unrelated.id);
+    assert.equal((await read(smallPath, small.headers.get('etag')!)).status, 304);
     const before = await original.json() as { revision: string; textures: { back: { url: string; revision: string } } };
     const texture = await read(before.textures.back.url);
     await texture.arrayBuffer();
@@ -75,12 +84,33 @@ test('correcting a selected wrap invalidates its revision and texture validator 
     const changed = await read(path, original.headers.get('etag')!);
     assert.equal(changed.status, 200);
     const after = await changed.json() as typeof before;
+    assert.match(before.revision, /^[a-f0-9]{24}$/);
+    assert.equal(before.revision, smallRef.revision);
     assert.notEqual(after.revision, before.revision);
+    assert.equal((await read(smallPath, small.headers.get('etag')!)).status, 200);
     assert.notEqual(after.textures.back.revision, before.textures.back.revision);
     assert.equal(after.textures.back.url, before.textures.back.url);
     const update = await read(after.textures.back.url, texture.headers.get('etag')!);
     assert.equal(update.status, 200);
     assert.notEqual(update.headers.get('etag'), texture.headers.get('etag'));
     await update.arrayBuffer();
+  } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
+});
+
+test('native-size derivatives and cross-title originals share storage without sharing approvals', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ce16-content-reuse-'));
+  const service = await startCoverServer({ dataDirectory: root, artworkGrantSecret: secret });
+  try {
+    const data = await sharp({ create: { width: 150, height: 180, channels: 3, background: '#3b4855' } }).png().toBuffer();
+    const a = await importArtwork(service.store, { mediaItemId: title, kind: 'front', data });
+    const bytes = service.store.cacheBytes();
+    const b = await importArtwork(service.store, { mediaItemId: other, kind: 'front', data });
+    assert.notEqual(a.id, b.id);
+    assert.equal(a.derivatives.front_192!.path, a.derivatives.front_1280!.path);
+    assert.deepEqual(a.derivatives, b.derivatives);
+    assert.equal(service.store.cacheBytes(), bytes);
+    service.store.select(a.mediaItemId, a.id, true);
+    const scoped = { Authorization: issueArtworkGrant(secret, title, user) };
+    assert.equal((await fetch(service.url + `/v1/artwork/${b.id}/file/front_192`, { headers: scoped })).status, 403);
   } finally { await service.close(); await rm(root, { recursive: true, force: true }); }
 });

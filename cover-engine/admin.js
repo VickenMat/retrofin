@@ -641,40 +641,76 @@ const reviewChecks = new Set();
 const surfaceLabel = kind => kind === 'interior' ? 'Paper insert' : label(kind);
 const variantUrl = (record, kind) => record?.variants?.[`${kind}_640`]?.url ?? record?.variants?.[kind]?.url;
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
-function reviewImage(url, alt, kind = '') {
+function reviewImage(url, alt, kind = '', lazy = false) {
   const missing = () => element('div', `No ${surfaceLabel(kind).toLowerCase()}`, 'packaging-placeholder');
   if (!url) return missing();
   const image = element('img');
   image.alt = alt;
   image.decoding = 'async';
+  if (lazy) image.loading = 'lazy';
   image.addEventListener('error', () => image.replaceWith(missing()), { once: true });
   image.src = url;
   return image;
 }
 
 function packagingStage(data, proposed) {
-  const surface = kind => variantUrl(proposed.get(kind), kind) ?? data.current.textures[kind]?.url ?? (kind === 'front' ? data.poster : undefined);
-  const currentRelease = data.records.find(record => record.id === data.current.selectedArtworkId)?.release;
-  const format = proposed.get('back')?.release?.physicalFormat ?? proposed.get('back')?.generation?.template
-    ?? currentRelease?.physicalFormat ?? data.previewCase;
-  const formatClass = /bluray|uhd/.test(format ?? '') ? 'packaging-bluray' : 'packaging-dvd';
-  const containers = element('div', undefined, `packaging-views ${formatClass}`);
-  const view = (heading, cls, parts) => {
+  const mode = $('packaging-layer').value;
+  const imported = data.records.find(record => record.id === $('packaging-wrap-choice').value);
+  const active = data.selected?.find(record => record.id === data.current.selectedArtworkId);
+  const activeWrap = data.selected?.find(record => record.kind === 'full_wrap' &&
+    ['back','spine','front'].every(kind => record.id === data.current.textures[kind]?.artworkId));
+  const formatClass = (record, fallback) => /bluray|uhd/.test(record?.release?.physicalFormat ?? record?.generation?.template ?? fallback ?? '')
+    ? 'packaging-bluray' : 'packaging-dvd';
+  const current = kind => data.current.textures[kind]?.url ?? (kind === 'front' ? data.poster : undefined);
+  const preview = kind => (['back','spine','front'].includes(kind) ? variantUrl(imported, kind) : undefined)
+    ?? variantUrl(proposed.get(kind), kind) ?? current(kind);
+  const view = (heading, cls, parts, source, wrap) => {
     const figure = element('figure', undefined, 'packaging-view');
     const frame = element('div', undefined, cls);
+    if (cls === 'packaging-wrap' && wrap?.crop) {
+      const [back, spine, front] = [wrap.crop.backEnd, wrap.crop.spineEnd - wrap.crop.backEnd,
+        (wrap.correctedWidth ?? wrap.width) - wrap.crop.spineEnd];
+      const height = wrap.correctedHeight ?? wrap.height;
+      if ([back, spine, front, height].every(n => Number.isFinite(n) && n > 0)) {
+        frame.style.gridTemplateColumns = [back, spine, front].map(value => `minmax(0,${value}fr)`).join(' ');
+        frame.style.aspectRatio = `${back + spine + front} / ${height}`;
+      }
+    }
     for (const kind of parts) {
       const slot = element('div', undefined, `packaging-${kind}`);
-      slot.append(reviewImage(surface(kind), `${data.title} ${surfaceLabel(kind)}`, kind));
+      slot.append(reviewImage(source(kind), `${data.title} ${surfaceLabel(kind)}`, kind));
       frame.append(slot);
     }
     figure.append(frame, element('figcaption', heading));
     return figure;
   };
-  containers.append(view('Assembled wrap', 'packaging-wrap', ['back','spine','front']),
-    view('Closed case', 'packaging-closed', ['spine','front']), view('Open case', 'packaging-open', ['interior','disc']));
+  let containers;
+  const wrapParts = ['back','spine','front'];
+  const currentCase = formatClass(active, data.previewCase);
+  const proposedCase = formatClass(imported ?? proposed.get('back') ?? active, data.previewCase);
+  if (mode === 'compare' || mode === 'shelf') {
+    const parts = mode === 'compare' ? wrapParts : ['spine'];
+    const cls = mode === 'compare' ? 'packaging-wrap' : 'packaging-shelf';
+    containers = element('div', undefined, `packaging-comparison packaging-${mode}-mode`);
+    for (const [heading, source, wrap, format] of [
+      ['Current viewer delivery', current, activeWrap, currentCase],
+      ['Proposed artwork', preview, imported, proposedCase]
+    ]) {
+      const frame = element('div', undefined, `packaging-views ${format}`);
+      frame.append(view(heading, cls, parts, source, wrap));
+      containers.append(frame);
+    }
+  } else {
+    const source = mode === 'current' ? current : preview;
+    containers = element('div', undefined, `packaging-views ${mode === 'current' ? currentCase : proposedCase}`);
+    const wrap = view('Assembled wrap', 'packaging-wrap', wrapParts, source, mode === 'current' ? activeWrap : imported);
+    const cases = element('div', undefined, 'packaging-cases');
+    cases.append(view('Closed case', 'packaging-closed', ['spine','front'], source), view('Open case', 'packaging-open', ['interior','disc'], source));
+    containers.append(wrap, cases);
+  }
   $('packaging-stage').replaceChildren(containers);
 }
 
@@ -700,6 +736,22 @@ function packagingCards(data) {
     select.addEventListener('change', () => { reviewPicks.set(kind, select.value); packagingCards(data); $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus(); });
     select.dataset.picker = kind;
     choicesLabel.append(select);
+    const candidateControls = element('div');
+    candidateControls.append(choicesLabel);
+    if (choices.length > 1) {
+      const nav = element('div', undefined, 'candidate-steps');
+      const index = choices.findIndex(record => record.id === pick?.id);
+      for (const [text, step] of [['Previous', -1], ['Next', 1]]) {
+        const target = choices[index + step];
+        const control = button(nav, text, () => {
+          reviewPicks.set(kind, target.id);
+          packagingCards(data);
+          $('packaging-surfaces').querySelector(`[data-picker="${kind}"]`)?.focus();
+        });
+        control.disabled = !target;
+      }
+      candidateControls.append(nav);
+    }
     const checkLabel = element('label', `Select ${surfaceLabel(kind)}`);
     const check = element('input');
     check.type = 'checkbox';
@@ -713,17 +765,18 @@ function packagingCards(data) {
     const compare = element('div', undefined, 'packaging-compare');
     const tile = (url, labelText) => {
       const figure = element('figure');
-      figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind), element('figcaption', labelText));
+      figure.append(reviewImage(url, `${data.title} ${labelText} ${surfaceLabel(kind)}`, kind, true), element('figcaption', labelText));
       return figure;
     };
-    const currentLabel = current ? `Current · ${label(current.authenticity)} · ${data.current.surfaceProvenance?.[kind]?.selection ?? 'default'}`
+    const pinned = data.selected?.some(record => record.id === current?.artworkId && record.pinned);
+    const currentLabel = current ? `Approved${pinned ? ' · Pinned' : ''} · ${label(current.authenticity)} · ${data.current.surfaceProvenance?.[kind]?.selection ?? 'default'}`
       : baseline ? 'Current · Jellyfin poster' : 'Current';
     compare.append(tile(baseline, currentLabel));
     if (old && kind !== 'front' && old.id !== pick?.id && old.id !== current?.artworkId) {
       compare.append(tile(variantUrl(old, kind), 'Previous · CE-14'));
     }
     if (pick) compare.append(tile(variantUrl(pick, kind), reviewCandidateLabel(pick)));
-    article.append(heading, compare, choicesLabel, checkLabel);
+    article.append(heading, compare, candidateControls, checkLabel);
     if (pick) {
       const provenance = element('p', [label(pick.provider), `${pick.width} × ${pick.height}`, ...new Set((pick.generation?.sources ?? []).map(source => `${label(source.provider)} ${source.role}`))].join(' · '), 'muted');
       article.append(provenance);
@@ -739,7 +792,8 @@ function packagingCards(data) {
     }
     host.append(article);
   }
-  packagingStage(data, $('packaging-layer').value === 'current' ? new Map() : proposed);
+  data.proposed = proposed;
+  packagingStage(data, proposed);
   reviewButtons();
 }
 
@@ -760,6 +814,7 @@ async function packagingLoad() {
     $('packaging-actions').hidden = true;
     $('packaging-delivery').textContent = '';
     $('packaging-layer').disabled = true;
+    $('packaging-wrap-control').hidden = true;
     for (const id of ['packaging-stage', 'packaging-surfaces', 'packaging-wraps']) $(id).replaceChildren();
     $('packaging-history').hidden = true;
     $('packaging-wordmark').hidden = true;
@@ -786,6 +841,11 @@ async function packagingLoad() {
   const index = reviewTitles.findIndex(title => title.id === mediaId);
   $('packaging-prev').disabled = index <= 0;
   $('packaging-next').disabled = index < 0 || index >= reviewTitles.length - 1;
+  const wrapChoices = data.records.filter(record => record.kind === 'full_wrap' && !record.approved);
+  const wrapChoice = $('packaging-wrap-choice');
+  wrapChoice.replaceChildren(new Option('Use individual surfaces', ''), ...wrapChoices.map((record, index) => new Option(
+    `${reviewCandidateLabel(record)} · ${record.release?.edition ?? `Candidate ${index + 1}`}`, record.id)));
+  $('packaging-wrap-control').hidden = !wrapChoices.length;
   packagingCards(data);
   const wraps = $('packaging-wraps');
   wraps.replaceChildren();
@@ -836,7 +896,9 @@ $('packaging-edition').addEventListener('change', action(async () => {
   reviewPicks.clear();
   await packagingLoad();
 }));
-$('packaging-layer').addEventListener('change', () => { if (reviewModel) packagingCards(reviewModel); });
+for (const control of ['packaging-layer', 'packaging-wrap-choice']) {
+  $(control).addEventListener('change', () => { if (reviewModel) packagingStage(reviewModel, reviewModel.proposed); });
+}
 $('packaging-zoom').addEventListener('change', () => { $('packaging-canvas').dataset.zoom = $('packaging-zoom').value; });
 $('packaging-wordmark-save').addEventListener('click', action(async () => {
   const file = $('packaging-wordmark-file').files[0];

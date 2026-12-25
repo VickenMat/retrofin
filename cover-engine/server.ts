@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { extname } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest, textureRevision } from './manifest.ts';
+import { artworkManifest, artworkSizes, textureRevision, type ArtworkSize } from './manifest.ts';
+import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
 import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { AdminPosters } from './admin-posters.ts';
@@ -40,17 +41,19 @@ function matchesEtag(req: IncomingMessage, etag: string) {
     return tag === '*' || tag === etag;
   });
 }
-function manifestJson(req: IncomingMessage, res: ServerResponse, value: unknown) {
-  const payload = JSON.stringify(value);
-  const etag = `"${createHash('sha256').update(payload).digest('base64url')}"`;
+function manifestJson(req: IncomingMessage, res: ServerResponse, { body, etag }: ReturnType<typeof manifestResponse>) {
   res.setHeader('etag', etag);
   if (matchesEtag(req, etag)) {
     res.writeHead(304, { 'cache-control': 'no-store' });
     return res.end();
   }
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
-  return res.end(payload);
+  res.end(body);
 }
+const textureMime: Readonly<Record<string, string>> = {
+  '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
+  '.avif': 'image/avif', '.tiff': 'image/tiff', '.tif': 'image/tiff'
+};
 async function body(req: IncomingMessage, max: number) {
   if (Number(req.headers['content-length'] ?? 0) > max) throw new HttpError(413, 'Request too large');
   const chunks: Buffer[] = [];
@@ -119,7 +122,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
   const identities = catalog.identities;
   const posters = new AdminPosters(catalog, budget);
   const browseCatalog = catalogBrowser(catalog);
-  const manifest = (media: typeof identities[string], editionId?: string) => artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary);
+  const viewerManifests = new ViewerManifests();
+  const manifest = (media: typeof identities[string], editionId?: string, size?: ArtworkSize, delegated = false) =>
+    artworkManifest(store, media, hasBasicArtwork(catalog, media.itemId), editionId, catalog.entries.get(media.itemId)?.jellyfin?.imageTags?.Primary, size, delegated);
   const selectedEdition = (mediaId: string, value: unknown) => {
     if (value === null || value === undefined || value === '') return undefined;
     if (typeof value !== 'string' || !catalog.entries.get(mediaId)?.jellyfin?.versions?.some(version => version.id === value)) {
@@ -284,7 +289,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         const data = coverage();
         const selectedSync = sync?.configured ? sync.status() : undefined;
         return json(res, 200, { ...data, jobs, pendingJobs: (jobs.queued ?? 0) + (jobs.running ?? 0) + (jobs.retry ?? 0),
-          failedJobs: jobs.failed ?? 0, cacheBytes: store.cacheBytes(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, resources: resources(),
+          failedJobs: jobs.failed ?? 0, cacheBytes: store.cacheBytes(), viewerManifestCache: viewerManifests.stats(), derivativeLimitBytes: derivativeMiB * 1024 * 1024, resources: resources(),
           jellyfin: selectedSync ? { ready: selectedSync.ready, operation: selectedSync.operation, lastSync: selectedSync.lastSync, nextSync: selectedSync.nextSync } : null,
           recent: activity.list(new URLSearchParams({ limit: '6' })).items });
       }
@@ -398,7 +403,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const rejected = new Set(store.db.prepare('SELECT r.artwork_id FROM artwork_rejected r JOIN artwork a ON a.id=r.artwork_id WHERE a.media_id=?').all(mediaId).map(row => row.artwork_id));
           const records = store.list(mediaId).filter(record => !rejected.has(record.id)).slice(-96).reverse().map(record => ({ ...safeRecord(record), approved: store.isApproved(record.id) }));
           const current = manifest(identities[mediaId]!, editionId);
-          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current, delivery: { grantsConfigured: Boolean(options.artworkGrantSecret) }, previewCase: identities[mediaId]!.physicalFormat ?? identities[mediaId]!.caseOverride,
+          const selected = store.selectedRecords(mediaId, editionId).map(({ id, kind, pinned, release, crop, width, height, correctedWidth, correctedHeight }) =>
+            ({ id, kind, pinned, release, crop, width, height, correctedWidth, correctedHeight }));
+          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current, selected, delivery: { grantsConfigured: Boolean(options.artworkGrantSecret) }, previewCase: identities[mediaId]!.physicalFormat ?? identities[mediaId]!.caseOverride,
             versions: catalog.entries.get(mediaId)?.jellyfin?.versions ?? [], history: store.history(mediaId, editionId),
             poster: current.presentation === 'basic' && catalog.entries.get(mediaId)?.jellyfin?.imageTags?.Primary ? `/v1/admin/posters/${mediaId}?load=1` : null });
         }
@@ -510,20 +517,25 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (method === 'GET' && mediaRoute[2] === 'artwork-history') return json(res, 200, store.history(media.itemId,
           selectedEdition(media.itemId, url.searchParams.get('editionId'))));
         if (method === 'GET') {
-          const result = manifest(media, selectedEdition(media.itemId, url.searchParams.get('editionId')));
-          if (grant) {
-            result.alternates = [];
-            result.provenance = null;
-            result.textures.original = null;
-          }
-          if (!sync?.configured) return manifestJson(req, res, result);
-          const entry = catalog.entries.get(media.itemId);
-          result.catalog = {
-            source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
-            versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [], episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
-            caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: sync.manifestStatus()
+          const editionId = selectedEdition(media.itemId, url.searchParams.get('editionId'));
+          const size = artworkSizes.find(edge => String(edge) === url.searchParams.get('size')) ?? 1280;
+          const syncStatus = sync?.configured ? sync.manifestStatus() : undefined;
+          const build = () => {
+            const result = manifest(media, editionId, size, Boolean(grant));
+            if (syncStatus) {
+              const entry = catalog.entries.get(media.itemId);
+              result.catalog = {
+                source: 'jellyfin', ...entry?.jellyfin, backdropTags: entry?.jellyfin?.backdropTags ?? [],
+                versions: entry?.jellyfin?.versions ?? [], chapters: entry?.jellyfin?.chapters ?? [],
+                episodes: entry?.metadata.episodes, episodeCount: entry?.metadata.episodeCount,
+                caseOverride: media.caseOverride === 'uhd' ? 'bluray' : media.caseOverride, sync: syncStatus
+              };
+            }
+            return result;
           };
-          return manifestJson(req, res, result);
+          const response = grant ? viewerManifests.get(JSON.stringify([media.itemId, editionId, size]),
+            JSON.stringify([store.deliveryRevision(media.itemId), catalog.revision, syncStatus]), build) : manifestResponse(build());
+          return manifestJson(req, res, response);
         }
         if (method === 'POST' && mediaRoute[2] === 'artwork') {
           if (req.headers['content-type'] !== 'application/octet-stream') throw new HttpError(415, 'Binary image required');
@@ -540,33 +552,35 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       }
       const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|release|confirm|reject|file\/([a-z0-9_]+)))?$/);
       if (artworkRoute) {
-        const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkRoute[1]);
-        if (!row) throw new HttpError(grant ? 403 : 404, grant ? 'Media access denied' : 'Artwork not found');
-        const record = JSON.parse(String(row.record)) as ArtworkRecord;
-        if (grant && (record.mediaItemId !== grant.mediaId || !store.isApproved(record.id))) throw new HttpError(403, 'Media access denied');
-        if (!identities[record.mediaItemId]) throw new HttpError(403, 'Media access denied');
-        if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
-        if (method === 'GET' && artworkRoute[3]) {
-          const variant = artworkRoute[3];
-          const output = record.derivatives[variant];
-          if (!output) throw new HttpError(404, 'Variant not found');
-          const file = await store.openFile(output.path);
-          if (grant && (!visible(record.mediaItemId) || !store.isApproved(record.id))) {
+        const artworkId = artworkRoute[1]!;
+        const variant = artworkRoute[3];
+        if (method === 'GET' && variant) {
+          const texture = store.texturePath(artworkId, variant, grant?.mediaId);
+          if (!texture) throw new HttpError(grant ? 403 : 404, grant ? 'Media access denied' : 'Artwork not found');
+          const mediaId = String(texture.media_id);
+          if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
+          if (typeof texture.path !== 'string') throw new HttpError(404, 'Variant not found');
+          const file = await store.openFile(texture.path);
+          if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) {
             await file.handle.close();
             throw new HttpError(403, 'Media access denied');
           }
-          const contentType = ({ '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.avif': 'image/avif', '.tiff': 'image/tiff', '.tif': 'image/tiff' } as Record<string, string>)[extname(output.path)];
           const cacheControl = grant ? 'private, no-store' : 'private, no-cache';
-          const etag = `"${textureRevision(output.path)}"`;
+          const etag = `"${textureRevision(texture.path)}"`;
           if (matchesEtag(req, etag)) {
             await file.handle.close();
             res.writeHead(304, { etag, 'cache-control': cacheControl });
             return res.end();
           }
-          res.writeHead(200, { 'content-type': contentType ?? 'application/octet-stream', 'content-length': file.size, etag,
-            'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
+          res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream', 'content-length': file.size,
+            etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
           return await pipeline(file.handle.createReadStream(), res);
         }
+        const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkId);
+        if (!row) throw new HttpError(404, 'Artwork not found');
+        const record = JSON.parse(String(row.record)) as ArtworkRecord;
+        if (!visible(record.mediaItemId)) throw new HttpError(403, 'Media access denied');
+        if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
           const input = await jsonBody(req);
           const updated = await serialize(() => correctCrop(store, record.id, { backEnd: Number(input.backEnd), spineEnd: Number(input.spineEnd) }));

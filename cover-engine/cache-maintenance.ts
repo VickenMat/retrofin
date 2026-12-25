@@ -17,7 +17,7 @@ export async function pruneDerivatives(store: ArtworkStore, remove: boolean) {
   }
   let files = 0;
   let bytes = 0;
-  const derivative = /^(front|spine|back|disc|interior|corrected)(?:_\d+)?\.(?:png|webp)$/;
+  const derivative = /^(front|spine|back|disc|interior|wrap|corrected)(?:_\d+)?\.(?:png|webp)$/;
   try {
     for await (const prefix of children(objectPath)) {
       if (!prefix.isDirectory() || !/^[a-f0-9]{2}$/.test(prefix.name)) continue;

@@ -231,25 +231,25 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const hero = d.images[0] ?? art.poster ?? art.season;
   const stills = d.images.slice(1, 3);
   const images: Layer[] = [];
-  const artBottom = Math.round(h * (collector ? .54 : .89));
+  const artBottom = Math.round(h * (collector ? .56 : d.classic ? .69 : .77));
   if (hero) images.push(await imageLayer(hero, collector ? margin : 0, collector ? margin : 0,
     collector ? width : w, collector ? artBottom - margin : artBottom, 'attention'));
   else warnings.push('No authorized hero artwork was available.');
-  const titleTop = Math.round(h * (collector ? .405 : .34));
+  const titleTop = Math.round(h * (collector ? .397 : d.classic ? .272 : .304));
   const titleHeight = Math.round(h * .112);
   let lettering = '';
   if (collector) {
     lettering += rect(27, 27, w - 54, h - 54, 'none', `stroke="${accent}" stroke-width="2"`);
     lettering += rect(margin, titleTop, width, titleHeight + 15, d.wordmark && d.logoLight ? d.dark : paper);
   } else {
-    lettering += `<defs><linearGradient id="heroShade" x2="0%" y2="100%"><stop stop-color="${d.dark}" stop-opacity="0"/><stop offset="36%" stop-color="${d.dark}" stop-opacity=".47"/><stop offset="66%" stop-color="${d.dark}" stop-opacity=".93"/><stop offset="100%" stop-color="${d.dark}"/></linearGradient></defs>`;
-    const fadeTop = Math.round(h * .23);
+    lettering += `<defs><linearGradient id="heroShade" x2="0%" y2="100%"><stop stop-color="${d.dark}" stop-opacity="0"/><stop offset="36%" stop-color="${d.dark}" stop-opacity=".62"/><stop offset="66%" stop-color="${d.dark}" stop-opacity=".98"/><stop offset="100%" stop-color="${d.dark}"/></linearGradient></defs>`;
+    const fadeTop = Math.round(h * (d.classic ? .17 : .22));
     lettering += rect(0, fadeTop, w, artBottom - fadeTop + 1, 'url(#heroShade)');
     if (d.wordmark && !d.logoLight) lettering += rect(margin, titleTop, width, titleHeight, d.paper, 'opacity=".95"');
   }
   const logo = await wordmarkLayer(d, margin + 42, titleTop + 10, width - 84, titleHeight - 20);
   if (!logo) lettering += nameplate(d, width - 38, titleHeight, margin + 19, titleTop, fg, variant);
-  let bodyTop = Math.round(h * (collector ? .574 : .51));
+  let bodyTop = Math.round(h * (collector ? .557 : d.classic ? .455 : .482));
   const tagline = meta.tagline?.trim();
   if (tagline) {
     const size = displaySize(tagline, width - 30, 35);
@@ -259,8 +259,8 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   lettering += rule(margin, bodyTop, width, accent, 3);
   bodyTop += 48;
   const footerTop = Math.round(h * .893);
-  const creditTop = Math.round(h * .77);
-  const inset = collector && art.poster && art.poster !== hero ? art.poster : collector ? stills[0] : undefined;
+  const creditTop = Math.round(h * .75);
+  const inset = collector && art.poster && art.poster !== hero ? art.poster : stills[0];
   const insetWidth = Math.round(w * (collector ? .245 : .27));
   if (inset) {
     const at = creditTop - bodyTop;
@@ -281,6 +281,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
     if (output.shortened) warnings.push('Synopsis excerpt fitted to the printable back panel.');
   } else warnings.push('No verified synopsis was available.');
   lettering += rule(margin, creditTop + 16, width, accent);
+  lettering += rule(margin + width * .34, creditTop + 20, width * .32, accent, 2);
   for (const [i, line] of credits(meta).entries()) {
     const size = displaySize(line, width - 16, i ? 27 : 35);
     lettering += type(line, w / 2, creditTop + 55 + i * 42, size, fg, condensed, `${centered} ${i ? '' : bold}`);
@@ -343,6 +344,7 @@ export async function printInsert(meta: NormalizedMediaMetadata, art: Generation
       const column = i < pivot ? 0 : 1;
       const x = margin + column * (col + 54);
       const y = entryY + (i % pivot) * 48;
+      if (i % 2 === 0) lettering += rect(x - 8, y - 31, col + 16, 44, d.muted, 'opacity=".055"');
       lettering += rule(x, y + 13, col, d.muted, 1);
       lettering += type(marker, x, y, 25, d.muted, condensed, bold);
       const row = paragraph(title, x + 87, y, col - 92, 26, 1, ink, serif);

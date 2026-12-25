@@ -56,7 +56,17 @@ export class GenerationService {
   }
   private async addRequest(mediaId: string, options: GenerationOptions) {
     if (this.closed) throw new Error('Generation service closed');
-    const meta = await this.metadata(mediaId);
+    let meta = await this.metadata(mediaId);
+    if (meta && options.editionId && (meta.identity.versionCount ?? 1) > 1) {
+      const selected = this.catalog.entries.get(mediaId)?.jellyfin?.versions?.find(version => version.id === options.editionId);
+      if (selected) {
+        // The catalog contains cross-version audio and chapter data. Only the
+        // selected media source's own picture dimensions are edition-specific.
+        meta = { ...meta, identity: { ...meta.identity, versionCount: 1 },
+          resolution: selected.width && selected.height ? { width: selected.width, height: selected.height } : undefined,
+          audioTracks: undefined, subtitleLanguages: undefined, chapters: undefined };
+      }
+    }
     if (!meta || meta.identity.itemId !== mediaId) throw new Error('Media item not found');
     if (this.closed) throw new Error('Generation service closed');
     const request = this.prepareRequest(meta, options);

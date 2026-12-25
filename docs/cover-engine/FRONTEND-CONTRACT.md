@@ -35,3 +35,7 @@ Jellyfin-backed v1 manifests may include `catalog.display`. Its `version: 1` sha
 The v1 manifest adds a `revision` representing the effective selection, edition, display case and current Jellyfin front fallback. Each selected texture adds a `revision` that changes when its underlying object changes, including a manual recrop at the same URL. Readers may ignore these additive fields. Accept both default and edition-specific selections and keep URL shapes unchanged.
 
 Manifest responses use `Cache-Control: no-store` and provide an ETag for the exact representation returned to that caller. Texture responses provide ETags and use `private, no-store` for viewer grants and `private, no-cache` for administrator sessions. A conditional request still requires current authorization and a readable file. The grant representation excludes drafts, private provenance and originals. For the live pilot and operator configuration, see [CE-15 live artwork delivery](CE-15-INTEGRATION.md).
+
+## Stable CE-16 connection and size tiers
+
+See [CE-16 Project A integration](CE-16-INTEGRATION.md) for the three server settings, the 24-character hexadecimal selection revision, tier selection, and tested Live Zeta refresh behavior. Keep the texture URL opaque when using the optional manifest `size` argument. A casing or tier change updates the representation ETag as needed. Current item authorization remains a prerequisite for all manifest and texture reads.
