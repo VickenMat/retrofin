@@ -1,0 +1,36 @@
+# Movie-specific artwork in native Jellyfin Custom CSS
+
+RetroFin's public delivery contract is a single pasteable stylesheet. Cover Engine can produce reusable materials or private review textures on the development machine. A viewer can use the standard theme with Jellyfin Web alone. Jellyfin applies Custom CSS to clients built on Jellyfin Web and loads referenced images from the viewer device. Native TV apps that use their own rendering may apply none of these rules. [Jellyfin CSS documentation](https://jellyfin.org/docs/general/clients/css-customization/) · [Jellyfin client list](https://jellyfin.org/docs/general/clients/)
+
+## Feasibility
+
+| Surface or technique | CSS-only result |
+| --- | --- |
+| Front and backdrop | Restyle the native poster or backdrop element in place and preserve its existing artwork and request lifecycle. The photo or logo already rendered by Jellyfin can retain its native dimensions and fallback. |
+| Generic polymer, paper, foil, disc and tray | Embed original reusable textures or draw gradients. These are the recommended defaults. They take constant space for any library size and use the same image when the case opens, turns or lifts a disc. |
+| Printed disc | Jellyfin documents local `disc`, `cdart` and `discart` image naming. Its clients list the Disc type as unused for their ordinary layout. A hand-authored selector for a known item can apply an explicit native image URL when an authorized-for-display label is already present. The fixture confirmed this in Chrome, Firefox and WebKit. A second fixture title also advertised a Disc tag and stayed on the generic surface without a mapping. All six actual pilot titles and the wider 774-title audit lacked Disc tags in the saved authorized snapshot. [Jellyfin movie image types](https://jellyfin.org/docs/general/server/media/movies/#metadata-images) |
+| Rear cover | `BoxRear` is a listed, unused native type. The browser proof applied an explicit rule using a supplied fixture `BoxRear` image through Jellyfin’s native URL. CSS has no native rear artwork consumption hook or way to discover whether a release has matching art. Use the generic rear by default. [Jellyfin movie image types](https://jellyfin.org/docs/general/server/media/movies/#metadata-images) |
+| Spine and booklet | The official movie art table has no dedicated spine or booklet field. An administrator can manually embed redistributable images and apply item-scoped rules. Private owner-provided wraps and booklets belong in local preparation and review. [Jellyfin movie image types](https://jellyfin.org/docs/general/server/media/movies/#metadata-images) |
+| Automatic library-wide personalization | CSS can match an item identifier in current markup with a literal selector and style the existing node. Selectors do not carry matched text into the URL substitution. URL-producing contexts reject `attr()`-tainted values, and a CSS rule cannot fetch or read the structured catalog, select a release, or resolve per-viewer permissions. A fixed item ID and preassigned URI are manual configuration. [MDN on URL and attribute limits](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/attr) |
+
+The independent public theme can pair static materials with the viewer's native primary art. Keep per-title personalized textures in private review or create an optional manually authored sheet only for assets suitable for the sheet's full audience. On the disposable Jellyfin 12.1 fixture, both the Branding CSS and the test movie's Disc image returned HTTP 200 in a separate unauthenticated browser context. A same-origin URL or an image tag is insufficient evidence of viewer-level confidentiality. Global CSS is distributed to clients and is not a permissions boundary. Never embed private artwork, credentials or private catalog mappings in the public theme.
+
+CE-22's Dune proof used a separate, disposable viewer gateway and an explicit mapping. That demonstrated a different deployment from an ordinary paste of the theme. CE-23 intentionally validates ordinary Jellyfin Branding CSS and its native image serving instead. A real title's approval in Cover Engine does not cause a default theme disc or booklet to change. The CSS proof used only fictional fixture titles, so it supplies no claim about Dune personalization on production.
+
+## Reproducing the browser proof
+
+1. In a disposable Jellyfin Web 12.1 test library, create two fictional movies using a short local video or supported placeholder. Give each a local poster. Place original, redistributable square `disc.png` artwork next to each movie, then scan that test library. Confirm the native movie Details shows its poster and inspect the Disc image in the server's Edit Images view. Use a test backend you control.
+2. Open that movie in an ordinary browser. Inspect the visible Details region and find the native movie ID on a control below `.mainDetailButtons`. In the test build, the Details portrait lives under `#itemDetailPage:not(.hide,[hidden]) .detailImageContainer.hide-mobile .portraitCard`. Verify the image URL using the test server and account. On deployments with a Jellyfin base path, include that prefix in the literal URL. Use plain image URLs without credentials.
+3. Open **Dashboard → Branding**, paste the standalone RetroFin CSS, then append the material tokens and an explicit rule for that item only. Use the [static asset library](CE-23-STATIC-ASSETS.md) for the generic coverage. The tested Phi/Upsilon-derived native case uses `.cardBox::before` for the disc, `.cardPadder::before` for paper, and the portrait's own two pseudo-elements for the rear and spine. Inspect selectors again if the theme or Jellyfin markup has changed. A manually scoped rule may need to override a more specific base rule. This example is fixture-only and uses a placeholder item ID.
+
+   ```css
+   #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons [data-id="<fixture-id>"], .mainDetailButtons [data-itemid="<fixture-id>"])
+     .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
+     background: url("/Items/<fixture-id>/Images/Disc") center / contain no-repeat !important;
+   }
+   ```
+
+4. Save, sign in as a regular viewer, return to Details, and open the case. The mapped title should show the fixture disc. The second title should use the generic optic. The CE-23 fixture also used data URIs for its fictional spine and paper insert. Check the image and stylesheet responses in Network, including the request origin. The brand stylesheet should carry all generic textures and the optional test mapping. Refresh after saving a new version. No Cover Engine service participates.
+5. Open a fresh browser context and confirm the audience that can retrieve the test stylesheet and images before attempting a real asset. Keep real private material out of this workflow. Review an unmodified Jellyfin screen and verify the ordinary poster still comes from Jellyfin's own image element.
+
+Chrome made its standard Jellyfin Cast sender requests during the test. The standalone texture preview made zero HTTP requests, and the pasted CSS assets and optional Disc URL introduced no additional origins. The supported product path remains the portable stylesheet with standalone material assets.

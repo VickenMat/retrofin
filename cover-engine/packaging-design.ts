@@ -417,3 +417,6 @@ export async function printInsert(meta: NormalizedMediaMetadata, art: Generation
   if (!story.length) warnings.push('No authorized imagery was available for the insert.');
   return compose(w, h, d.paper, images, lettering, logo ? [logo] : []);
 }
+
+export { compose, displaySize, imageLayer, ink, nameplate, paperTexture, paragraph, rect, rule, serif, sans, svg,
+  cream, centered, bold, png, type as text };

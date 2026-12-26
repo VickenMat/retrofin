@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RetroFin physical-media materials</title>
+<link rel="stylesheet" href="materials.css">
+<style>
+  :root { color-scheme: dark; --ink:#f2e9d5; --muted:#c9bca7; --rule:#625343; background:#171717; color:var(--ink); font:16px/1.5 system-ui,sans-serif }
+  body { max-width:1120px; margin:auto; padding:clamp(1.2rem,5vw,4.5rem) }
+  header { display:grid; grid-template-columns:1fr max-content; gap:1.5rem; align-items:end; padding-bottom:1.5rem; border-bottom:1px solid var(--rule) }
+  h1,h2 { font-family:Georgia,serif; font-weight:400; line-height:1.07; margin:0 }
+  h1 { font-size:clamp(2.4rem,7vw,5.1rem); letter-spacing:-.047em }
+  h2 { font-size:1.8rem; margin:2.5rem 0 1rem }
+  p,figcaption { color:var(--muted) }
+  a { color:inherit; text-underline-offset:.28em }
+  .case-view { display:grid; grid-template-columns: minmax(0,1fr) 7% minmax(0,1fr); padding:clamp(.6rem,2vw,1.6rem); width:min(100%,700px); box-sizing:border-box; margin:auto; filter:drop-shadow(0 1.2rem 1.2rem #000b) }
+  .case { aspect-ratio: 480 / 676; background-color:#20262c; position:relative; border-radius:6.1%; overflow:hidden }
+  .paper { background-image:linear-gradient(130deg,#ffffff0d,transparent 30%,#0006 95%),var(--rf-media-dvd-shell); border:3px solid #383c40; box-sizing:border-box }
+  .paper:before,.tray:before,.tray:after { position:absolute; content:""; inset:0; background-repeat:no-repeat; background-position:center }
+  .paper:before { background-image:var(--rf-media-blank-insert); background-size:81% 84%; transform:rotate(-1.5deg); filter:drop-shadow(0 .3rem .2rem #000a) }
+  .paper:after { position:absolute; content:""; inset:30% 2% 27% 2%; border-inline:solid clamp(.45rem,1vw,.8rem) #24282e; pointer-events:none }
+  .joint { background:var(--rf-media-case-hinge) center/100% 100% no-repeat; margin:2% -5%; z-index:1 }
+  .tray:before { background-image:var(--rf-media-molded-tray); background-size:100% 100% }
+  .tray:after { background-image:var(--rf-media-optical-disc); background-size:84% auto; filter:drop-shadow(0 .2rem .2rem #040709) }
+  figure { margin:0 }
+  figcaption { padding:.55rem 0 0; font-size:.9rem }
+  .stage { margin:1.7rem 0; display:grid; gap:.25rem; padding:2rem .5rem .75rem; background:radial-gradient(ellipse at top,#41382f,#1d1b19 65%); border:1px solid var(--rule); text-align:center }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(8.4rem,1fr)); gap:1rem }
+  .swatch { display:block; min-height:6.2rem; border-radius:.45rem; border:1px solid #b9afa15c; box-shadow:inset 0 1px 1px #fff4 }
+  .raster { width:100%; height:9rem; display:block; object-fit:contain; background:#292827; border-bottom:1px solid var(--rule) }
+  .swatch div { height:6.2rem; border-radius:inherit; background:linear-gradient(145deg,#ffffff1a,transparent 45%,#0004) }
+  @media(max-width:550px) { header { grid-template-columns:1fr; gap:.65rem } .stage { padding:1rem .25rem .5rem } .grid { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+</style>
+<body>
+<header>
+  <h1>Physical-media<br>materials</h1>
+  <a href="materials.css" download>Download pasteable CSS</a>
+</header>
+<figure class="stage">
+  <div class="case-view" aria-label="Open charcoal DVD case with a cream insert and reflective disc" role="img">
+    <div class="case paper"></div><div class="joint"></div><div class="case tray"></div>
+  </div>
+  <figcaption>Keep-case assembly using the tray, hinge, insert and optical-disc textures.</figcaption>
+</figure>
+<section>
+  <h2>Case and shelf finishes</h2>
+  <div class="grid">
+    <figure><div class="swatch" style="background-image:var(--rf-media-dvd-shell)"><div></div></div><figcaption>DVD plastic</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-bluray-shell)"><div></div></div><figcaption>Blu-ray plastic</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-uhd-shell)"><div></div></div><figcaption>UHD plastic</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-steelbook)"><div></div></div><figcaption>Brushed steel</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-vhs-shell)"><div></div></div><figcaption>VHS shell</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-collector-board)"><div></div></div><figcaption>Collector board</figcaption></figure>
+    <figure><div class="swatch" style="background-image:var(--rf-media-shelf-oak)"><div></div></div><figcaption>Oak shelf</figcaption></figure>
+  </div>
+</section>
+<section>
+  <h2>Details overlays</h2>
+  <div class="grid">
+    <figure><img src="molded-tray-detail.webp" loading="lazy" class="raster" alt="Molded tray with recessed disc well and fastening hub"><figcaption>Molded tray</figcaption></figure>
+    <figure><img src="case-hinge-detail.webp" loading="lazy" class="raster" alt="Dark plastic hinge with three molded sections"><figcaption>Hinge channel</figcaption></figure>
+    <figure><img src="optical-disc-detail.webp" loading="lazy" class="raster" alt="Silver optical disc with a transparent hole"><figcaption>Optical disc</figcaption></figure>
+    <figure><img src="blank-insert-detail.webp" loading="lazy" class="raster" alt="Blank cream paper insert with a fine rule"><figcaption>Unprinted insert</figcaption></figure>
+    <figure><img src="case-sheen-detail.webp" loading="lazy" class="raster" alt="Subtle diagonal translucent highlight"><figcaption>Case lighting</figcaption></figure>
+  </div>
+</section>
+</body>
+</html>

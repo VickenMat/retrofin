@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "cssBytes": 38762,
+  "license": "CC0-1.0",
+  "items": [
+    {
+      "name": "dvd-shell",
+      "label": "Charcoal molded DVD plastic",
+      "category": "tile",
+      "token": "--rf-media-dvd-shell",
+      "embeddedFormat": "webp",
+      "file": "dvd-shell.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1056,
+      "alpha": false
+    },
+    {
+      "name": "bluray-shell",
+      "label": "Cobalt Blu-ray plastic",
+      "category": "tile",
+      "token": "--rf-media-bluray-shell",
+      "embeddedFormat": "webp",
+      "file": "bluray-shell.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1204,
+      "alpha": false
+    },
+    {
+      "name": "uhd-shell",
+      "label": "Smoked UHD plastic",
+      "category": "tile",
+      "token": "--rf-media-uhd-shell",
+      "embeddedFormat": "webp",
+      "file": "uhd-shell.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 916,
+      "alpha": false
+    },
+    {
+      "name": "steelbook",
+      "label": "Brushed steel",
+      "category": "tile",
+      "token": "--rf-media-steelbook",
+      "embeddedFormat": "webp",
+      "file": "steelbook.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1576,
+      "alpha": false
+    },
+    {
+      "name": "vhs-shell",
+      "label": "Grained VHS shell",
+      "category": "tile",
+      "token": "--rf-media-vhs-shell",
+      "embeddedFormat": "webp",
+      "file": "vhs-shell.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 962,
+      "alpha": false
+    },
+    {
+      "name": "collector-board",
+      "label": "Cloth-bound collector board",
+      "category": "tile",
+      "token": "--rf-media-collector-board",
+      "embeddedFormat": "webp",
+      "file": "collector-board.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1784,
+      "alpha": false
+    },
+    {
+      "name": "shelf-oak",
+      "label": "Dark quarter-sawn shelf",
+      "category": "tile",
+      "token": "--rf-media-shelf-oak",
+      "embeddedFormat": "webp",
+      "file": "shelf-oak.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 4028,
+      "alpha": false
+    },
+    {
+      "name": "molded-tray",
+      "label": "Molded keep-case tray",
+      "category": "overlay",
+      "token": "--rf-media-molded-tray",
+      "embeddedFormat": "webp",
+      "file": "molded-tray.webp",
+      "width": 261,
+      "height": 368,
+      "bytes": 3616,
+      "alpha": true,
+      "detail": {
+        "file": "molded-tray-detail.webp",
+        "width": 525,
+        "height": 740,
+        "bytes": 8560
+      }
+    },
+    {
+      "name": "case-hinge",
+      "label": "Molded hinge channel",
+      "category": "overlay",
+      "token": "--rf-media-case-hinge",
+      "embeddedFormat": "webp",
+      "file": "case-hinge.webp",
+      "width": 34,
+      "height": 338,
+      "bytes": 840,
+      "alpha": true,
+      "detail": {
+        "file": "case-hinge-detail.webp",
+        "width": 68,
+        "height": 676,
+        "bytes": 1558
+      }
+    },
+    {
+      "name": "optical-disc",
+      "label": "Pressed optical-disc material",
+      "category": "overlay",
+      "token": "--rf-media-optical-disc",
+      "embeddedFormat": "webp",
+      "file": "optical-disc.webp",
+      "width": 352,
+      "height": 352,
+      "bytes": 11052,
+      "alpha": true,
+      "detail": {
+        "file": "optical-disc-detail.webp",
+        "width": 704,
+        "height": 704,
+        "bytes": 34486
+      }
+    },
+    {
+      "name": "blank-insert",
+      "label": "Unprinted cream paper insert",
+      "category": "overlay",
+      "token": "--rf-media-blank-insert",
+      "embeddedFormat": "svg+xml",
+      "file": "blank-insert.webp",
+      "width": 239,
+      "height": 334,
+      "bytes": 1106,
+      "alpha": true,
+      "detail": {
+        "file": "blank-insert-detail.webp",
+        "width": 478,
+        "height": 668,
+        "bytes": 2622
+      }
+    },
+    {
+      "name": "case-sheen",
+      "label": "Translucent case lighting",
+      "category": "overlay",
+      "token": "--rf-media-case-sheen",
+      "embeddedFormat": "svg+xml",
+      "file": "case-sheen.webp",
+      "width": 182,
+      "height": 256,
+      "bytes": 5714,
+      "alpha": true,
+      "detail": {
+        "file": "case-sheen-detail.webp",
+        "width": 364,
+        "height": 512,
+        "bytes": 18782
+      }
+    }
+  ]
+}

@@ -10,6 +10,10 @@
 cover-engine/*.test.ts
 cover-engine/jellyfin-fixture.ts
 cover-engine/*bench.ts
+cover-engine/offline-packaging.ts
+cover-engine/offline-print.ts
+cover-engine/build-static-materials.ts
+cover-engine/material-sources.ts
 
 cover-engine/realistic-fixture.ts
 cover-engine/benchmark-config.ts
