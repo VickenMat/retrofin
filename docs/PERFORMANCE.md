@@ -1038,3 +1038,90 @@ The optional cartoon gesture measured 16.8 ms p95 across 64 frame intervals, wit
 The cached trace's 50 ms gap included 13.36 ms of style update and a largest observed renderer task of 16.42 ms. The new-image traces had a largest style event of 13.79 ms overlapping a 33.4 ms interval. The instrumentation leaves time outside those events unattributed. The carousel-clearance and overlay-exclusion checks ran separately after the matched wrapped-grid measurements.
 
 A fresh Chromium context loaded 16.5 kB of compressed CSS and 142.0 kB of total theme transfer on Home with four category types present. The catalog journey transferred 146.2 kB of theme resources including the liner, tray and rear sleeve. Subsequent reads of those decorations transferred zero bytes over the wire. The gesture sprite is optional and comprised 13,484 bytes uncompressed as a WebP. These resource observations came from the hosted RC before the final carousel clearance and hand guard. The final asset bytes match the release distribution.
+
+## Live Psi release candidate
+
+Live Psi was measured on the same local fictional 774-film stock Jellyfin Web 12.1.0 deployment as stock and Chi. Chrome 159.0.8154.113 used a 1600 × 900 viewport at 100% zoom with the fixture on loopback. The benchmark device was an Apple M2 MacBook Air with 16 GiB RAM running macOS 15.8.3 on arm64. The comparison ran two fresh browser contexts per condition. Each context recorded one initial visit, 15 warm visible-poster visits, 15 Details/Back transitions and controlled scroll windows. Stock and Chi were measured before coding with order reversed on the second pass. RC2 was measured afterward. The fixture, device, release runner and navigation path were held fixed. Server graphics cache stayed warm. The browser cache was fresh at context start, reused within that context, and the cold-artwork range contained newly requested posters. This isolates a new browser image range from cache reuse. It does not measure cold server cache or remote HTTPS. The same wheel input traverses different poster counts when presentation changes tile pitch.
+
+Warm samples use the median and nearest-rank tail quantiles. Thirty samples make the p99 equal the worst measurement. Details timings include the first transition to expose cold route setup. All values below are milliseconds.
+
+| Variant | Measurement | n | Median | p90 | p95 | p99 | Worst |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | Complete visible posters | 30 | 97.3 | 105.0 | 123.2 | 126.6 | 126.6 |
+| Chi | Complete visible posters | 30 | 134.9 | 157.6 | 167.5 | 168.3 | 168.3 |
+| Psi | Complete visible posters | 30 | 126.2 | 136.8 | 138.3 | 143.9 | 143.9 |
+| Stock | Details | 30 | 77.4 | 95.3 | 324.9 | 862.5 | 862.5 |
+| Chi | Details | 30 | 181.0 | 267.7 | 363.2 | 905.1 | 905.1 |
+| Psi | Details | 30 | 164.3 | 207.0 | 223.8 | 405.9 | 405.9 |
+| Stock | Back to the library | 30 | 95.1 | 102.9 | 104.3 | 106.0 | 106.0 |
+| Chi | Back to the library | 30 | 138.0 | 178.5 | 203.6 | 216.9 | 216.9 |
+| Psi | Back to the library | 30 | 131.3 | 154.2 | 164.5 | 177.4 | 177.4 |
+
+| Frame p95 by batch | Stock | Chi | Psi |
+| --- | --- | --- | --- |
+| Cached repeated scroll | 16.7 / 16.7 | 33.3 / 16.7 | 33.3 / 33.3 |
+| New-artwork range | 16.8 / 16.8 | 33.3 / 33.3 | 33.3 / 33.3 |
+| Selected Details inspection | 16.8 / 16.8 | 16.7 / 16.8 | 16.8 / 16.7 |
+
+RC2 improves warm-poster p95 by 17.4% from Chi and misses the 110 ms stretch target. Warm-poster p95 is 12.3% over stock and the median Back time is 38.1% over stock. Cached and uncached scroll both miss their targets. The worst frame in the traced cold range is 33.4 ms on RC2 and 50.0 ms in Chi’s first batch. Stock’s p95 remained one frame lower in both matched cold ranges, so native poster loading alone cannot explain the gap.
+
+| Chrome cold-range trace totals averaged over two batches | Stock | Chi | Psi |
+| --- | ---: | ---: | ---: |
+| Style tree update | 4.1 ms | 48.9 ms | 60.8 ms |
+| Layout | 1.2 ms | 1.4 ms | 2.0 ms |
+| Paint | 23.9 ms | 32.3 ms | 29.0 ms |
+| Raster tasks | 3.3 ms | 6.6 ms | 4.3 ms |
+| Image decode | 23.2 ms | 15.7 ms | 13.9 ms |
+| GPU task execution | 25.6 ms | 84.1 ms | 32.0 ms |
+| Compositor drawing layers | 6 | 17 | 16 |
+
+The lighter shelf removes idle transforms and extra decorative planes, allocates bevel planes only during interaction and keeps a 200 ms shelf lift. GPU tasks dropped by about 62%, paint by 10% and raster tasks by 35% from Chi. Style updates increased, and they are the largest measured recurring theme-specific cost in the cold scroll range. Layout time stayed low. Decode work was lower than stock in this workload and bytes differed with tile pitch. The first wheel range used 532,950 native artwork bytes across stock and the themed run. The texture cost is reported through GPU, raster and compositor trace activity. The browser’s trace does not give reliable per-asset GPU allocation or upload timing. A separate selector trace records invalidation and selector matching at substantially higher measurement overhead. Use it for attribution only.
+
+Raw matched runs and waterfalls are under the ignored private `test-artifacts/live-psi/private/benchmark-{1,2}` and `final-benchmark-{1,2}` folders. The final candidate uses the latter RC2 runs. Chrome traces, the Firefox startup profile and available WebKit frame and resource observations are separate from the matched headline figures. [Firefox profiling reference](https://firefox-source-docs.mozilla.org/ai-agent-tools/skills/profile-capture/SKILL.html)
+
+
+### Attribution and optional grip
+
+In an independent Chrome profiling pass, stock’s new range recorded 16.8 ms frame p95 and Chi and Psi recorded 33.4 and 33.3 ms. Cached results varied between 16.7 and 33.3 ms across passes depending on the range and instrument settings. The new-range diagnostic sent 40 artwork requests and transferred 659,012 bytes in each themed variant. The native loopback wait varied with local activity. Decode work remained similar across the diagnostic variants. A wall-only ablation lowered some paint and GPU work. The profile established no reliable wall-only p95 improvement.
+
+Chrome selector instrumentation attributed roughly 54% of recorded Psi matching time to selectors containing `:has()`. The wrapped portrait-grid qualification was the leading theme selector, followed by repeated comparisons against scoped room ancestors. Those totals include instrumentation overhead. An independent A/B simplified the wrapped-grid test in all three emitted selectors while preserving the solid movie grid. Style work changed from 151.3 to 147.7 ms on that new-range capture. The frame p95 stayed at 33.3 ms. The shipped selector preserves the defensive mixed-card check.
+
+Four matched eight-gesture Chrome batches alternated the optional hand off and on. P95 was 16.8/16.8 ms off and 16.7/16.7 ms on. P99 was 16.8 ms throughout. Style recalculation increased from 45–54 ms off to 344–361 ms on across a batch. Main-thread task time rose from 235–288 ms to 681–790 ms. The effect remains opt-in and limited to one hover. The frame window pooled all intervals during the gesture and recovery. The first opt-in capture also took a still, so all pooled results include that workload.
+
+The standard trace reports and selector timings remain in the private evidence directory. Chrome's diagnostic GPU task time is process-level and can include shared device contention. No report treats it as exclusive RetroFin GPU time.
+
+
+### Preset and large-library checks
+
+In two counterbalanced diagnostic passes, all three presets held cached p95 at 16.7–16.8 ms and new-range p95 at 33.3–33.4 ms. In the two profiling passes, Performance reduced average new-range paint from 13.4 to 8.7 ms, raster task time from 15.3 to 11.3 ms and GPU task time from 89.0 to 58.6 ms. Cinematic left the ordinary shelf p95 in the same range and improved material fidelity on the selected Details case. Use the controlled headline table for the release gate. These narrower profile windows use a repeatable short wheel burst on a profiling clone.
+
+The 774-title fixture provided the matched interaction benchmark. A separate stock Jellyfin instance also indexed 0, 1, 100, 2,500 and 10,000 fictional titles. Chrome advanced sequentially through the 25 pages of the 2,500-title library and the 100 pages of the 10,000-title library using native Next. It validated the first, middle and final native counts. Direct read-only API probes measured server response separately from rendering.
+
+| Library size | Native pages covered | API median | API worst |
+| ---: | ---: | ---: | ---: |
+| 100 | 1 | 22.2 ms | 29.6 ms |
+| 2,500 | 25 | 36.4 ms | 45.7 ms |
+| 10,000 | 100 | 85.3 ms | 111.7 ms |
+
+API probes used three queries per sampled offset and a native page size of 100. Browser traversal took 6.2 s for 25 pages and 27.4 s for 100 pages, including automation and evidence capture. The 50,000-title tier was outside this fixture run. Private evidence includes the individual API samples and Chrome screenshots of the sampled page boundaries.
+
+### Reproduction
+
+With an isolated stock Jellyfin Web 12.1.0 installation, configure the fictional fixture and set the installed theme through native Branding. For stock, clear the fixture Custom CSS. Repeat each condition in two fresh browser contexts. Use Chrome at 100% zoom and a 1600 × 900 viewport. Leave the server cache warm throughout. The matching test fixture and browser catalog script are development tools.
+
+```sh
+RETROFIN_NU_VARIANT=psi RETROFIN_NU_REPEATS=15 RETROFIN_NU_NAVIGATION_SAMPLES=15 \
+  RETROFIN_NU_LAYOUTS=desktop RETROFIN_NU_DETAILED_TRACE=1 \
+  node scripts/review-native-css.mjs
+```
+
+Change `RETROFIN_NU_VARIANT` to `stock` or `chi` after setting that fixture stylesheet. Preserve the raw navigation, frame and resource observations from each context. Use `scripts/profile-native-scroll.mjs` on the dedicated profiling clone for lower-overhead Chrome traces. Set `RETROFIN_PSI_SELECTOR_TRACE=1` only for diagnostics that need selector attribution. The Chrome raw traces, Firefox 162.0.1 profile and WebKit 27.2 measurements are device-specific.
+
+
+### Long-frame attribution
+
+The matched stock-versus-RC2 diagnostic used four fresh Chrome contexts on the same fixture in stock, RC2, RC2, stock order. Each condition logged 120 native Home, Movies, Details, Back and reload actions. The inspection case stayed at rest during this diagnostic. Stock and RC2 each produced one observed frame longer than 100 ms, at 133.3 and 116.7 ms respectively. Each condition recorded one main-thread task longer than 100 ms. This diagnostic did not reproduce a recurring theme-only 100 ms stall.
+
+The theme still increased style cost on navigation. In this diagnostic the median style-recalculation time on Movies increased from 8.2 ms to 57.6 ms, and Back increased from 6.0 ms to 65.0 ms. The browser resets cumulative CDP metrics on some document reloads, so the style deltas here use same-document navigation. The full soak includes additional animation, selection, page switching and shared workload. Its worst frames cannot be assigned to one rule or to RetroFin alone from these samples.
+
+[Two-hour soak results](LIVE_PSI_RELEASE_CANDIDATE.md#two-hour-native-soak)

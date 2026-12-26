@@ -241,7 +241,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
       linear-gradient(180deg,transparent 5%,#0a0b08 5.3% 6%,transparent 6.3% 35%,#0a0b08 35.3% 36%,transparent 36.3% 64%,#0a0b08 64.3% 65%,transparent 65.3% 94%,#0a0b08 94.3% 95%,transparent 95%),
       linear-gradient(90deg,var(--rf-plastic-side),var(--rf-plastic-light) 38%,var(--rf-plastic) 74%,var(--rf-plastic-side));
   }
-  /* Fixed back tray. The hub is readable through the disc mask when seated. */
+  /* Fixed back tray. The hub remains visible through the optical texture’s alpha bore. */
   & .detailImageContainer.hide-mobile .portraitCard > .cardBox::after {
     inset: 0;
     z-index: 0;

@@ -1,29 +1,29 @@
 # Install RetroFin for Jellyfin Web
 
-RetroFin v1.0.0-rc.1 is a native Jellyfin Custom CSS theme. Each complete theme is served as one static stylesheet with decorative assets. Jellyfin continues to provide authorization, library names, titles, covers, dialogs, search, casting and playback.
+RetroFin v1.0.0-rc.2 is a native Jellyfin Custom CSS theme. Each complete theme is served as one static stylesheet with decorative assets. Jellyfin continues to provide authorization, library names, titles, covers, dialogs, search, casting and playback.
 
 ## Install and remove
 
-1. Copy exactly one of the theme imports below into **Dashboard → Branding → Custom CSS**. For a personal Jellyfin Web override, use **Settings → Display → Custom CSS**.
+1. Copy exactly one of the theme imports below into **Dashboard → Branding → Custom CSS**. For a personal trial, use **Settings → Display → Custom CSS** in a dedicated browser profile. Enable **Disable server-provided custom CSS** in that profile when comparing against a different server theme.
 2. Save and reload Jellyfin Web. Keep the import before other CSS declarations. If using server Branding, leave **Disable server-provided custom CSS** off.
 3. To switch themes, replace the import. To uninstall, remove the RetroFin import and any RetroFin presets, save, and reload. Restore the prior custom stylesheet if you saved one. [Jellyfin Custom CSS documentation](https://jellyfin.org/docs/general/clients/css-customization/)
 
 **Video Store**
 
 ```css
-@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@cbccb6b2d840926c0c87aa40621e99fe30ee20c5/distribution/v1.0.0-rc.1/video-store.css");
+@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@c2c80c4ec076e9143841b39bdeabceb062cc8a65/distribution/v1.0.0-rc.2/video-store.css");
 ```
 
 **Home Cinema Light**
 
 ```css
-@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@cbccb6b2d840926c0c87aa40621e99fe30ee20c5/distribution/v1.0.0-rc.1/home-cinema-light.css");
+@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@c2c80c4ec076e9143841b39bdeabceb062cc8a65/distribution/v1.0.0-rc.2/home-cinema-light.css");
 ```
 
 **Home Cinema Dark**
 
 ```css
-@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@cbccb6b2d840926c0c87aa40621e99fe30ee20c5/distribution/v1.0.0-rc.1/home-cinema-dark.css");
+@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@c2c80c4ec076e9143841b39bdeabceb062cc8a65/distribution/v1.0.0-rc.2/home-cinema-dark.css");
 ```
 
 Each import is pinned to an immutable Git commit and uses HTTPS. Clients fetch the stylesheet and its same-host decorative assets. The release ZIP includes `video-store.min.css`, `home-cinema-light.min.css` and `home-cinema-dark.min.css` for offline paste. Paste the entire contents of one file into the Custom CSS field. The ZIP also includes a `static/` folder for other static hosting. Keep the `assets/` folder beside the three static sheets and presets. Fonts fall back to local fonts. External imports and images require the client’s CSP to allow the static HTTPS origin. The three header icon masks are embedded SVGs. For offline use, paste the complete CSS where the client permits embedded data images.
@@ -37,24 +37,27 @@ The default is the 135 × 190 × 14 mm DVD. Under the same versioned static URL,
 | Physical materials | `case-dvd.css`, `case-blu-ray.css`, `case-uhd.css`, `case-steelbook.css`, `case-clear.css`, `case-collector.css`, `case-vhs.css` |
 | Main inspection choices | `inspection-full.css`, `inspection-classic.css`, `inspection-reduced.css`, `inspection-static.css` |
 | Additional inspection choices | `inspection-turn.css`, `inspection-menu-focus.css` |
-| Performance | `eco.css`, `balanced.css`, `ultra.css` |
+| Performance | `balanced.css`, `performance.css`, `cinematic.css` |
 | Cartoon hand effect | `hand-grab.css` |
 
 Blu-ray has a shorter translucent blue crown and shell. UHD uses shorter graphite packaging. SteelBook has harder rolled edges and a brushed seam. Clear uses translucent plastic, collector adds a deeper carton, and VHS uses a tall folded slipcover with a static exterior. Source video resolution does not assign a retail edition.
 
 The default inspection turns for approximately **2.4 seconds**, opens in **0.9 seconds**, and lifts the disc in **0.6 seconds**. Releasing the pointer or focus drops the disc before the lid closes. Continuing the same timeline backwards returns the closed case to its resting angle. Switching between actions in the same Details group preserves the inspection state. Classic skips the turn. Reduced shows the open pose with a still disc, and static keeps the case closed. The OS reduced-motion preference also removes animation. Details hover requires a fine pointer.
 
-The optional cartoon hand uses a 210 ms pointer dwell and a 520 ms gesture. The sprite rides with the native moving case and native clicks continue immediately. The animation is limited to one hovered movie outside selection, playback and administrative views. Touch-only input and reduced motion suppress it. Remove `hand-grab.css` to disable it. To override a loaded preset, set all three variables to `none` after the imports.
+Balanced ships in each complete theme and uses the default 200 ms shelf lift. Performance removes tinted wall highlight, cuts case shadows and moving reflections, and simplifies selected-case materials. Cinematic dedicates larger optical and paper textures to the selected Details case. The older Eco and Ultra imports are available for existing installations.
+
+The optional cartoon hand uses a 205 ms dwell and a 540 ms gesture. The sleeve and thumb appear over the case while the rear fingers move beneath it. Both layers ride on the native card transform. Touch, reduced motion, native card actions, selection and playback suppress the gesture. Remove `hand-grab.css` to disable it. You can also override these variables after the imports.
 
 ~~~css
 :root {
-  --rf-hand-sprite: none;
+  --rf-hand-front: none;
+  --rf-hand-rear: none;
   --rf-hand-motion: none;
   --rf-hand-lift: none;
 }
 ~~~
 
-Built-in ImageGen rendered a golden-orange cartoon right hand pinching the invisible right edge of a DVD case from a red varsity sleeve, with dark outlines, flattened cel shading, a cream stripe and ribbed cuff. Only the hand and sleeve appear in the transparent 320 × 158 WebP. [Transparent asset](../native-css/assets/cartoon-hand.webp)
+The hand follows the golden-orange and varsity-red written style direction. The reference image was absent from the Live Psi attachment. The preset uses the original CC0 split-layer hand from the static CE-24 asset snapshot and remains opt-in pending review. [Artwork provenance](../native-css/assets/CE-24-STATIC-HANDOFF.md)
 
 ## Personal adjustments
 
@@ -67,14 +70,16 @@ Built-in ImageGen rendered a golden-orange cartoon right hand pinching the invis
 | `--rf-caption-size`, `--rf-caption-secondary` | Shelf caption reserve and visibility of the secondary native line |
 | `--rf-accent`, `--rf-sign`, `--rf-counter-trim` | Selection accent, room signage and counter trim |
 
+For a manually assigned disc or liner, set `--rf-disc-image` or `--rf-booklet-image` in a CSS rule scoped to a selected movie. Use a same-origin static URL or a deliberately embedded image that you have rights to distribute. Server-wide CSS distributes the mapping and asset references to client browsers. Keep personal artwork and item-specific rules out of the public bundle. A custom printed disc should use a square image with transparent outer corners and a transparent center bore. Jellyfin’s own poster stays on the native front cover. The default silver disc and generic liner work without mappings.
+
 The native category titles and library names keep their capitalization and permissions. To use a native category image in place of RetroFin’s decorative category art, append `:root { --rf-category-movies: none; }`. The same form works for `--rf-category-shows`, `--rf-category-collections` and `--rf-category-live`.
 
 ## Native behavior and known limitations
 
 | Request | Native Web 12.1 behavior |
 | --- | --- |
-| Inline search on the current page | The header control is an anchor to `#/search`. The input mounts in Jellyfin’s Search screen after navigation. CSS cannot cancel that link, retain the old library or its scroll position, or create a new working field. Chi styles the mounted native field near Search on wide screens and below the header on smaller screens. |
-| Search, SyncPlay, Cast, Profile order | Chi uses `reading-flow` where supported so the visual and sequential keyboard orders agree. Browsers without it keep Jellyfin’s source order. Native names, native actions and avatars stay available. |
+| Inline search on the current page | The header control is an anchor to `#/search`. The input mounts in Jellyfin’s Search screen after navigation. CSS cannot cancel that link, retain the old library or its scroll position, or create a new working field. RetroFin styles the mounted native field near Search on wide screens and below the header on smaller screens. |
+| Search, SyncPlay, Cast, Profile order | RetroFin uses `reading-flow` where supported so the visual and sequential keyboard orders agree. Browsers without it keep Jellyfin’s source order. Native names, native actions and avatars stay available. |
 | Selection | Native More → Select activates Jellyfin’s real toolbar and checkboxes. The theme styles the count, controls and checked state and suppresses decorative shelf motion while selecting. |
 | Genre and alphabetical browsing | Jellyfin decides the section order, sort records, active filters and paging. Use the native Genres view, sort and A–Z controls. CSS cannot reorder server results or add a usable sorting control. |
 | Random movie | Native Shuffle plays a queue. Jellyfin Web has no single-title random action for CSS to restyle. |
@@ -84,7 +89,9 @@ The native category titles and library names keep their capitalization and permi
 | Custom discovery | Existing native Recently Added, Continue Watching, Favorites and Collections remain available. Use native Year filters for By Decade, Release Date sort for New Releases, person pages for director browsing and manually curated native collections for Staff Picks and franchises. |
 | Actual playback fields | Native runtime, rating, audio, subtitle and video fields describe the active Jellyfin service and source. The local review fixture uses sample video. |
 
-The older 5187 review used an optional artwork layer in development. It could show generic art when the matching viewer session or private CSS load was absent. The 127.0.0.1 and localhost URLs are distinct origins. Chi’s public themes and clean installation use stock Jellyfin plus the static import, so the generic disc and liner are the expected result for Dune and every other movie.
+The older 5187 review used an optional artwork layer in development. It could show generic art when the matching viewer session or private CSS load was absent. The 127.0.0.1 and localhost URLs are distinct origins. The public themes and clean installation use stock Jellyfin plus the static import, so the generic disc and liner are the expected result for Dune and every other movie.
+
+For a controlled real-library trial and exact rollback steps, see [Trial and rollback](REAL_LIBRARY_TRIAL.md).
 
 ## Compatibility
 
@@ -99,4 +106,17 @@ The older 5187 review used an optional artwork layer in development. It could sh
 
 ## Local review
 
-The clean installation is at `http://127.0.0.1:5188/web/index.html#/home`. Open **Movies → Orchard Signal** for the fictional case, or **Private metadata · Sample clip → Dune: Part Two** for a native poster, logo and cast with the generic disc and liner. The fixture uses its own local Jellyfin viewer. The larger fictional fixture at port 5186 is for regressions and performance; ports 5175, 5187 and 3210 are earlier development references. [Performance results](PERFORMANCE.md#live-chi-release-candidate)
+The clean installation is at `http://127.0.0.1:5188/web/index.html#/home`. Open **Movies → Orchard Signal** for the fictional case, or **Private metadata · Sample clip → Dune: Part Two** for a native poster, logo and cast with the generic disc and liner. The fixture uses its own local Jellyfin viewer. The larger fictional fixture at port 5186 is for regressions and performance; ports 5175, 5187 and 3210 are earlier development references. [Performance results](PERFORMANCE.md#live-psi-release-candidate)
+
+
+## Maintain the native theme
+
+| CSS source | Responsibility |
+| --- | --- |
+| `tokens.css`, `themes/` | Physical dimensions, themed palettes and decorative room asset selection |
+| `room.css`, `interface.css` | Browsing surfaces, native header, search field and control presentation |
+| `shelves.css`, `cases.css`, `materials/` | Native scroller and complete portrait-grid geometry, card packaging and material overrides |
+| `details.css`, `disc.css` | Native metadata layout, people cards, selected-case geometry and inspection timeline |
+| `selection.css`, inspection and quality presets | Native selection state, motion and rendering overrides |
+
+Verify Jellyfin Web changes against the native route IDs, the card `data-type`, the real header and menu markup, and the Details stage. Responsive rules and motion fallbacks stay beside their associated surface. The static build resolves decorative asset tokens against its local allowlist. Its hosted and self-contained CSS are generated from the same sources.
