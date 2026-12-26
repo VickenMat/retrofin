@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.4.0';
+const version='0.4.1';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -42,7 +42,7 @@ const base=await Promise.all(['tokens.css','interface.css','cases.css','shelves.
 const inputs=[
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
-  ...['eco','balanced','ultra'].map(name=>[name,()=>read(name+'.css')]),
+  ...['eco','balanced','ultra','inspection-turn'].map(name=>[name,()=>read(name+'.css')]),
   ...['dvd','blu-ray','uhd','steelbook','clear','collector','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
 ];
 function embed(source,hosted){

@@ -789,3 +789,9 @@ The prior Xi milestone reported 176.2 ms warm p95. Xi measured 166.8 ms in the m
 Native Chrome visibly decoded the original moving test pattern for both the movie and episode. All six screenshot samples matched the decoded frame at startup, after the movie seek and in movie fullscreen. The movie also passed pause and resume, a rendered subtitle cue, mute, settings and native Back. The episode returned to Details. Both first-frame samples recorded zero dropped frames. These checks use the isolated fictional server.
 
 The film case top moved 24.1 CSS pixels by the 225 ms hover sample with the 200 ms Balanced transition. Pointer and keyboard focus moved the Details disc 40.2 CSS pixels. At peak reveal its measured right edge was 42.2 CSS pixels from the metadata boundary. Reduced motion kept the projected case and partial disc at rest.
+
+### Omicron DVD animation update
+
+On the same isolated 12.1 Chrome desktop fixture, v0.4.1 increased the pasteable Video Store CSS from 258,177 to 267,837 bytes. In six warm Home-to-Movies visits per version, visible movie posters loaded at 144.7 ms median and 161.1 ms p95 on v0.4.0, and 159.3 ms median and 160.5 ms p95 on v0.4.1. The initial visit moved from 302.6 to 291.6 ms. Both warm runs transferred zero additional resource bytes. The sample is small and describes catalog navigation. GPU cost on physical TV devices remains unmeasured.
+
+The hinge, translation and disc rotation apply only to the active playable portrait Details case. Gradients and the center mask draw the materials without additional artwork requests. Chrome, Firefox and WebKit checks verified the rendered front, paper and disc. Native Chrome playback decoded and displayed both fixture videos, with matching pixels in all six samples at movie startup, after seeking, in fullscreen and at episode startup. Five targeted tests of the enhanced renderer passed.

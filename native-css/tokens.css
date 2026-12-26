@@ -61,7 +61,7 @@
   --rf-motion: 200ms;
   --rf-glare: .37;
   --rf-disc-scale: .889;
-  --rf-disc-duration: 330ms;
+  --rf-disc-duration: 650ms;
   --rf-contact: .13rem .25rem .37rem -.14rem #05090ed6;
   --rf-hover-shadow: .32rem .63rem .84rem -.25rem #020609ce;
   --rf-detail-gutter: clamp(1rem,6vw,8rem);
