@@ -3,7 +3,9 @@
 :root {
   --rf-format-mark: "VHS";
   --rf-case-height: 1.55;
-  --rf-case-thickness: .162;
+  --rf-case-thickness: .174;
+  --rf-cap-rounding: 2%;
+  --rf-case-joint: 1px;
   --rf-case-edge: clamp(.35rem,.66vw,.69rem);
   --rf-case-radius: .13rem;
   --rf-hero-header-scale: .64;
@@ -11,7 +13,7 @@
   --rf-case-latch: none;
   --rf-plastic: #302c23;
   --rf-plastic-light: #6d6250;
-  --rf-plastic-edge: #514733;
+  --rf-plastic-edge: #62533a;
   --rf-plastic-side: #241d16;
   --rf-case-seam: #17130d;
   --rf-case-bevel: #c6bda56f;

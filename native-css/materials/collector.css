@@ -9,8 +9,9 @@
   --rf-case-height: 1.36;
   --rf-case-latch: none;
   --rf-material-foil: repeating-linear-gradient(178deg,#eeddad19 0 1px,transparent 1px 4px);
-  --rf-case-thickness: .205;
-  --rf-case-radius: .24rem;
+  --rf-case-thickness: .224;
+  --rf-cap-rounding: 3%;
+  --rf-case-radius: .16rem;
   --rf-case-edge: clamp(.45rem,.9vw,.78rem);
   --rf-case-frame: .32rem;
   --rf-case-shoulder: .43rem;

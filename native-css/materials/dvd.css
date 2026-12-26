@@ -3,11 +3,14 @@
   --rf-format-mark: "DVD VIDEO";
   --rf-case-height: 1.4074;
   --rf-case-thickness: .104;
-  --rf-plastic: #1a1b1b;
-  --rf-plastic-light: #333535;
-  --rf-plastic-edge: #252727;
-  --rf-plastic-side: #121313;
+  --rf-lid-fraction: .48;
+  --rf-return-depth: .51;
+  --rf-cap-rounding: 14%;
+  --rf-plastic: #1d1f1e;
+  --rf-plastic-light: #3b403d;
+  --rf-plastic-edge: #292d2c;
+  --rf-plastic-side: #111413;
   --rf-case-bevel: #afb4b34d;
-  --rf-case-seam: #0a0b0b;
+  --rf-case-seam: #080b0a;
   --rf-sleeve-light: #e7eef043;
 }

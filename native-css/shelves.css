@@ -22,7 +22,7 @@
   --rf-shelf-end: max(var(--rf-shelf-inset),env(safe-area-inset-right));
 }
 :where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right) {
-  --rf-directory-space: 2.25rem;
+  --rf-directory-space: 2.27rem;
 }
 :is(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) .alphaPicker-fixed-right {
   inset-inline: max(.25rem,env(safe-area-inset-left)) auto;
@@ -46,15 +46,17 @@
   }
   & :is(a,button,[role="button"]) {
     box-sizing: border-box;
-    min-inline-size: clamp(1.25rem,2.05vw,1.85rem);
-    block-size: clamp(1.22rem,2.62dvh,1.58rem);
+    min-inline-size: clamp(1.65rem,2.1vw,1.94rem);
+    block-size: clamp(1.16rem,2.58dvh,1.56rem);
     flex: none;
     padding: 0 .13rem;
     color: var(--rf-nav-icon);
-    font: 780 .71rem/1 var(--rf-counter-font);
+    font: 810 clamp(.78rem,1vw,.91rem)/1 var(--rf-counter-font);
+    text-shadow: 0 1px #05090f;
     &:is(:hover,:focus-visible,[aria-pressed="true"],[aria-selected="true"],.Mui-selected,.MuiButton-colorPrimary) {
       color: var(--rf-counter-selected-ink);
       background: var(--rf-counter-selected);
+      text-shadow: none;
     }
     &:focus-visible { outline: 1px solid var(--rf-nav-active); outline-offset: -2px; }
   }

@@ -13,7 +13,7 @@ const web=await realpath(location);
 await stat(resolve(web,'index.html'));
 const port=Number(process.env.RETROFIN_NATIVE_PORT??5176);
 const modes=new Map([['baseline',''],['video-store','video-store'],['home-cinema-light','home-cinema-light'],['home-cinema-dark','home-cinema-dark']]);
-const stylesheetDirectory=process.env.RETROFIN_NATIVE_CSS_DIR??resolve(root,'dist/retrofin-css/v0.8.0');
+const stylesheetDirectory=process.env.RETROFIN_NATIVE_CSS_DIR??resolve(root,'dist/retrofin-css/v0.9.0');
 const css=new Map(await Promise.all([...modes].map(async ([name,file])=>[name,file?await readFile(resolve(stylesheetDirectory,file+'.min.css'),'utf8'):''])));
 const types:Record<string,string>={'.html':'text/html','.js':'application/javascript','.json':'application/json','.css':'text/css',
   '.woff2':'font/woff2','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.webp':'image/webp','.jpg':'image/jpeg','.wasm':'application/wasm'};

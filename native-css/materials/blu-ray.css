@@ -1,7 +1,8 @@
 /* The 170 mm face has a translucent molded header and a 12.5 mm shell. */
 :root {
-  --rf-case-header: linear-gradient(180deg,#87cde98e,#278eaa6e 16%,#09629d 55%,#073c67 100%);
-  --rf-lid-fraction: .44;
+  --rf-case-header: linear-gradient(180deg,#a9e4fd9c,#278eaa6e 16%,#09629d 55%,#073c67 100%);
+  --rf-lid-fraction: .41;
+  --rf-cap-rounding: 22%;
   --rf-return-depth: .52;
   --rf-format-mark: "BLU-RAY";
   --rf-hero-header-scale: 1.5;
@@ -11,10 +12,10 @@
   --rf-case-radius: clamp(.44rem,.78vw,.86rem);
   --rf-case-shoulder: clamp(.68rem,1.02vw,1rem);
   --rf-case-edge: clamp(.24rem,.51vw,.56rem);
-  --rf-plastic: #095797;
-  --rf-plastic-light: #367fa7;
+  --rf-plastic: #0f5790e8;
+  --rf-plastic-light: #4398bddc;
   --rf-plastic-edge: #117db1;
-  --rf-plastic-side: #053255;
+  --rf-plastic-side: #083657f2;
   --rf-case-seam: #104b76;
   --rf-case-bevel: #9cd8eb88;
   --rf-sleeve-light: #d4eeff53;

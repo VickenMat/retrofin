@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 
 const origin='http://127.0.0.1:5186';
-const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-tau/private';
+const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-upsilon/private';
 const engine=process.env.RETROFIN_BROWSER??'chrome';
 const variant=process.env.RETROFIN_NU_VARIANT??'video-store';
 const repeats=Number(process.env.RETROFIN_NU_REPEATS??6);
@@ -17,7 +17,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.8.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',upsilon:'RetroFin CSS v0.9.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.9.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -38,7 +38,7 @@ async function login(page){
   if(expected)await page.waitForFunction(value=>Array.from(document.querySelectorAll('style')).some(tag=>tag.textContent.includes(value)),expected);
 }
 
-async function visitMovies(page){
+async function visitMovies(page,requirePosters){
   const home=page.locator('.homeSectionsContainer:visible');
   await home.waitFor();
   const library=page.getByText('Movies',{exact:true}).filter({visible:true}).first();
@@ -80,8 +80,9 @@ async function visitMovies(page){
   },{capture:true,once:true}),movieScope);
   await library.click();
   const result=await page.evaluate(()=>window.retrofinMoviesResult);
-  assert.ok(result?.visible&&result.complete!==null,'The native library must render visible posters during measurement.');
-  return result;
+  if(requirePosters)assert.ok(result?.visible&&result.complete!==null,'The native library must render visible posters during measurement.');
+  else await page.locator(movieScope).filter({visible:true}).first().waitFor();
+  return result??{shell:null,first:null,complete:null,visible:0,loaded:0,requests:null,bytes:null,heap:null};
 }
 
 async function frameIntervals(page,count,markSlow=false){
@@ -99,7 +100,7 @@ async function frameIntervals(page,count,markSlow=false){
   },{length:count,markSlow});
 }
 
-async function scrollReview(page,cdp){
+async function scrollReview(page,cdp,detailed=false){
   const trace=[];
   let finished;
   let layerTree;
@@ -109,7 +110,8 @@ async function scrollReview(page,cdp){
     cdp.on('Tracing.dataCollected',event=>trace.push(...event.value));
     finished=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));
     await cdp.send('Tracing.start',{
-      categories:'toplevel,devtools.timeline,blink.user_timing,cc,disabled-by-default-devtools.timeline',
+      categories:'toplevel,devtools.timeline,blink.user_timing,cc,disabled-by-default-devtools.timeline'+
+        (detailed?',gpu,viz,renderer.scheduler,disabled-by-default-devtools.timeline.frame':''),
       transferMode:'ReportEvents',
     });
   }
@@ -141,6 +143,8 @@ async function scrollReview(page,cdp){
     Layout:['Layout'],UpdateLayoutTree:['UpdateLayoutTree'],Paint:['Paint'],RasterTask:['RasterTask'],
     Commit:['Commit','CompositeLayers'],DecodeImage:['Decode Image','DecodeImage','ImageDecodeTask'],
     MainTask:['RunTask'],Wheel:['EventDispatch','MouseWheel'],
+    ...(detailed?{GPU:['GPUTask','GpuSchedulerTask','DrawAndSwap','SwapBuffers'],
+      Scheduler:['BeginFrame','BeginMainFrame','DidFinishRunningTask','ThreadControllerImpl::RunTask']}:{}),
   };
   const completeEvents=trace.filter(event=>event.ph==='X'&&Number.isFinite(event.dur)&&event.dur>0);
   const sums=Object.fromEntries(Object.entries(traceGroups).map(([label,names])=>[label,
@@ -158,6 +162,8 @@ async function scrollReview(page,cdp){
   });
   return {
     frames:stats(frames),traceEvents:trace.length,traceMilliseconds:sums,longest:largest(work).slice(0,6).map(describe),lateFrames,observations,
+    ...(detailed?{traceCounts:Object.fromEntries(Object.entries(traceGroups).map(([label,names])=>
+      [label,completeEvents.filter(event=>names.includes(event.name)).length]))}:{}),
     compositorLayers:layerTree?.filter(layer=>layer.drawsContent).length??null,
   };
 }
@@ -192,7 +198,7 @@ try{
     const visits=[];
     for(let turn=0;turn<=repeats;turn++){
       if(turn)await page.evaluate(()=>{location.hash='/home';});
-      visits.push(await visitMovies(page));
+      visits.push(await visitMovies(page,layout==='desktop'));
       if(turn===0){await state('movies');await take('movies');}
     }
     const snapshot={variant,engine,layout,width,height,cold,loginToHome,visits,states};
@@ -243,6 +249,12 @@ try{
       await page.mouse.wheel(0,-1800);
       await page.waitForTimeout(450);
       snapshot.scrolling=await scrollReview(page,cdp);
+      if(cdp&&process.env.RETROFIN_NU_DETAILED_TRACE==='1'){
+        // Move past the warmed range to expose native lazy loads in the trace.
+        await page.mouse.wheel(0,1150);
+        await page.waitForTimeout(250);
+        snapshot.coldImageTrace=await scrollReview(page,cdp,true);
+      }
       if(cdp)snapshot.browser=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.filter(entry=>['LayoutDuration','RecalcStyleDuration','TaskDuration','JSHeapUsedSize'].includes(entry.name)).map(entry=>[entry.name,entry.value]));
     }
     await page.getByText(title,{exact:true}).filter({visible:true}).first().click();

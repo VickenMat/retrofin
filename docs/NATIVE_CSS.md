@@ -4,12 +4,12 @@ RetroFin’s primary distribution is a stylesheet for existing Jellyfin Web scre
 
 ## Install, configure and remove
 
-1. Choose `video-store.min.css`, `home-cinema-light.min.css` or `home-cinema-dark.min.css` in the v0.8.0 distribution. `retrofin.min.css` is an alias for Video Store.
+1. Choose `video-store.min.css`, `home-cinema-light.min.css` or `home-cinema-dark.min.css` in the v0.9.0 distribution. `retrofin.min.css` is an alias for Video Store.
 2. Paste the complete stylesheet into **Dashboard → Branding → Custom CSS** for the server’s Web users. Save and reload. For a personal Web client override, use **Settings → Display → Custom CSS**. The pasteable theme embeds its visual assets. [Jellyfin Custom CSS documentation](https://jellyfin.org/docs/general/clients/css-customization/)
 3. To use one import line, host a `*.hosted.min.css` file and its neighboring `assets/` folder on a Web origin the client can reach. Put an `@import url("…");` line at the top of the Custom CSS box using your actual stylesheet address. Use HTTPS for a Jellyfin client served over HTTPS. The package does not set a public release host.
 4. To switch themes, replace the earlier theme with one complete theme. To remove RetroFin, delete its paste or import and any RetroFin preset lines, then save and reload. Restore an earlier stylesheet if you kept one.
 
-The readable `.css` versions carry the same assets as the minified sheets. The `.hosted.css` versions separate the visual assets for inspection or hosting. `npm run css:build` writes versioned outputs to `dist/retrofin-css/v0.8.0/`. `native-css/` contains the source selectors and palette tokens. The build uses the repository’s room photography, category artwork, textures and logo to produce the optimized shared assets. Case previews use the images Jellyfin already provides.
+The readable `.css` versions carry the same assets as the minified sheets. The `.hosted.css` versions separate the visual assets for inspection or hosting. `npm run css:build` writes versioned outputs to `dist/retrofin-css/v0.9.0/`. `native-css/` contains the source selectors and palette tokens. The build uses the repository’s room photography, category artwork, textures and logo to produce the optimized shared assets. Case previews use the images Jellyfin already provides.
 
 ### Personal adjustments
 
@@ -37,7 +37,7 @@ Balanced uses the 200 ms lift. Eco reduces the motion, reflections, shelf detail
 
 ## Native Web behavior
 
-| Area | What Live Tau provides | Scope |
+| Area | What Live Upsilon provides | Scope |
 | --- | --- | --- |
 | Home and library categories | Physical cases, RetroFin category art, native names, original carousel controls and shelves that run to the edges of the room | Custom or unrecognized library types retain the available Jellyfin artwork. Categories come from the viewer’s native permissions. |
 | Movies, genre sections and related titles | Mounted portrait rows rest on a metal or timber rail. Native section headings get theme signage. | Homogeneous portrait grids use explicit CSS columns and a repeat aligned to the same row pitch. Jellyfin still chooses the items, pagination and group boundaries. Mixed or nonportrait layouts keep native grid behavior when the row shape is uncertain. |
@@ -50,7 +50,7 @@ Balanced uses the 200 ms lift. Eco reduces the motion, reflections, shelf detail
 
 ### Browse, search and playback controls
 
-| Requested behavior | Verified native path and Tau treatment | CSS boundary |
+| Requested behavior | Verified native path and Upsilon treatment | CSS boundary |
 | --- | --- | --- |
 | Search before SyncPlay | Video Store, Light and Dark use the same native links and buttons. Where `reading-flow` is supported, sequential focus follows Search → SyncPlay → Cast → Profile. | Browsers with no `reading-flow` support preserve Jellyfin’s visual and sequential focus order. [Reading order and browser support](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/reading-flow) |
 | Search inside the navbar | Click the native Search link. At wide desktop widths the real search field fits to its left. On narrower screens it attaches immediately below the header. The native results and browser Back remain available. | Jellyfin navigates to its own search route, keeping the selected library scope when provided. CSS cannot keep the previous page on screen, intercept the link or control search state. |
@@ -65,7 +65,7 @@ Balanced uses the 200 ms lift. Eco reduces the motion, reflections, shelf detail
 - **New Releases** can use the native Release Date sort. **Recently Added**, **Continue Watching**, **Next Up** and **Favorites** are Jellyfin’s own Home sections or library views.
 - **By Decade** can use the library’s Year filters. Open a native cast or crew card to find that person’s available work. Native Collections can organize franchises and a curated Director’s Corner.
 - A curated **Staff Picks** collection can hold a manually selected ten films above 6.0 with one per chosen genre. A collection operator has to maintain membership. CSS cannot evaluate ratings, randomize a staff selection, or insert data-driven shelves. The local review collection demonstrates packaging and navigation with three movies. Production collections were left alone.
-- Tau focuses the camera on the native image and reserves about 44% of the desktop composition for the physical case. It avoids format badges based on file resolution. The native style keeps its focus indicators and retains sequential focus alongside visual control order.
+- Upsilon focuses the camera on the native image and reserves about 44% of the desktop composition for the physical case. It avoids format badges based on file resolution. The native style keeps its focus indicators and retains sequential focus alongside visual control order.
 
 ### Troubleshooting
 
@@ -80,9 +80,9 @@ Native Jellyfin Web **12.1** is the target. The isolated review instance at **ht
 
 Android TV and Fire TV use native app screens. A separate TV browser loading Jellyfin Web is a Web client. Jellyfin Desktop and mobile wrappers only receive Custom CSS where they load the compatible Web interface. The actual native player UI, Swiftfin, Roku and other native clients have their own styling. The 12.1 browser results do not certify older Web releases, wrapper builds or physical hardware. [Jellyfin client directory](https://jellyfin.org/clients/) · [Jellyfin Web 12.1](https://github.com/jellyfin/jellyfin-web/releases/tag/v12.1)
 
-The Tau browser matrix uses Chrome, Firefox and WebKit on desktop. WebKit also checks ultrawide, phone and Jellyfin’s directional TV layout. The installed Firefox also checks the room at 80%, 90%, 100%, 110% and 125% tab zoom. The device layouts use browser viewports. The fictional review library has 774 films and one series. The episode preview keeps Jellyfin's native landscape placeholder when its artwork is absent.
+The Upsilon browser matrix uses Chrome, Firefox and WebKit on desktop. WebKit also checks ultrawide, phone and Jellyfin’s directional TV layout. The installed Firefox also checks the room at 80%, 90%, 100%, 110% and 125% tab zoom. The device layouts use browser viewports. The fictional review library has 774 films and one series. The episode preview keeps Jellyfin's native landscape placeholder when its artwork is absent.
 
-Playback still uses Jellyfin’s native player. The room, cases and disc stay outside the video route. The isolated movie and episode use the same moving pattern so the browser review can check decoded pixels and confirm the frame is visible. [Tau performance and playback results](PERFORMANCE.md#live-tau-native-shelves-and-physical-cases)
+Playback still uses Jellyfin’s native player. The room, cases and disc stay outside the video route. The isolated movie and episode use the same moving pattern so the browser review can check decoded pixels and confirm the frame is visible. [Upsilon performance and playback results](PERFORMANCE.md#live-upsilon-native-css-and-artwork)
 
 ### DVD case, title and cast
 
@@ -98,7 +98,7 @@ On supported desktop Details the media presentation occupies about 44% of the av
 
 The cast rail uses Jellyfin’s portraits and links at consistent sizes. The fixture’s four fictional actors have portraits, names and character names. Its director and writer have names and roles. The native Archive Reel 0009 response has an empty People array, so Jellyfin leaves that record’s cast section empty. The fixture seeder now assigns original fictional portraits to those crew as well when creating a fresh test catalog. Related titles remain native and use the same clipped physical rail as Movies.
 
-Native Jellyfin’s image-only card supplies the front poster and placeholder, with no exposed edition wrap, interchangeable rear artwork, disc label or booklet asset. CSS cannot read the sibling poster’s computed URL into a new surface or populate a booklet with the movie’s credits. The base CSS sleeve rear and optical disc are generic. An optional private item mapping can supply previously approved art where the native markup exposes a verified identifier. The optional turn follows one predefined path. The enhanced renderer retains approved printed artwork, persistent opening and arbitrary rotation. [Physical renderer decisions](RENDERER.md#live-tau-native-case-materials) · [Private mirror and artwork contract](TAU_NATIVE_ARTWORK.md)
+Native Jellyfin’s image-only card supplies the front poster and placeholder, with no exposed edition wrap, interchangeable rear artwork, disc label or booklet asset. CSS cannot read the sibling poster’s computed URL into a new surface or populate a booklet with the movie’s credits. The base CSS sleeve rear and optical disc are generic. An optional private item mapping can supply previously approved art where the native markup exposes a verified identifier. The optional turn follows one predefined path. The enhanced renderer retains approved printed artwork, persistent opening and arbitrary rotation. [Physical renderer decisions](RENDERER.md#live-tau-native-case-materials) · [Private mirror and protected artwork](UPSILON_NATIVE_REVIEW.md)
 
 For maintainers, `scripts/review-native-opening.mjs` captures the disc, hinge, spin, reduced motion, inspection presets, cast and related scrolling. `scripts/review-native-stability.mjs` exercises 20 consecutive openings by default and checks interrupted motion, the stationary hover stage, keyboard focus, and navigation. Both tools use the isolated fictional fixture at port 5186. Set `RETROFIN_XI_FIXTURE_SERVER` to the fixture identity. Set `RETROFIN_PHYSICAL_RECORD=1` to record the browser. `scripts/review-native-interface.mjs` checks focus order, genre shelves, Name sorting, the directory and scoped Search. `scripts/review-native-css.mjs` and `scripts/review-native-playback.mjs` cover native browsing and playback. `scripts/review-native-physical.mjs` records historical v0.3.0 and v0.4.0 behavior. The stylesheet runs independently of these development tools.
 

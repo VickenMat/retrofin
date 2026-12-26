@@ -19,8 +19,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   --rf-spin-state: paused;
 
   & .detailImageContainer.hide-mobile {
-    perspective: max(870px, 68vw);
-    perspective-origin: 50% 41%;
+    perspective: max(760px, 61vw);
+    perspective-origin: 49% 43%;
     position: relative;
     align-self: start;
     padding-block-end: 1.5rem;
@@ -37,15 +37,17 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     /* The native cover has no actions. Its moving descendants never extend
        the fixed media column’s hover hitbox. */
     pointer-events: none;
-    --rf-case-radius: clamp(.54rem,.94vw,.94rem);
-    --rf-case-shoulder: calc(clamp(.73rem,1.62vw,1.5rem) * var(--rf-hero-header-scale,1));
-    --rf-case-frame: calc(clamp(.2rem,.49vw,.51rem) * var(--rf-hero-inset-scale,1));
+    --rf-case-radius: clamp(.45rem,.69vw,.76rem);
+    --rf-side-inset: .35px;
+    --rf-cap-inset: .35px;
+    --rf-case-shoulder: calc(clamp(.58rem,1.05vw,1.18rem) * var(--rf-hero-header-scale,1));
+    --rf-case-frame: calc(clamp(.15rem,.31vw,.34rem) * var(--rf-hero-inset-scale,1));
     --rf-shell-depth: calc(var(--rf-hero-face) * var(--rf-case-thickness));
     --rf-lid-depth: calc(var(--rf-shell-depth) * var(--rf-lid-fraction,.48));
     --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.51));
     --rf-case-progress: var(--rf-case-open);
     --rf-turn-progress: var(--rf-case-turn,0);
-    --rf-case-yaw: calc(-14deg - 360deg * var(--rf-turn-progress));
+    --rf-case-yaw: calc(-16deg - 360deg * var(--rf-turn-progress) - 8deg * var(--rf-opening));
     --rf-opening: clamp(0,calc(var(--rf-case-progress) / .66),1);
     --rf-disc-release: clamp(0,calc((var(--rf-case-progress) - .66) / .34),1);
     --rf-lid-y: calc(147 * var(--rf-opening) * var(--rf-opening) * (3 - 2 * var(--rf-opening)));
@@ -53,16 +55,16 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-lid-reverse: clamp(0,calc((var(--rf-lid-y) - 73) / 5),1);
     --rf-rear-visible: clamp(0,calc(-14 * cos(var(--rf-case-yaw))),1);
     --rf-rim-light: color-mix(in srgb,var(--rf-plastic-light),#a7a08d 9%);
-    --rf-side-width: var(--rf-sleeve-depth);
+    --rf-side-width: var(--rf-lid-depth);
     --rf-side-transform: rotateY(90deg);
     --rf-side-clip: none;
-    --rf-cap-height: var(--rf-sleeve-depth);
+    --rf-cap-height: var(--rf-lid-depth);
     --rf-cap-transform: rotateX(90deg);
     z-index: 1;
     width: var(--rf-hero-face);
     margin: var(--rf-hero-clearance) 0 0 calc(50% - var(--rf-hero-face) * .13);
     translate: calc(var(--rf-hero-face) * .37 * (min(var(--rf-lid-y) / 147,1) - 1)) 0;
-    transform: rotateX(-5deg) rotateY(var(--rf-case-yaw));
+    transform: rotateX(calc(-6deg - 3deg * var(--rf-opening) + 4deg * var(--rf-turn-progress) - var(--rf-inspection-pitch,0deg) * sin(360deg * var(--rf-turn-progress)))) rotateY(var(--rf-case-yaw));
     transform-style: preserve-3d;
   }
   & .detailImageContainer.hide-mobile .portraitCard * { pointer-events: none; }
@@ -82,7 +84,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     transform-style: preserve-3d;
     background: var(--rf-material-foil),var(--rf-shell-face);
     box-shadow: inset 0 0 0 1px var(--rf-plastic-edge),inset 1px 1px var(--rf-case-bevel),
-      inset -2px -2px #070805b5,.12rem .16rem .24rem -.12rem #060604a8;
+      inset -2px -2px #080b09a3,.1rem .14rem .22rem -.12rem #060604a8;
     &::before {
       background: var(--rf-case-latch),var(--rf-shell-return);
     }
@@ -144,7 +146,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: inherit;
     border: 1px solid var(--rf-plastic-edge);
     background:
-      var(--rf-art-insert,url("rf-asset:booklet")) 44% 53% / 84% 91% no-repeat,
+      var(--rf-art-insert,none) 45% 53% / 82% 88% no-repeat,
+      url("rf-asset:booklet") 45% 53% / 82% 88% no-repeat,
       url("rf-asset:tray") center / 100% 100% no-repeat,
       linear-gradient(90deg,var(--rf-plastic-side) 1.6%,var(--rf-rim-light) 2%,transparent 6% 90%,var(--rf-rim-light) 96%,var(--rf-plastic-side) 99%),
       linear-gradient(145deg,var(--rf-plastic-edge),var(--rf-plastic) 35%,var(--rf-plastic-side) 99%);
@@ -153,13 +156,13 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   }
   & .detailImageContainer.hide-mobile .portraitCard .cardPadder::after {
     display: block;
-    inset: 1% -1px 1% auto;
-    width: var(--rf-lid-depth);
-    height: auto;
-    transform-origin: right center;
-    transform: rotateY(-90deg);
-    background: var(--rf-shell-return);
-    border-radius: .2rem;
+    inset: calc(100% - var(--rf-case-joint)) .35px auto;
+    width: auto;
+    height: var(--rf-lid-depth);
+    transform-origin: center top;
+    transform: rotateX(90deg);
+    background: var(--rf-shell-cap);
+    border-radius: 0 var(--rf-cap-rounding) var(--rf-cap-rounding) 0;
   }
   & .detailImageContainer.hide-mobile .portraitCard .cardPadder > :is(.cardImageIcon,.cardDefaultText) {
     position: absolute;
@@ -207,11 +210,11 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     box-shadow: inset 0 0 0 4px var(--rf-plastic-side),inset 0 0 0 6px var(--rf-plastic-light);
   }
   & .detailImageContainer.hide-mobile .portraitCard::after {
-    inset: 1.3% auto 1.3% 0;
-    width: calc(var(--rf-shell-depth) * .72);
+    inset: .42% auto .42% 0;
+    width: calc(var(--rf-shell-depth) * .92);
     z-index: 3;
-    transform: translateX(-49%) translateZ(calc(-.87 * var(--rf-lid-depth))) rotateY(23deg);
-    border-radius: 47% / .27rem;
+    transform: translateX(-47%) translateZ(calc(-.96 * var(--rf-lid-depth))) rotateY(-61deg);
+    border-radius: 27% / .32rem;
     border-inline: 1px solid var(--rf-plastic-side);
     background:
       var(--rf-art-spine,none) center / cover no-repeat,
@@ -227,13 +230,14 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border: 1px solid var(--rf-plastic-edge);
     background:
       radial-gradient(circle closest-side,#777b73 0 2.8%,#131410 3.3% 5%,#464943 5.4% 7.9%,#282b29 8.6% 11%,#5f655c 11.5% 12.8%,#131512 13.4% 15%,transparent 17%),
-      radial-gradient(ellipse 8% 10% at 96% 50%,#050606 46%,var(--rf-rim-light) 61%,transparent 75%),
+      radial-gradient(ellipse 10% 6% at 94% 49%,#060808 49%,var(--rf-rim-light) 58%,transparent 70%),
+      radial-gradient(ellipse 9% 6% at 6% 51%,#070909 46%,var(--rf-rim-light) 56%,transparent 71%),
       radial-gradient(ellipse 9% 6% at 50% 92%,#070807 56%,var(--rf-rim-light) 68%,transparent 81%),
       url("rf-asset:tray") center / 100% 100% no-repeat,
       radial-gradient(circle closest-side,#101310 0 88.7%,#070906 89.5% 91%,#4b4c43 91.5% 92.7%,#141611 94.2% 95%,#55574c 95.6% 96.3%,transparent 97%),
       linear-gradient(120deg,var(--rf-plastic-edge),var(--rf-plastic) 60%,var(--rf-plastic-side));
     box-shadow: inset 0 0 0 3px var(--rf-plastic-side),inset 0 0 0 4px var(--rf-rim-light),
-      inset 0 0 0 8px var(--rf-plastic-edge),inset 0 0 0 9px var(--rf-plastic-side),
+      inset 0 0 0 7px var(--rf-plastic-edge),inset 0 0 0 10px var(--rf-plastic-side),
       .24rem .35rem .6rem -.21rem #050503d9;
   }
   & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
@@ -242,15 +246,15 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     left: calc((1 - var(--rf-disc-scale)) * 50%);
     width: calc(100% * var(--rf-disc-scale));
     aspect-ratio: 1;
-    border: 1px solid #b9bdb7;
+    border: 1px solid #cbd0c4;
     visibility: var(--rf-optical-visibility,visible);
     border-radius: 50%;
     background:
       radial-gradient(circle closest-side,transparent 0 12%,#eef1e469 12.5% 14%,#60716c78 14.5% 16%,#e2ebdb78 16.5% 18%,#777e6a6b 18.5% 21%,transparent 22% 94%,#b9c1b387 95% 96%,#ebece17b 98%),
-      repeating-radial-gradient(circle,transparent 0 2.1px,#e4eadb14 2.2px 2.6px,transparent 2.7px 4.6px),
+      radial-gradient(circle closest-side,transparent 88%,#eef3ef34 89%,transparent 90.4% 94%,#f7eee243 95%,transparent 96%),
       linear-gradient(145deg,#f4edd03a,transparent 32% 72%,#303a3b28),
       var(--rf-art-disc,none) center / cover no-repeat,
-      conic-gradient(from -35deg,#919e99,#bfc4bc 38deg,#d2d6bb 64deg,#a8bcb0 90deg,#9ca5b2 110deg,#b3aebb 128deg,#bfc4b4 163deg,#929e9b 194deg,#c1c8b9 232deg,#b9b7c3 260deg,#8b9d9a 285deg,#bdc3b3 319deg,#919e99);
+      conic-gradient(from -35deg,#849d9d,#dce0d6 37deg,#e0d6af 62deg,#a0c0b7 91deg,#9e9db7 119deg,#bec7d2 149deg,#7c938e 192deg,#cccbc0 226deg,#b7afcc 253deg,#849b9b 286deg,#d7d9bb 325deg,#849d9d);
     /* 15 mm bore plus a partly transparent inner substrate on a 120 mm disc. */
     mask-image: radial-gradient(circle closest-side,transparent 12.25%,#000a 12.75% 18.5%,#000 21.4% 99%,transparent 100%);
     box-shadow: inset 0 -2px #4d544bc7,inset 0 1px #efeee197,0 1px 1px #171a16ad;

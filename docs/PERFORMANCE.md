@@ -912,3 +912,41 @@ Frames of about 50 ms or longer in the traced Sigma and Tau passes overlapped at
 Most idle intervals and the selected-case animation stayed near the display cadence. Renderer scheduling, compositor and system-level contention remain possible for the prior outlier. This browser trace did not establish a root cause. Physical TV timing, GPU utilization and decoding under production network conditions remain unmeasured.
 
 Chrome, Firefox and WebKit each passed 20 consecutive openings, an early reversal and four interrupted closings. Installed Firefox opened the case without horizontal overflow from 80% through 125% browser zoom. Chrome played the fictional movie and episode with decoded pixels, seeking, fullscreen and a displayed native subtitle cue. The fixture supplies one audio track.
+
+## Live Upsilon native CSS and artwork
+
+The same isolated 774-film Jellyfin Web 12.1 fixture ran Stock, Tau and Upsilon in Chrome at 1600 × 900. Two independent browser contexts per version each measured a fresh Home-to-Movies visit and nine warm visits. Variant order reversed on the second batch. Timing starts at the native click and samples visible covers from animation frames in the page. The comparison uses the first and all eight visible posters. With 18 warm visits per version, p95 is the slowest recorded visit. The optional artwork gateway and private catalog were assessed separately from the primary CSS benchmark.
+
+| Native CSS | Initial first poster (ms) | Initial eight posters (ms) | Warm first poster p50 / p95 (ms) | Warm eight posters p50 / p95 (ms) | Median JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 256.6 / 951.1 | 290.0 / 1101.3 | 102.3 / 142.8 | 102.3 / 142.8 | 73.1 |
+| Tau v0.8.0 | 286.5 / 1144.0 | 286.5 / 1205.4 | 125.5 / 140.4 | 125.5 / 140.4 | 68.1 |
+| Upsilon v0.9.0 | 293.2 / 269.3 | 337.9 / 269.3 | 123.5 / 135.9 | 123.5 / 135.9 | 82.4 |
+
+| Native CSS | Idle p95 (ms) | Untraced scroll p95 / worst (ms) | Traced scroll p95 / worst (ms) | Details p95 / worst (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 16.7 / 16.8 | 16.8 / 33.3 · 16.8 / 33.4 | 16.7 / 16.8 · 16.8 / 16.8 | 16.8 / 16.8 · 16.7 / 16.8 |
+| Tau v0.8.0 | 16.8 / 16.7 | 49.9 / 50.0 · 66.6 / 199.9 | 33.4 / 50.0 · 33.4 / 66.7 | 16.7 / 16.8 · 16.8 / 16.8 |
+| Upsilon v0.9.0 | 16.7 / 16.7 | 33.4 / 100.0 · 33.4 / 50.1 | 33.3 / 66.6 · 33.4 / 66.6 | 16.8 / 16.8 · 16.8 / 16.8 |
+
+| Native CSS | Style recalculation (ms) | Layout (ms) | Paint (ms) | Raster (ms) | Compositor commit (ms) | Layers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 5.13 / 5.42 | 0.62 / 0.16 | 20.50 / 19.66 | 2.45 / 1.99 | 12.73 / 10.84 | 7 / 7 |
+| Tau v0.8.0 | 22.54 / 26.26 | 0.99 / 1.07 | 91.09 / 111.31 | 11.02 / 15.56 | 21.14 / 25.00 | 22 / 22 |
+| Upsilon v0.9.0 | 21.51 / 25.52 | 0.98 / 1.08 | 84.56 / 89.63 | 11.75 / 10.51 | 21.71 / 22.02 | 28 / 28 |
+
+Upsilon’s warm visible-poster p95 was **135.9 ms**. It was 4.5 ms lower than matched Tau and 6.9 ms lower than matched stock. It met the 140 ms target. Tau’s earlier published p95 was 139.1 ms on a separate run. The base Video Store sheet grew from 307,894 to 312,399 bytes. The native image source and caching remain Jellyfin’s. Stock had the faster warm median at 102.3 ms. Initial visits varied considerably across contexts. Upsilon’s active-scroll trace reported 28 drawing layers versus Tau’s 22. The shelf does not assign a permanent compositing hint to each case.
+
+| Native CSS | First scroll image requests | First scroll image transfer (kB) | Cached trace image requests | Cached decode (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 32 / 32 | 533.0 / 533.0 | 0 / 0 | 0.00 / 0.00 |
+| Tau v0.8.0 | 32 / 32 | 533.0 / 533.0 | 0 / 0 | 0.00 / 0.00 |
+| Upsilon v0.9.0 | 32 / 32 | 533.0 / 533.0 | 0 / 0 | 0.00 / 0.00 |
+
+Tau’s historical 100 ms gap occurred on the untraced pass as Jellyfin loaded the next image range. Its separate cached pass still registered an 83.4 ms interval, with 6.52 ms in its largest overlapping renderer task and 1.11 ms in its largest named event. That evidence suggests image transfer alone did not account for the frame gap. The new benchmark repeats the same first-window and cached passes and adds a separate trace after advancing into a new image range.
+
+The expanded pass transferred 20 images (335.6 kB) with a 66.7 ms worst interval. It recorded 20 decode events totaling 22.29 ms, 131.05 ms of named GPU events, 798.09 ms of named scheduling events, 115.35 ms of paint, 1.99 ms of layout, and 120.48 ms of style updates. Chrome reported 0 long tasks in that pass. The worst traced interval overlapped a largest renderer task of 19.55 ms and a largest named rendering event of 19.39 ms.
+
+The worst matched Upsilon scroll interval was 100.0 ms overall and 66.6 ms on the cached trace. Trace timings can overlap across threads. The JavaScript heap snapshot excludes decoded or GPU textures. The browser event data does not measure GPU utilization or operating-system scheduling directly, and it does not establish a single cause for Tau’s historical gap. TV input was verified in Jellyfin’s native Web TV layout through a browser.
+
+The DVD completed 20 successive cycles per engine in Chrome, Firefox and WebKit, with rapid changes and four interrupted closings. Firefox opened the case at actual 80%, 90%, 100%, 110% and 125% browser zoom without horizontal overflow. Native Chrome playback passed for the fictional movie and episode, including seeking, fullscreen and a displayed subtitle cue.

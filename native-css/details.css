@@ -2,11 +2,11 @@
    metadata readable without filtering the image or covering native controls. */
 html .itemDetailPage {
   --rf-detail-ink: #fff1dc;
-  --rf-detail-muted: #ddcfc1;
+  --rf-detail-muted: #e4d9cc;
   --rf-detail-label: #f3d18b;
   --rf-detail-base: #121419;
   --rf-detail-column: .44;
-  --rf-title-gap: clamp(.75rem,2.25vw,2.5rem);
+  --rf-title-gap: clamp(.75rem,2.0vw,2.25rem);
   color: var(--rf-detail-ink);
   background: var(--rf-detail-base);
   overflow-x: clip;
@@ -26,9 +26,12 @@ html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[
   & .backdropContainer .displayingBackdropImage {
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
-    background-position: left 24%;
+    background-position: left 29%;
     background-size: min(100%,var(--rf-backdrop-width,80rem)) auto;
-    mask-image: linear-gradient(to right,#000 0 min(60%,calc(var(--rf-backdrop-width,80rem) * .77)),transparent min(100%,var(--rf-backdrop-width,80rem)));
+    mask-image:
+      linear-gradient(to right,#000 0 min(60%,calc(var(--rf-backdrop-width,80rem) * .77)),transparent min(100%,var(--rf-backdrop-width,80rem))),
+      linear-gradient(180deg,#000 0 58%,#000b 71%,transparent 88%);
+    mask-composite: intersect;
     filter: none;
   }
 }
@@ -56,7 +59,20 @@ html .itemDetailPage .detailPageWrapperContainer { background: transparent; }
 html .itemDetailPage .detailRibbon { color: var(--rf-detail-ink); background-color: transparent; }
 html .itemDetailPage :is(.itemName,.itemMiscInfo,.mediaInfoItem,.trackSelections,.detailSectionContent,.detailSection,.peopleHeader) { color: var(--rf-detail-ink); }
 html .itemDetailPage :is(.tagline,.peopleNameSecondary,.cardText-secondary,.detailSectionContent small) { color: var(--rf-detail-muted); }
-html .itemDetailPage .overview { max-inline-size: 73ch; line-height: 1.55; font-size: clamp(.94rem,1.1vw,1.1rem); margin-block: .55rem 1.1rem; }
+html .itemDetailPage .overview {
+  max-inline-size: 69ch;
+  color: var(--rf-detail-ink);
+  line-height: 1.6;
+  font-size: clamp(.96rem,1.12vw,1.13rem);
+  margin-block: .42rem .88rem;
+  opacity: 1;
+}
+html .itemDetailPage .overview.detail-clamp-text {
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+  max-block-size: none;
+  overflow: visible;
+}
 html .itemDetailPage .tagline { margin-block: .2rem .65rem; font-style: italic; font-weight: 500; }
 html .itemDetailPage .mainDetailButtons { flex-wrap: wrap; gap: .4rem; }
 html .itemDetailPage .mainDetailButtons .detailButton {
@@ -138,7 +154,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: .68rem;
+    gap: .46rem;
     height: auto;
     margin: 0;
     padding: clamp(2.25rem,4.6vw,5rem) 0 0;
@@ -170,6 +186,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 /* Narrow Web layouts can still use Jellyfin's desktop markup. Give the title
    real width, and reserve a banner only when Jellyfin exposes an image. */
 @media (width < 58rem) {
+  html #itemDetailPage > .detailLogo { visibility: hidden; }
   html:not(:has(.backdropContainer .displayingBackdropImage)) .itemDetailPage > .itemBackdrop:not([style*="background-image"]) {
     block-size: 0;
   }
@@ -257,12 +274,30 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 @media (min-width: 58rem) {
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.btnPlay:not(.hide)):not(:has(.btnShuffle:not(.hide))) {
     --rf-detail-width: calc(var(--rf-detail-column) * 100%);
+    --rf-logo-block: clamp(3.15rem,6.25vw,6.45rem);
+    --rf-genres-start: clamp(1.65rem,3.25vw,3.25rem);
+    & .detailRibbon { padding-block-start: clamp(1.9rem,2.45vw,2.65rem); }
     & > .detailLogo {
       inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
       inset-inline-end: auto;
-      inset-block-start: clamp(.55rem,1.4vw,1.4rem);
-      block-size: clamp(2.15rem,4vw,4.1rem);
+      inset-block-start: calc(var(--rf-genres-start) + 1.4rem);
+      width: min(calc((100% - 2 * var(--rf-detail-gutter)) * .46),30rem);
+      block-size: var(--rf-logo-block);
+      background-size: contain;
       background-position: left center;
+    }
+    /* Jellyfin 12.1 removes lazy-hidden only after the background preloader
+       succeeds. Leave the heading visible for a missing, pending or failed URL. */
+    &:has(> .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"]) {
+      & .detailRibbon { padding-block-start: calc(var(--rf-logo-block) + clamp(1.6rem,2.35vw,2.3rem)); }
+      & .detailRibbon h1.itemName {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     }
     & .detailPagePrimaryContent { position: static; }
     & .detailSection { display: flex; flex-direction: column; }
@@ -284,7 +319,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       display: flex;
       gap: .7rem clamp(.65rem,2vw,1.75rem);
       flex-wrap: wrap;
-      margin-block: .2rem .65rem;
+      margin-block: .05rem .55rem;
     }
     & .itemDetailsGroup > div:empty { display: none; }
     & .itemDetailsGroup .detailsGroupItem {
@@ -305,7 +340,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     & .itemDetailsGroup > :nth-child(6):has(.button-link) {
       position: absolute;
       z-index: 1;
-      inset-block-start: clamp(2.4rem,5.4vw,5.7rem);
+      inset-block-start: var(--rf-genres-start);
       inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
       color: var(--rf-detail-label);
       max-inline-size: 43%;
@@ -320,7 +355,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
    caption space for the person and role. Related titles share the film rails. */
 #itemDetailPage {
   & :is(#castCollapsible,#guestCastCollapsible,#similarCollapsible) {
-    margin: .55rem 0 1.45rem;
+    margin: .38rem 0 .76rem;
   }
   & :is(#peopleHeader,#guestCastHeader,#similarCollapsible > .sectionTitle-cards) {
     font-size: clamp(1.15rem,1.55vw,1.45rem);
@@ -328,9 +363,9 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     letter-spacing: -.018em;
   }
   & :is(#castContent,#guestCastContent) {
-    --rf-person-width: clamp(6.4rem,9.15vw,10.3rem);
-    gap: clamp(.62rem,1.1vw,1.12rem);
-    padding-block: .3rem .7rem;
+    --rf-person-width: clamp(6.2rem,8.75vw,9.9rem);
+    gap: clamp(.58rem,1.0vw,1rem);
+    padding-block: .28rem .48rem;
     padding-inline: .18rem 1rem;
     & > .personCard {
       box-sizing: border-box;
@@ -344,8 +379,8 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       background: #21252c;
       box-shadow: 0 .35rem .8rem #080c1177;
     }
-    & .cardPadder { padding-block-end: 126%; }
-    & .cardImageContainer { background-position: center 30%; }
+    & .cardPadder { padding-block-end: 131%; }
+    & .cardImageContainer { background-position: center 24%; }
     & .cardScalable:not(:has(.cardImageContainer[style*="background-image"])) :is(.cardPadder,.cardImageContainer) {
       background-color: #20242c !important;
     }
@@ -353,6 +388,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     & .cardText-first {
       padding-block-start: .5rem;
       min-block-size: 2lh;
+      line-height: 1.22;
       font-size: clamp(.82rem,.98vw,1rem);
       font-weight: 650;
     }
@@ -364,7 +400,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     & .cardText-secondary { font-size: .79rem; line-height: 1.45; color: var(--rf-detail-muted); }
   }
   & #similarCollapsible {
-    padding-block-end: .6rem;
+    padding-block-end: .42rem;
     & .scrollSlider { column-gap: var(--rf-case-gap); }
   }
 }

@@ -10,10 +10,10 @@
   contain: style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
-  --rf-case-transform: skewY(-.62deg) scaleX(.998);
+  --rf-case-transform: skewY(-.5deg) scaleX(.997);
   --rf-shell-face: linear-gradient(142deg,var(--rf-plastic-light),var(--rf-plastic) 19% 88%,var(--rf-plastic-side));
-  --rf-shell-return: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 22%,
-    var(--rf-plastic-side) 40%,var(--rf-case-seam) 48% 52%,var(--rf-plastic-edge) 60%,var(--rf-plastic-side));
+  --rf-shell-return: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 14%,
+    var(--rf-plastic) 33%,var(--rf-case-seam) 50% 56%,var(--rf-plastic-edge) 60%,var(--rf-plastic-side));
   --rf-shell-cap: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 43%,var(--rf-plastic) 69%,var(--rf-case-seam));
   --rf-sleeve-sheen: linear-gradient(112deg,
     color-mix(in srgb,var(--rf-sleeve-light) calc(var(--rf-glare) * 100%),transparent),transparent 27% 91%,
@@ -74,7 +74,7 @@
     pointer-events: none;
   }
   & .cardOverlayContainer {
-    background: linear-gradient(180deg,transparent 60%,#080c1618 72%,#080b155c);
+    background: linear-gradient(180deg,transparent 74%,#080c160e 88%,#080b1533);
     & :is(button,a.cardOverlayButton) { background-color: #0c1521c9; color: #fff1d5; }
   }
   & .cardScalable::before,
@@ -87,22 +87,22 @@
   & .cardScalable::before {
     /* The first texel is shared with the face. The finger recess cuts into the
        highlight rather than leaving a transparent notch in the shell. */
-    inset: max(2px,calc(var(--rf-case-radius) * .51)) auto max(2px,calc(var(--rf-case-radius) * .54)) calc(100% - .8px);
+    inset: var(--rf-side-inset,max(1px,calc(var(--rf-case-radius) * .34))) auto var(--rf-side-inset,max(1px,calc(var(--rf-case-radius) * .38))) calc(100% - var(--rf-case-joint));
     width: var(--rf-side-width,var(--rf-case-edge));
-    border-radius: 0 .42rem .46rem 0;
+    border-radius: 0 var(--rf-case-radius) var(--rf-case-radius) 0;
     background:
       var(--rf-case-latch),
       linear-gradient(180deg,var(--rf-case-seam) 3%,transparent 8% 93%,var(--rf-case-seam) 97%),
       var(--rf-material-foil),var(--rf-shell-return);
     box-shadow: inset 0 1px var(--rf-case-bevel),inset -1px 0 #030507bd;
-    clip-path: var(--rf-side-clip,polygon(0 0,75% 1px,100% 3px,100% calc(100% - 3px),75% 100%,0 100%));
+    clip-path: var(--rf-side-clip,polygon(0 0,76% 1px,100% 4px,100% calc(100% - 4px),76% 100%,0 100%));
     transform: var(--rf-side-transform,none);
     transform-origin: left center;
   }
   & .cardScalable::after {
-    inset: auto max(1px,calc(var(--rf-case-radius) * .48)) calc(100% - .8px) max(1px,calc(var(--rf-case-radius) * .48));
+    inset: auto var(--rf-cap-inset,max(1px,calc(var(--rf-case-radius) * .32))) calc(100% - var(--rf-case-joint)) var(--rf-cap-inset,max(1px,calc(var(--rf-case-radius) * .32)));
     height: var(--rf-cap-height,3px);
-    border-radius: .25rem .25rem 0 0;
+    border-radius: var(--rf-cap-rounding) var(--rf-cap-rounding) 0 0;
     background: var(--rf-shell-cap);
     box-shadow: inset 0 -1px var(--rf-case-bevel);
     transform: var(--rf-cap-transform,none);
@@ -122,6 +122,8 @@
     }
     &:focus-within {
       --rf-case-transform: var(--rf-shelf-lift);
+      --rf-side-inset: .35px;
+      --rf-cap-inset: .35px;
       --rf-shell-mode: preserve-3d;
       --rf-side-width: calc(100% * var(--rf-case-thickness));
       --rf-side-transform: rotateY(90deg);
@@ -133,6 +135,8 @@
     @media (hover:hover) and (pointer:fine) {
       &:hover {
         --rf-case-transform: var(--rf-shelf-lift);
+      --rf-side-inset: .35px;
+      --rf-cap-inset: .35px;
         --rf-shell-mode: preserve-3d;
         --rf-side-width: calc(100% * var(--rf-case-thickness));
         --rf-side-transform: rotateY(90deg);
@@ -144,6 +148,33 @@
     }
   }
 }
+/* Borrow the native image padder for a lower wall only on the moving case. */
+@media (prefers-reduced-motion:no-preference) {
+  :where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard) {
+    &:focus-within, &:hover {
+      & .cardScalable > .cardPadder {
+        position: relative;
+        transform-style: var(--rf-shell-mode,flat);
+      }
+      & .cardScalable > .cardPadder::before {
+        content: var(--rf-floor-plane,none);
+        position: absolute;
+        inset: calc(100% - var(--rf-case-joint)) .35px auto;
+        height: var(--rf-cap-height);
+        border-radius: 0 0 var(--rf-cap-rounding) var(--rf-cap-rounding);
+        background: var(--rf-shell-cap);
+        pointer-events: none;
+        transform-origin: center top;
+        transform: rotateX(-90deg);
+      }
+    }
+    &:focus-within { --rf-floor-plane: ""; }
+    @media (hover:hover) and (pointer:fine) {
+      &:hover { --rf-floor-plane: ""; }
+    }
+  }
+}
+
 :root {
   --rf-shelf-lift: translateY(calc(-1 * var(--rf-rise))) perspective(650px) translateZ(var(--rf-depth)) rotateX(var(--rf-pitch)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
 }

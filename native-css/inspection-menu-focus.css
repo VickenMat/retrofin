@@ -6,4 +6,5 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   --rf-case-turn: 1;
   --rf-case-turn-delay: 1390ms;
   --rf-return-depth: 1;
+  --rf-inspection-pitch: 24deg;
 }
