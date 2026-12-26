@@ -5,11 +5,12 @@ import {join} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 import sharp from 'sharp';
 
-const origin = 'http://127.0.0.1:5186';
-const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'upsilon';
-const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
+const origin = process.env.RETROFIN_NATIVE_ORIGIN ?? 'http://127.0.0.1:5186';
+assert.ok(['http://127.0.0.1:5186','http://127.0.0.1:5188'].includes(origin));
+const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'phi';
+const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
-const marker = {upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
+const marker = {phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
 const browserType = {chrome:chromium,firefox,webkit}[engine];
 assert.ok(marker !== undefined && browserType);
 const expectedFixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -17,7 +18,14 @@ assert.ok(expectedFixture, 'Supply the isolated fixture server name from its con
 const identity = await fetch(`${origin}/System/Info/Public`,{redirect:'error'}).then(response=>response.json());
 assert.equal(identity.ServerName ?? identity.serverName, expectedFixture);
 assert.match(identity.Version ?? identity.version,/^12\.1\./);
-const branding = await fetch(`${origin}/Branding/Css.css`,{redirect:'error'}).then(response=>response.text());
+let branding = await fetch(`${origin}/Branding/Css.css`,{redirect:'error'}).then(response=>response.text());
+const imported=/^@import url\("([^"]+)"\);\s*$/.exec(branding)?.[1];
+if(imported){
+  const url = new URL(imported);
+  assert.ok(url.origin==='http://127.0.0.1:5192'||url.origin==='https://cdn.jsdelivr.net');
+  branding = await fetch(url,{redirect:'error'}).then(response=>response.text());
+}
+
 if (marker) assert.ok(branding.includes(`RetroFin CSS ${marker}`));
 else assert.equal(branding.trim(),'');
 await mkdir(output,{recursive:true,mode:0o700});
@@ -26,7 +34,7 @@ const browser = await browserType.launch(engine === 'chrome' ? {channel:'chrome'
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
 ]} : {});
 const context = await browser.newContext({viewport:{width:1600,height:900},recordVideo:{dir:join(output,'raw'),size:{width:1280,height:720}}});
-if(engine !== 'chrome') await context.route(url=>url.origin!==origin,route=>route.abort());
+if(engine !== 'chrome') await context.route(url=>url.origin!==origin&&url.origin!==(imported?new URL(imported).origin:origin),route=>route.abort());
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const controls = page.locator('#videoOsdPage');

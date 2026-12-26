@@ -950,3 +950,35 @@ The expanded pass transferred 20 images (335.6 kB) with a 66.7 ms worst interval
 The worst matched Upsilon scroll interval was 100.0 ms overall and 66.6 ms on the cached trace. Trace timings can overlap across threads. The JavaScript heap snapshot excludes decoded or GPU textures. The browser event data does not measure GPU utilization or operating-system scheduling directly, and it does not establish a single cause for Tau’s historical gap. TV input was verified in Jellyfin’s native Web TV layout through a browser.
 
 The DVD completed 20 successive cycles per engine in Chrome, Firefox and WebKit, with rapid changes and four interrupted closings. Firefox opened the case at actual 80%, 90%, 100%, 110% and 125% browser zoom without horizontal overflow. Native Chrome playback passed for the fictional movie and episode, including seeking, fullscreen and a displayed subtitle cue.
+
+## Live Phi single-import native CSS
+
+Stock, Upsilon and Phi ran in Chrome at 1600 × 900 with the same isolated 774-film native Jellyfin 12.1 fixture. Each version took two fresh contexts with reversed variant order, a first shelf visit and nine warm visits per context. The click-to-poster timing samples animation frames in the page. All measured desktop visits had eight visible posters. With 18 warm visits, the nearest-rank p95 is the longest recorded visit. The hand preset was absent from these measurements. A separate stock installation verified the single import.
+
+| CSS | First poster, fresh (ms) | All eight, fresh (ms) | Warm first p50 / p95 (ms) | Warm all p50 / p95 (ms) | Median JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 357.8 / 258.2 | 407.9 / 291.1 | 96.8 / 110.3 | 96.8 / 110.3 | 74.0 |
+| Upsilon v0.9.0 | 274.5 / 286.8 | 274.5 / 307.3 | 122.1 / 136.1 | 122.1 / 136.1 | 70.3 |
+| Phi v0.10.0 | 295.2 / 293.7 | 327.0 / 293.7 | 124.1 / 135.4 | 124.8 / 135.4 | 68.8 |
+
+| CSS | Idle p95 (ms) | Untraced scroll p95 / worst (ms) | Cached traced scroll p95 / worst (ms) | Details p95 / worst (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 16.7 / 16.7 | 33.3 / 50.0 · 16.8 / 50.0 | 16.7 / 33.2 · 16.7 / 16.8 | 16.7 / 16.8 · 16.8 / 16.8 |
+| Upsilon v0.9.0 | 16.8 / 16.8 | 66.6 / 133.3 · 33.4 / 50.1 | 33.4 / 83.3 · 33.4 / 50.0 | 16.7 / 16.8 · 16.7 / 16.8 |
+| Phi v0.10.0 | 16.7 / 16.7 | 33.4 / 49.9 · 33.4 / 33.5 | 33.3 / 49.9 · 33.3 / 33.4 | 16.8 / 16.8 · 16.7 / 16.8 |
+
+| CSS | Style (ms) | Layout (ms) | Paint (ms) | Raster (ms) | Compositor commits (ms) | Drawing layers | First scroll image transfer (kB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 5.73 / 5.38 | 0.51 / 0.19 | 31.25 / 25.80 | 2.30 / 2.15 | 14.71 / 11.27 | 7 / 7 | 533.0 / 533.0 |
+| Upsilon v0.9.0 | 36.47 / 22.88 | 1.41 / 1.10 | 119.91 / 88.63 | 22.16 / 9.80 | 30.49 / 22.61 | 28 / 28 | 533.0 / 533.0 |
+| Phi v0.10.0 | 25.87 / 25.32 | 1.06 / 1.08 | 94.69 / 88.29 | 8.15 / 9.01 | 23.55 / 24.27 | 28 / 28 | 533.0 / 533.0 |
+
+Phi’s warm visible-poster p95 was **135.4 ms** and met the 140 ms target. Matched Upsilon measured **136.1 ms**. Its previously published 135.9 ms value came from a separate run. Phi’s largest Details interval was 16.8 ms over samples that covered the full inspection. Phi’s largest matched shelf-scroll interval was 49.9 ms.
+
+Upsilon’s previous 100 ms event occurred without a trace on the first scroll through new posters. The matched replay separates that image-loading pass from a traced pass over the same cached range. Style, layout, paint, raster and commit totals can overlap. The reported heap is JavaScript allocation. Layer counts describe the observed Chromium drawing layer tree. The base shelf does not assign permanent compositor hints to every case.
+
+The separate cold image trace read 20 native images and transferred 335.6 kB. Its worst frame was 50.0 ms. The trace captured 20 decode events totaling 19.97 ms, 89.67 ms in named GPU events, 554.05 ms in named scheduling events, and 0 renderer-reported long tasks.
+The longest sampled gap overlapped a largest single renderer task of 17.52 ms and a largest named event of 23.53 ms.
+The trace cannot assign unobserved time to OS scheduling or GPU utilization. A historical untraced gap cannot be independently attributed from these samples.
+
+Shelf scrolling remained near 33 ms at p95 in the matched Phi traces. The 16.7 ms target applies to the 60 Hz test display and remains open for shelf scrolling. The matched Phi scroll passes did not reproduce Upsilon’s 100 ms interval.

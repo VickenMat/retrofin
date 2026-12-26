@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.9.0';
+const version='0.10.0';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -25,6 +25,7 @@ async function raster(name,source,{crop,width,saturation,quality=74}={}){
 }
 const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
+  readFile(new URL('../native-css/assets/hand-grab.webp',import.meta.url)).then(bytes=>store('hand-grab','image/webp',bytes)),
   ...['booklet','tray','search-mark','sync-mark','cast-mark'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
   raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1280,saturation:.8,quality:78}),
   raster('brick','studio/blue-brick.webp',{width:680,quality:77}),
@@ -40,11 +41,11 @@ await Promise.all([
   ...[['logo','retrofin'],['logo-ink','retrofin-ink']].map(async ([name,file])=>store(name,'image/svg+xml',await readFile(new URL(`studio/${file}.svg`,art))))
 ]);
 
-const base=await Promise.all(['tokens.css','interface.css','cases.css','shelves.css','details.css','disc.css'].map(read));
+const base=await Promise.all(['tokens.css','interface.css','cases.css','shelves.css','details.css','disc.css','selection.css'].map(read));
 const inputs=[
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
-  ...['eco','balanced','ultra','inspection-turn','inspection-menu-focus'].map(name=>[name,()=>read(name+'.css')]),
+  ...['eco','balanced','ultra','inspection-turn','inspection-menu-focus','inspection-classic','inspection-full','inspection-reduced','inspection-static','hand-grab'].map(name=>[name,()=>read(name+'.css')]),
   ...['dvd','blu-ray','uhd','steelbook','clear','collector','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
 ];
 function embed(source,hosted){
@@ -52,7 +53,8 @@ function embed(source,hosted){
   return source.replace(/url\(\s*"rf-asset:([a-z-]+)"\s*\)|url\([^()]*\)/gi,(match,key)=>{
     const asset=assets.get(key);
     if(!asset)throw new Error(`Unapproved native CSS URL: ${match}`);
-    return `url("${hosted?`./assets/${asset.file}`:asset.inline}")`;
+    const inlineMask=['search-mark','sync-mark','cast-mark'].includes(key);
+    return `url("${hosted&&!inlineMask?`./assets/${asset.file}`:asset.inline}")`;
   });
 }
 const header=`/*! RetroFin CSS v${version}. Paste into Jellyfin Custom CSS. */\n`;

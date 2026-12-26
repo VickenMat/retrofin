@@ -1,7 +1,7 @@
 /* The existing item backdrop stays the image source. A right-side scrim keeps
    metadata readable without filtering the image or covering native controls. */
 html .itemDetailPage {
-  --rf-detail-ink: #fff1dc;
+  --rf-detail-ink: #fff4e5;
   --rf-detail-muted: #e4d9cc;
   --rf-detail-label: #f3d18b;
   --rf-detail-base: #121419;
@@ -274,14 +274,14 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 @media (min-width: 58rem) {
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.btnPlay:not(.hide)):not(:has(.btnShuffle:not(.hide))) {
     --rf-detail-width: calc(var(--rf-detail-column) * 100%);
-    --rf-logo-block: clamp(3.15rem,6.25vw,6.45rem);
+    --rf-logo-block: clamp(3.3rem,6.6vw,6.6rem);
     --rf-genres-start: clamp(1.65rem,3.25vw,3.25rem);
     & .detailRibbon { padding-block-start: clamp(1.9rem,2.45vw,2.65rem); }
     & > .detailLogo {
       inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
       inset-inline-end: auto;
       inset-block-start: calc(var(--rf-genres-start) + 1.4rem);
-      width: min(calc((100% - 2 * var(--rf-detail-gutter)) * .46),30rem);
+      width: min(calc((100% - 2 * var(--rf-detail-gutter)) * .48),32rem);
       block-size: var(--rf-logo-block);
       background-size: contain;
       background-position: left center;

@@ -1,0 +1,2 @@
+/* Keep the case closed and leave native actions available. */
+:root { --rf-use-tour: 0; --rf-inspection-open: 0; --rf-inspection-turn: 0; --rf-inspection-transition: none; --rf-disc-animation: none; }

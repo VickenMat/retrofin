@@ -70,7 +70,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: var(--rf-sleeve-sheen),var(--rf-art-front,none) center / cover no-repeat;
+    background: var(--rf-sleeve-sheen);
     pointer-events: none;
   }
   & .cardOverlayContainer {

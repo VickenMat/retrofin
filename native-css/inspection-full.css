@@ -1,0 +1,2 @@
+/* Default turn, then open and lift. */
+:root { --rf-use-tour: 1; --rf-inspection-open: 1; --rf-inspection-turn: 0; }

@@ -1,0 +1,55 @@
+/* These are Jellyfin's existing panel, count, checkboxes and commands. */
+.selectionCommandsPanel:not(.hide,[hidden]) {
+  box-sizing: border-box;
+  min-block-size: 3.5rem;
+  padding-inline: clamp(.8rem,3.3vw,4rem);
+  gap: .7rem;
+  color: #fff1d7 !important;
+  background: linear-gradient(180deg,#1c304a,#111e33 72%) !important;
+  border-block-end: 1px solid #c49a3e;
+  box-shadow: 0 .25rem .75rem #040b17a8;
+  & .itemSelectionCount {
+    color: #ffe081;
+    margin-block: 0;
+    font-size: 1.16rem;
+    font-variant-numeric: tabular-nums;
+  }
+  & :is(.btnCloseSelectionPanel,.btnSelectionPanelOptions) {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 38px;
+    block-size: 38px;
+    flex: 0 0 38px;
+    padding: 0;
+    border: 1px solid #b99b565c;
+    border-radius: .4rem;
+    color: #fff1d7;
+    background: #ffffff13;
+    &:hover { background: #eed88827; }
+    &:focus-visible { outline: 2px solid #ffe081; outline-offset: 2px; }
+  }
+}
+html:has(.selectionCommandsPanel:not(.hide,[hidden])) .card:has(.chkItemSelect) {
+  --rf-case-transform: skewY(-.5deg) scaleX(.997);
+  --rf-shell-mode: flat;
+  --rf-floor-plane: none;
+  --rf-side-width: var(--rf-case-edge);
+  --rf-side-transform: none;
+  --rf-cap-height: 3px;
+  --rf-cap-transform: none;
+  & .cardScalable { transition: none; box-shadow: var(--rf-contact); outline: none; }
+  & :is(.cardBox,.cardScalable,.cardText) { background-color: transparent; }
+  & .itemSelectionPanel { border: 0; background: transparent; }
+  & .chkItemSelect { accent-color: #ffe081; }
+  & .checkboxOutline {
+    color: #ffedae;
+    border-color: #ffedae;
+    background-color: #172538;
+    & :is(.checkboxIcon,.material-icons) { color: inherit; }
+  }
+  &:has(.chkItemSelect:checked) {
+    & .cardScalable { outline: 2px solid #ffe081; outline-offset: 2px; }
+    & .checkboxOutline { color: #191507; background-color: #ffe081 !important; border-color: #ffe081 !important; }
+  }
+  &:has(.chkItemSelect:focus-visible) .cardScalable { outline: 2px dashed #ffe081; outline-offset: 3px; }
+}

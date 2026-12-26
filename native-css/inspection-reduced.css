@@ -1,0 +1,2 @@
+/* Show the open pose immediately. The disc stays still. */
+:root { --rf-use-tour: 0; --rf-inspection-transition: none; --rf-disc-animation: none; }

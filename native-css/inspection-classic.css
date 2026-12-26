@@ -1,0 +1,5 @@
+/* Open the case immediately and keep the reversible disc sequence. */
+:root {
+  --rf-use-tour: 0;
+  --rf-inspection-transition: --rf-case-progress calc(1000ms + var(--rf-disc-duration,500ms)) linear, --rf-turn-progress 5s cubic-bezier(.32,.02,.68,.98) var(--rf-case-turn-delay,0ms);
+}

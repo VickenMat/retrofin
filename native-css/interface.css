@@ -55,7 +55,8 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
   }
   & header.MuiAppBar-root > .MuiToolbar-root {
     --rf-nav-inset: clamp(1rem,3.3vw,4rem);
-    --rf-nav-control: 2.35rem;
+    --rf-nav-control: 38px;
+    --rf-nav-gap: clamp(4px,.76vw,12px);
     padding-inline: max(var(--rf-nav-inset),env(safe-area-inset-left)) max(var(--rf-nav-inset),env(safe-area-inset-right));
   }
   & header.MuiAppBar-root > .MuiToolbar-root:first-child a.MuiButton-root:has(> .MuiButton-startIcon > img) {
@@ -95,8 +96,8 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     border: 0;
     border-radius: .2rem .2rem 0 0;
     font: 760 .88rem/1.2 var(--rf-counter-font);
-    letter-spacing: .055em;
-    text-transform: uppercase;
+    letter-spacing: .012em;
+    text-transform: none;
     white-space: nowrap;
   }
   & header.MuiAppBar-root > .MuiToolbar-root:first-child :is(a.MuiButton-text:not(:has(img)),button.MuiButton-text[aria-controls="user-view-overflow-menu"]):hover,
@@ -111,11 +112,19 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
   }
   & header.MuiAppBar-root .MuiButton-startIcon { margin-inline-end: .35rem; }
   & header.MuiAppBar-root .MuiButton-startIcon :is(.MuiSvgIcon-root,.MuiIcon-root) { font-size: 1.05rem; }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child > .MuiBox-root:has(> a.MuiIconButton-root[href^="#/search"]) {
+    gap: var(--rf-nav-gap);
+    align-items: center;
+  }
+  @media (width < 50rem) {
+    & header.MuiAppBar-root > .MuiToolbar-root { --rf-nav-control: 34px; --rf-nav-gap: 4px; }
+  }
   & header.MuiAppBar-root > .MuiToolbar-root:first-child .MuiIconButton-root:is([aria-controls="app-sync-play-menu"],[aria-controls="app-remote-play-menu"],[aria-controls="app-user-menu"],a[href^="#/search"]) {
     inline-size: var(--rf-nav-control);
     block-size: var(--rf-nav-control);
     color: var(--rf-nav-icon);
-    border-radius: .34rem;
+    flex: none;
+    border-radius: .4rem;
     border: 1px solid color-mix(in srgb,var(--rf-counter-edge) 71%,transparent);
     background: linear-gradient(180deg,#ffffff0d,#0000001f);
     box-shadow: inset 0 1px #ffffff14;
@@ -130,7 +139,7 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     &::before {
       content: "";
       position: absolute;
-      inset: 25%;
+      inset: 9px;
       background-color: currentColor;
       mask: var(--rf-nav-glyph) center / contain no-repeat;
       pointer-events: none;
@@ -139,9 +148,10 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
   & header.MuiAppBar-root [aria-controls="app-sync-play-menu"] { --rf-nav-glyph: url("rf-asset:sync-mark"); }
   & header.MuiAppBar-root [aria-controls="app-remote-play-menu"] { --rf-nav-glyph: url("rf-asset:cast-mark"); }
   & header.MuiAppBar-root a.MuiIconButton-root[href^="#/search"] { --rf-nav-glyph: url("rf-asset:search-mark"); }
+  & header.MuiAppBar-root [aria-controls="app-user-menu"] { margin-inline-start: var(--rf-nav-gap); }
   & header.MuiAppBar-root [aria-controls="app-user-menu"] .MuiAvatar-root {
-    inline-size: 1.86rem;
-    block-size: 1.86rem;
+    inline-size: calc(var(--rf-nav-control) - 12px);
+    block-size: calc(var(--rf-nav-control) - 12px);
     border-radius: .26rem;
     border: 1px solid var(--rf-counter-edge);
     box-sizing: border-box;
@@ -165,7 +175,7 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
       padding-inline: 0 .52rem;
       color: var(--rf-nav-active);
       border-radius: .18rem;
-      & .MuiTypography-root { font: 760 clamp(.86rem,1.52vw,1.34rem)/1.14 var(--rf-counter-font); letter-spacing: .055em; text-transform: uppercase; }
+      & .MuiTypography-root { font: 760 clamp(.86rem,1.52vw,1.34rem)/1.14 var(--rf-counter-font); letter-spacing: .012em; text-transform: none; }
       & .MuiSvgIcon-root { opacity: .7; inline-size: .93rem; }
     }
     & .MuiChip-root {
@@ -260,7 +270,7 @@ html:has(#searchPage:not(.hide,[hidden],[aria-hidden="true"])) header.MuiAppBar-
   html.layout-desktop #searchPage:not(.hide,[hidden],[aria-hidden="true"]) .searchFields {
     position: fixed;
     inset-block-start: .44rem;
-    inset-inline-end: calc(clamp(1rem,3.3vw,4rem) + 4 * 2.35rem + 1.6rem);
+    inset-inline-end: calc(clamp(1rem,3.3vw,4rem) + 4 * 38px + 3 * 12px + 12px);
     inline-size: min(25vw,29rem);
     z-index: 1102;
     background: transparent;

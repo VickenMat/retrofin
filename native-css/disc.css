@@ -1,3 +1,13 @@
+@property --rf-tour-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --rf-disc-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
 @property --rf-case-progress {
   syntax: "<number>";
   inherits: true;
@@ -17,6 +27,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   --rf-case-open: 0;
   --rf-hero-clearance: clamp(1.8rem,3.5vw,3.6rem);
   --rf-spin-state: paused;
+  --rf-tour-curve: linear(0,.154 26.667%,.385 62.222%,1);
 
   & .detailImageContainer.hide-mobile {
     perspective: max(760px, 61vw);
@@ -45,26 +56,31 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-shell-depth: calc(var(--rf-hero-face) * var(--rf-case-thickness));
     --rf-lid-depth: calc(var(--rf-shell-depth) * var(--rf-lid-fraction,.48));
     --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.51));
-    --rf-case-progress: var(--rf-case-open);
-    --rf-turn-progress: var(--rf-case-turn,0);
+    --rf-tour-progress: calc(var(--rf-use-tour,1) * var(--rf-case-open));
+    --rf-tour-rotation: clamp(0,calc(var(--rf-tour-progress) / .615385),1);
+    --rf-tour-opening: clamp(0,calc((var(--rf-tour-progress) - .615385) / .384615),1);
+    --rf-case-progress: max(calc((1 - var(--rf-use-tour,1)) * var(--rf-case-open)),var(--rf-tour-opening));
+    --rf-turn-progress: max(var(--rf-case-turn,0),var(--rf-tour-rotation));
     --rf-case-yaw: calc(-16deg - 360deg * var(--rf-turn-progress) - 8deg * var(--rf-opening));
-    --rf-opening: clamp(0,calc(var(--rf-case-progress) / .66),1);
-    --rf-disc-release: clamp(0,calc((var(--rf-case-progress) - .66) / .34),1);
+    --rf-hinge-share: calc(.66 - .06 * var(--rf-use-tour,1));
+    --rf-opening: clamp(0,calc(var(--rf-case-progress) / var(--rf-hinge-share)),1);
+    --rf-disc-release: clamp(0,calc((var(--rf-case-progress) - var(--rf-hinge-share)) / (1 - var(--rf-hinge-share))),1);
     --rf-lid-y: calc(147 * var(--rf-opening) * var(--rf-opening) * (3 - 2 * var(--rf-opening)));
     --rf-disc-ease: calc(var(--rf-disc-release) * var(--rf-disc-release) * (3 - 2 * var(--rf-disc-release)));
     --rf-lid-reverse: clamp(0,calc((var(--rf-lid-y) - 73) / 5),1);
     --rf-rear-visible: clamp(0,calc(-14 * cos(var(--rf-case-yaw))),1);
     --rf-rim-light: color-mix(in srgb,var(--rf-plastic-light),#a7a08d 9%);
-    --rf-side-width: var(--rf-lid-depth);
+    --rf-wall-depth: calc(var(--rf-shell-depth) - (var(--rf-shell-depth) - var(--rf-lid-depth)) * clamp(0,calc(var(--rf-opening) * 5),1));
+    --rf-side-width: var(--rf-wall-depth);
     --rf-side-transform: rotateY(90deg);
     --rf-side-clip: none;
-    --rf-cap-height: var(--rf-lid-depth);
+    --rf-cap-height: var(--rf-wall-depth);
     --rf-cap-transform: rotateX(90deg);
     z-index: 1;
     width: var(--rf-hero-face);
     margin: var(--rf-hero-clearance) 0 0 calc(50% - var(--rf-hero-face) * .13);
     translate: calc(var(--rf-hero-face) * .37 * (min(var(--rf-lid-y) / 147,1) - 1)) 0;
-    transform: rotateX(calc(-6deg - 3deg * var(--rf-opening) + 4deg * var(--rf-turn-progress) - var(--rf-inspection-pitch,0deg) * sin(360deg * var(--rf-turn-progress)))) rotateY(var(--rf-case-yaw));
+    transform: rotateX(calc(-6deg - 3deg * var(--rf-opening) - var(--rf-inspection-pitch,26deg) * sin(360deg * var(--rf-turn-progress)))) rotateY(var(--rf-case-yaw));
     transform-style: preserve-3d;
   }
   & .detailImageContainer.hide-mobile .portraitCard * { pointer-events: none; }
@@ -111,7 +127,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     position: absolute;
     inset: max(0px,calc(var(--rf-case-shoulder) - var(--rf-case-frame))) 0 0;
     border-radius: inherit;
-    background: var(--rf-sleeve-sheen),var(--rf-art-front,none) center / contain no-repeat;
+    background: var(--rf-sleeve-sheen);
     pointer-events: none;
   }
   /* The native decorative padder and its placeholder supply inner lid and
@@ -146,7 +162,6 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: inherit;
     border: 1px solid var(--rf-plastic-edge);
     background:
-      var(--rf-art-insert,none) 45% 53% / 82% 88% no-repeat,
       url("rf-asset:booklet") 45% 53% / 82% 88% no-repeat,
       url("rf-asset:tray") center / 100% 100% no-repeat,
       linear-gradient(90deg,var(--rf-plastic-side) 1.6%,var(--rf-rim-light) 2%,transparent 6% 90%,var(--rf-rim-light) 96%,var(--rf-plastic-side) 99%),
@@ -158,9 +173,9 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     display: block;
     inset: calc(100% - var(--rf-case-joint)) .35px auto;
     width: auto;
-    height: var(--rf-lid-depth);
+    height: var(--rf-wall-depth);
     transform-origin: center top;
-    transform: rotateX(90deg);
+    transform: translateZ(calc(-1 * var(--rf-lid-depth))) rotateX(90deg);
     background: var(--rf-shell-cap);
     border-radius: 0 var(--rf-cap-rounding) var(--rf-cap-rounding) 0;
   }
@@ -205,19 +220,18 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     padding: var(--rf-case-frame);
     backface-visibility: hidden;
     background:
-      var(--rf-art-rear,none) center / contain no-repeat content-box,
       linear-gradient(130deg,var(--rf-rim-light),var(--rf-plastic) 27% 73%,var(--rf-plastic-edge));
     box-shadow: inset 0 0 0 4px var(--rf-plastic-side),inset 0 0 0 6px var(--rf-plastic-light);
   }
   & .detailImageContainer.hide-mobile .portraitCard::after {
-    inset: .42% auto .42% 0;
-    width: calc(var(--rf-shell-depth) * .92);
+    inset: .4% auto .4% 0;
+    width: var(--rf-shell-depth);
     z-index: 3;
-    transform: translateX(-47%) translateZ(calc(-.96 * var(--rf-lid-depth))) rotateY(-61deg);
+    transform-origin: left center;
+    transform: translateZ(calc(-1 * var(--rf-shell-depth))) rotateY(-90deg);
     border-radius: 27% / .32rem;
     border-inline: 1px solid var(--rf-plastic-side);
     background:
-      var(--rf-art-spine,none) center / cover no-repeat,
       linear-gradient(180deg,transparent 5%,#0a0b08 5.3% 6%,transparent 6.3% 35%,#0a0b08 35.3% 36%,transparent 36.3% 64%,#0a0b08 64.3% 65%,transparent 65.3% 94%,#0a0b08 94.3% 95%,transparent 95%),
       linear-gradient(90deg,var(--rf-plastic-side),var(--rf-plastic-light) 38%,var(--rf-plastic) 74%,var(--rf-plastic-side));
   }
@@ -253,25 +267,27 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
       radial-gradient(circle closest-side,transparent 0 12%,#eef1e469 12.5% 14%,#60716c78 14.5% 16%,#e2ebdb78 16.5% 18%,#777e6a6b 18.5% 21%,transparent 22% 94%,#b9c1b387 95% 96%,#ebece17b 98%),
       radial-gradient(circle closest-side,transparent 88%,#eef3ef34 89%,transparent 90.4% 94%,#f7eee243 95%,transparent 96%),
       linear-gradient(145deg,#f4edd03a,transparent 32% 72%,#303a3b28),
-      var(--rf-art-disc,none) center / cover no-repeat,
       conic-gradient(from -35deg,#849d9d,#dce0d6 37deg,#e0d6af 62deg,#a0c0b7 91deg,#9e9db7 119deg,#bec7d2 149deg,#7c938e 192deg,#cccbc0 226deg,#b7afcc 253deg,#849b9b 286deg,#d7d9bb 325deg,#849d9d);
     /* 15 mm bore plus a partly transparent inner substrate on a 120 mm disc. */
     mask-image: radial-gradient(circle closest-side,transparent 12.25%,#000a 12.75% 18.5%,#000 21.4% 99%,transparent 100%);
     box-shadow: inset 0 -2px #4d544bc7,inset 0 1px #efeee197,0 1px 1px #171a16ad;
     backface-visibility: hidden;
     transform: translateZ(calc(var(--rf-shell-depth) * -.81));
+    rotate: calc(var(--rf-disc-angle) * clamp(0,calc((var(--rf-disc-release) - .75) * 4),1));
     translate:
       calc(var(--rf-disc-ease) * 1.3%)
       calc(var(--rf-disc-ease) * -5.5%)
       calc(var(--rf-disc-ease) * var(--rf-hero-face) * .059);
   }
   &:has(.mainDetailButtons :focus-visible) .detailImageContainer.hide-mobile {
+    --rf-tour-curve: linear;
     --rf-case-open: var(--rf-inspection-open,1);
     --rf-spin-state: var(--rf-inspection-spin,running);
     --rf-case-turn: var(--rf-inspection-turn,0);
   }
   @media (hover: hover) and (pointer: fine) {
     & .detailImageContainer.hide-mobile:hover {
+      --rf-tour-curve: linear;
       --rf-case-open: var(--rf-inspection-open,1);
       --rf-spin-state: var(--rf-inspection-spin,running);
       --rf-case-turn: var(--rf-inspection-turn,0);
@@ -279,14 +295,11 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   }
   @media (prefers-reduced-motion: no-preference) {
     & .detailImageContainer.hide-mobile .portraitCard {
-      /* A single reversible clock gives the first 66% to the hinge and
-         the final 34% to the disc. Interrupted motion has no blind delays. */
-      transition: --rf-case-progress
-        calc(1390ms + (110ms + var(--rf-disc-duration) - 500ms) * var(--rf-case-open)) linear,
-        --rf-turn-progress 5s cubic-bezier(.32,.02,.68,.98) var(--rf-case-turn-delay,0ms);
+      /* Only one timeline controls the default turn, hinge and disc lift. */
+      transition: var(--rf-inspection-transition,--rf-tour-progress calc(2250ms + 1650ms * var(--rf-case-open)) var(--rf-tour-curve));
     }
     & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
-      animation: rf-disc-spin 5s linear 990ms infinite backwards;
+      animation: var(--rf-disc-animation,rf-disc-spin 5s linear infinite);
       animation-play-state: var(--rf-spin-state);
     }
   }
@@ -300,8 +313,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
   }
 }
 @keyframes rf-disc-spin {
-  from { rotate: 0turn; }
-  to { rotate: 1turn; }
+  from { --rf-disc-angle: 0turn; }
+  to { --rf-disc-angle: 1turn; }
 }
 /* Reduced motion keeps the optional turn at its resting heading. */
 @media (prefers-reduced-motion: reduce) {

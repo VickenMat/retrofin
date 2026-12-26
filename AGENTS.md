@@ -1,6 +1,6 @@
 # Repository conventions
 
-- Keep the standalone demo independent of Jellyfin credentials, APIs and server installs.
+- RetroFin is exclusively a Jellyfin Custom CSS theme. Each complete theme must install with one CSS import. Preserve older applications and services as development references. The product relies only on native Jellyfin Web and static public theme assets.
 - Use TypeScript with strict checking, semantic HTML and CSS custom properties for visual tokens.
 - Keep media data, browsing state, viewer behavior and rendering in separate modules.
 - Treat all eventual server metadata and artwork as untrusted. Render text as text, never HTML.
