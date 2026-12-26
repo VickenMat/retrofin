@@ -48,6 +48,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     /* The native cover has no actions. Its moving descendants never extend
        the fixed media column’s hover hitbox. */
     pointer-events: none;
+    --rf-shelf-surfaces: "";
     --rf-case-radius: clamp(.45rem,.69vw,.76rem);
     --rf-side-inset: .2px;
     --rf-cap-inset: .2px;
@@ -83,7 +84,9 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     transform: rotateX(calc(-6deg - 3deg * var(--rf-opening) - var(--rf-inspection-pitch,26deg) * sin(360deg * var(--rf-turn-progress)))) rotateY(var(--rf-case-yaw));
     transform-style: preserve-3d;
   }
-  & .detailImageContainer.hide-mobile .portraitCard * { pointer-events: none; }
+  & .detailImageContainer.hide-mobile .portraitCard :is(a[href],button,[tabindex="0"]) {
+    pointer-events: auto;
+  }
   & .detailImageContainer.hide-mobile .portraitCard > .cardBox {
     position: relative;
     isolation: auto;
@@ -162,7 +165,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: inherit;
     border: 1px solid var(--rf-plastic-edge);
     background:
-      url("rf-asset:booklet") 45% 53% / 82% 88% no-repeat,
+      var(--rf-booklet-image,url("rf-asset:booklet")) 45% 53% / 81% 86% no-repeat,
       url("rf-asset:tray") center / 100% 100% no-repeat,
       linear-gradient(90deg,var(--rf-plastic-side) 1.6%,var(--rf-rim-light) 2%,transparent 6% 90%,var(--rf-rim-light) 96%,var(--rf-plastic-side) 99%),
       linear-gradient(145deg,var(--rf-plastic-edge),var(--rf-plastic) 35%,var(--rf-plastic-side) 99%);
@@ -264,17 +267,14 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     left: calc((1 - var(--rf-disc-scale)) * 50%);
     width: calc(100% * var(--rf-disc-scale));
     aspect-ratio: 1;
-    border: 1px solid #cbd0c4;
     visibility: var(--rf-optical-visibility,visible);
     border-radius: 50%;
+    /* The static CE-24 texture already has an alpha bore. An annular
+       fallback remains visible if the host cannot deliver the texture. */
     background:
-      radial-gradient(circle closest-side,transparent 0 12%,#eef1e469 12.5% 14%,#60716c78 14.5% 16%,#e2ebdb78 16.5% 18%,#777e6a6b 18.5% 21%,transparent 22% 94%,#b9c1b387 95% 96%,#ebece17b 98%),
-      radial-gradient(circle closest-side,transparent 88%,#eef3ef34 89%,transparent 90.4% 94%,#f7eee243 95%,transparent 96%),
-      linear-gradient(145deg,#f4edd03a,transparent 32% 72%,#303a3b28),
-      conic-gradient(from -35deg,#849d9d,#dce0d6 37deg,#e0d6af 62deg,#a0c0b7 91deg,#9e9db7 119deg,#bec7d2 149deg,#7c938e 192deg,#cccbc0 226deg,#b7afcc 253deg,#849b9b 286deg,#d7d9bb 325deg,#849d9d);
-    /* 15 mm bore plus a partly transparent inner substrate on a 120 mm disc. */
-    mask-image: radial-gradient(circle closest-side,transparent 12.25%,#000a 12.75% 18.5%,#000 21.4% 99%,transparent 100%);
-    box-shadow: inset 0 -2px #4d544bc7,inset 0 1px #efeee197,0 1px 1px #171a16ad;
+      var(--rf-disc-image,url("rf-asset:optical-silver")) center / contain no-repeat,
+      radial-gradient(circle closest-side,transparent 0 12.7%,#a3a9a9a0 13% 19%,
+        #d2d7cf 20% 22%,#aab8b6 34%,#e1dfcb 62%,#9caea8 91%,#ccd2c3 97%,transparent 100%);
     backface-visibility: hidden;
     transform: translateZ(calc(var(--rf-shell-depth) * -.81));
     rotate: calc(var(--rf-disc-angle) * clamp(0,calc((var(--rf-disc-release) - .75) * 4),1));

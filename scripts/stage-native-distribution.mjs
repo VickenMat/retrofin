@@ -9,7 +9,7 @@ const themes = ['video-store','home-cinema-light','home-cinema-dark'];
 const presets = [
   'case-dvd','case-blu-ray','case-uhd','case-steelbook','case-clear','case-collector','case-vhs',
   'inspection-full','inspection-classic','inspection-reduced','inspection-static','inspection-turn',
-  'inspection-menu-focus','hand-grab','eco','balanced','ultra',
+  'inspection-menu-focus','hand-grab','eco','balanced','ultra','performance','cinematic',
 ];
 const assets = new Set();
 await mkdir(new URL('assets/',destination),{recursive:true});
@@ -18,7 +18,7 @@ for(const name of [...themes,...presets]){
   const css = await readFile(new URL(file,source),'utf8');
   assert.ok(css.includes(`RetroFin CSS v${version}`));
   assert.doesNotMatch(css,/@import\b|\/_retrofin\/|\/Items\/|https?:/);
-  if(themes.includes(name))assert.doesNotMatch(css,/(?:hand-grab|cartoon-hand)\.webp/);
+  if(themes.includes(name))assert.doesNotMatch(css,/(?:hand-grab|cartoon-hand|grip-front|grip-rear)\.(?:webp|svg)/);
   for(const [,url] of css.matchAll(/url\(([^)]+)\)/g)){
     const asset=url.replace(/['"]/g,'');
     if(/^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i.test(asset))continue;

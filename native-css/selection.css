@@ -30,7 +30,9 @@
   }
 }
 html:has(.selectionCommandsPanel:not(.hide,[hidden])) .card:has(.chkItemSelect) {
-  --rf-case-transform: skewY(-.5deg) scaleX(.997);
+  --rf-case-transform: none;
+  --rf-shelf-surfaces: none;
+  --rf-sleeve-layer: none;
   --rf-shell-mode: flat;
   --rf-floor-plane: none;
   --rf-side-width: var(--rf-case-edge);

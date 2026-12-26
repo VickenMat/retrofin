@@ -1,0 +1,2 @@
+/*! RetroFin CSS v1.0.0-rc.2. Paste into Jellyfin Custom CSS. */
+:root{--rf-use-tour: 0;--rf-inspection-transition: --rf-case-progress calc(1s + var(--rf-disc-duration,.5s)) linear, --rf-turn-progress 5s cubic-bezier(.32,.02,.68,.98) var(--rf-case-turn-delay,0ms);--rf-inspection-turn: 1;--rf-inspection-open: 0;--rf-inspection-spin: paused;--rf-return-depth: 1;--rf-inspection-pitch: 24deg}

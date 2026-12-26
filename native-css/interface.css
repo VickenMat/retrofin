@@ -1,48 +1,3 @@
-/* Jellyfin's legacy video OSD also has .libraryPage. Use real browse route IDs
-   and the shared background, whose viewport is independent of the page box. */
-html:has(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) .backgroundContainer {
-  background: var(--rf-wall-light,none) center top / 100% 11rem no-repeat,
-    var(--rf-wall) center top / var(--rf-wall-size) repeat var(--rf-room);
-  opacity: 1;
-}
-
-/* Decorations belong to the active content flow. Keep the wall behind native
-   overflow and let the floor occupy the bottom of a short room. */
-:where(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage),#searchPage) {
-  --rf-room-top: 6rem;
-  --rf-room-tail: calc(5em + env(safe-area-inset-bottom));
-  color: var(--rf-ink);
-}
-:where(#indexPage,#searchPage) { --rf-room-top: 3rem; }
-html.layout-tv :where(#indexPage,#searchPage) { --rf-room-top: 5rem; }
-:where(#indexPage) > .pageTabContent:not(.hide,.hidingAnimatedTab,[hidden],[aria-hidden="true"]),
-:is(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"]) {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  min-block-size: calc(100dvh - var(--rf-room-top));
-  & > * { flex-shrink: 0; }
-  &::before, &::after {
-    content: "";
-    display: block;
-    flex: none;
-    pointer-events: none;
-  }
-  &::before {
-    block-size: var(--rf-ceiling-height);
-    background: var(--rf-ceiling-wash,none),
-      var(--rf-ceiling-image) center bottom / var(--rf-ceiling-size,100% 100%) no-repeat var(--rf-header);
-    border-block-end: 2px solid var(--rf-ceiling-border,var(--rf-header));
-  }
-  &::after {
-    block-size: var(--rf-floor-height);
-    margin-block-start: auto;
-    margin-block-end: calc(-1 * var(--rf-room-tail));
-    background: var(--rf-floor) center bottom / var(--rf-floor-size) repeat-x var(--rf-room);
-    border-block-start: .28rem solid var(--rf-header);
-  }
-}
-
 /* Modern and legacy Jellyfin toolbars share the palette, while their native
    links, dialogs, responsive layout and playback routes keep their own roles. */
 html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage,#itemDetailPage,#myPreferencesMenuPage),.page.userPreferencesPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
@@ -214,7 +169,7 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     color: var(--rf-counter-selected-ink);
     background: var(--rf-counter-selected);
   }
-  & :is(.MuiMenu-paper,.MuiPopover-paper,.MuiDialog-paper,.actionSheet,.filterDialog):not(:is(.videoPlayerContainer *,#videoOsdPage *)) {
+  & :is(.MuiMenu-paper,.MuiPopover-paper,.actionSheet,.filterDialog):not(:is(.videoPlayerContainer *,#videoOsdPage *)) {
     color: var(--rf-ink);
     background: var(--rf-panel);
     border: 1px solid var(--rf-counter-edge);
@@ -229,7 +184,7 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
   & :is(.MuiMenu-paper,.actionSheet) :is(.MuiMenuItem-root,.listItem):is(:hover,:focus-visible) {
     background-color: color-mix(in srgb,var(--rf-panel),var(--rf-accent) 16%);
   }
-  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root,.actionSheet,.filterDialog,.MuiMenu-paper,.MuiPopover-paper,.MuiDialog-paper,.userPreferencesPage) :is(a,button,input,select,textarea):focus-visible {
+  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root,.actionSheet,.filterDialog,.MuiMenu-paper,.MuiPopover-paper,.userPreferencesPage) :is(a,button,input,select,textarea):focus-visible {
     outline: 2px solid var(--rf-accent);
     outline-offset: 2px;
   }

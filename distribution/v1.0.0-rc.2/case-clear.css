@@ -1,0 +1,2 @@
+/*! RetroFin CSS v1.0.0-rc.2. Paste into Jellyfin Custom CSS. */
+:root{--rf-case-header: linear-gradient(180deg,#e0ffff6e,#9ac0cc32 24%,transparent 68%);--rf-lid-fraction: .42;--rf-cap-rounding: 23%;--rf-case-shoulder: .32rem;--rf-format-mark: "";--rf-case-height: 1.4074;--rf-case-thickness: .104;--rf-case-edge: clamp(.26rem,.6vw,.6rem);--rf-plastic: #8eafb682;--rf-plastic-light: #dbeff0d1;--rf-plastic-edge: #b2c4c6d6;--rf-plastic-side: #405b6899;--rf-case-seam: #566b72;--rf-case-bevel: #f5fcfce0;--rf-sleeve-light: #f5fbff5f}

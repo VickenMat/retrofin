@@ -1,0 +1,5 @@
+/* These textures are used only on the selected native Details case. */
+:root {
+  --rf-disc-image: url("rf-asset:optical-cinema");
+  --rf-booklet-image: url("rf-asset:cinema-booklet");
+}

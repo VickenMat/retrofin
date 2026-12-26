@@ -64,11 +64,11 @@
 
 /* Shelves have one deck per uniform rail. Native mixed rails keep their own
    dimensions. Landscape episodes and resume images never take the case shape. */
-:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .emby-scroller-container:has(>.emby-scroller>.scrollSlider > .card):is(
-  :has(.scrollSlider > .card:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])):not(:has(.scrollSlider > .card:not(:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))),
-  :has(.scrollSlider > .card[data-type="CollectionFolder"]):not(:has(.scrollSlider > .card:not([data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"])))),
-  :has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:has(.scrollSlider > .card:not(:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])))),
-  :has(.scrollSlider > .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard)):not(:has(.scrollSlider > .card:not([data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard))))
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .emby-scroller-container:is(
+  :has(> .emby-scroller > .scrollSlider > .card:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])):not(:has(> .emby-scroller > .scrollSlider > .card:not(:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))),
+  :has(> .emby-scroller > .scrollSlider > .card[data-type="CollectionFolder"]):not(:has(> .emby-scroller > .scrollSlider > .card:not([data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"])))),
+  :has(> .emby-scroller > .scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:has(> .emby-scroller > .scrollSlider > .card:not(:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])))),
+  :has(> .emby-scroller > .scrollSlider > .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard)):not(:has(> .emby-scroller > .scrollSlider > .card:not([data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard))))
 ) {
   --rf-rail-width: var(--rf-carousel-width,calc((100cqw - var(--rf-shelf-start) - var(--rf-shelf-end) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns)));
   --rf-rail-tail: max(.66rem,var(--rf-case-edge));
@@ -81,15 +81,15 @@
   overflow: clip;
   container-type: inline-size;
 
-  &:has(.scrollSlider > .card[data-type="CollectionFolder"]) {
+  &:has(> .emby-scroller > .scrollSlider > .card[data-type="CollectionFolder"]) {
     --rf-rail-width: var(--rf-category-width);
     --rf-case-cap: clamp(1.35rem,2vw,1.95rem);
   }
-  &:has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):not([data-type="CollectionFolder"])) {
+  &:has(> .emby-scroller > .scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):not([data-type="CollectionFolder"])) {
     --rf-rail-width: clamp(10rem,18vw,17rem);
     --rf-rail-ratio: .5625;
   }
-  &:has(.scrollSlider > .card[data-type="MusicAlbum"]) {
+  &:has(> .emby-scroller > .scrollSlider > .card[data-type="MusicAlbum"]) {
     --rf-rail-width: clamp(7rem,12vw,11rem);
     --rf-rail-ratio: 1;
   }
@@ -116,7 +116,7 @@
     max-inline-size: 100%;
     margin-inline-end: 0;
   }
-  & .scrollSlider {
+  & > .emby-scroller > .scrollSlider {
     box-sizing: border-box;
     column-gap: var(--rf-case-gap);
     padding: var(--rf-rail-headroom) var(--rf-shelf-end) 0 var(--rf-shelf-start);
@@ -201,6 +201,9 @@
   --rf-row-pitch: calc(var(--rf-deck) + var(--rf-caption-size) + .3rem);
   --rf-beam-start: calc(var(--rf-deck) - 1px);
   display: grid;
+  /* A complete native grid has fixed row pitches and may lay out independently.
+     Layout containment leaves transformed corners and focus rings paintable. */
+  contain: layout style;
   box-sizing: border-box;
   grid-template-columns: repeat(var(--rf-columns),minmax(0,1fr));
   grid-auto-rows: var(--rf-row-pitch);

@@ -1,0 +1,2 @@
+/*! RetroFin CSS v1.0.0-rc.2. Paste into Jellyfin Custom CSS. */
+:root{--rf-motion: .2s;--rf-rise: 12px;--rf-tilt: -19deg;--rf-pitch: -4deg;--rf-roll: -.8deg;--rf-depth: 10px;--rf-case-cap: clamp(1.35rem,1.9vw,1.9rem);--rf-glare: .48;--rf-disc-duration: 575ms;--rf-hover-shadow: .43rem .79rem 1rem -.32rem #020609df}

@@ -1,0 +1,44 @@
+/* Jellyfin's legacy video OSD also has .libraryPage. Use real browse route IDs
+   and the shared background, whose viewport is independent of the page box. */
+html:has(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) .backgroundContainer {
+  background: var(--rf-wall-light,none) center top / 100% 11rem no-repeat,
+    var(--rf-wall) center top / var(--rf-wall-size) repeat var(--rf-room);
+  opacity: 1;
+}
+
+/* Decorations belong to the active content flow. Keep the wall behind native
+   overflow and let the floor occupy the bottom of a short room. */
+:where(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage),#searchPage) {
+  --rf-room-top: 6rem;
+  --rf-room-tail: calc(5em + env(safe-area-inset-bottom));
+  color: var(--rf-ink);
+}
+:where(#indexPage,#searchPage) { --rf-room-top: 3rem; }
+html.layout-tv :where(#indexPage,#searchPage) { --rf-room-top: 5rem; }
+:where(#indexPage) > .pageTabContent:not(.hide,.hidingAnimatedTab,[hidden],[aria-hidden="true"]),
+:is(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"]) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-block-size: calc(100dvh - var(--rf-room-top));
+  & > * { flex-shrink: 0; }
+  &::before, &::after {
+    content: "";
+    display: block;
+    flex: none;
+    pointer-events: none;
+  }
+  &::before {
+    block-size: var(--rf-ceiling-height);
+    background: var(--rf-ceiling-wash,none),
+      var(--rf-ceiling-image) center bottom / var(--rf-ceiling-size,100% 100%) no-repeat var(--rf-header);
+    border-block-end: 2px solid var(--rf-ceiling-border,var(--rf-header));
+  }
+  &::after {
+    block-size: var(--rf-floor-height);
+    margin-block-start: auto;
+    margin-block-end: calc(-1 * var(--rf-room-tail));
+    background: var(--rf-floor) center bottom / var(--rf-floor-size) repeat-x var(--rf-room);
+    border-block-start: .28rem solid var(--rf-header);
+  }
+}

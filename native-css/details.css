@@ -62,7 +62,7 @@ html .itemDetailPage :is(.tagline,.peopleNameSecondary,.cardText-secondary,.deta
 html .itemDetailPage .overview {
   max-inline-size: 69ch;
   color: var(--rf-detail-ink);
-  line-height: 1.6;
+  line-height: 1.62;
   font-size: clamp(.96rem,1.12vw,1.13rem);
   margin-block: .42rem .88rem;
   opacity: 1;
@@ -319,10 +319,10 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       overflow: visible;
       text-wrap: balance;
       overflow-wrap: anywhere;
-      font-size: clamp(2.5rem,4.55vw,5rem);
+      font-size: clamp(2.15rem,4.05vw,4.7rem);
       font-weight: 800;
-      line-height: .98;
-      letter-spacing: -.058em;
+      line-height: 1.04;
+      letter-spacing: -.043em;
       margin: 0 0 .4rem;
     }
     & .itemMiscInfo { font-size: clamp(.8rem,.96vw,.98rem); opacity: .95; }
@@ -388,10 +388,10 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     & .cardScalable {
       border-radius: .34rem;
       background: #21252c;
-      box-shadow: 0 .35rem .8rem #080c1177;
+      box-shadow: 0 .18rem .35rem #080c1170;
     }
     & .cardPadder { padding-block-end: 133.3333%; }
-    & .cardImageContainer { background-position: center 28%; }
+    & .cardImageContainer { background-position: center 24%; }
     & .cardScalable:not(:has(.cardImageContainer[style*="background-image"])) :is(.cardPadder,.cardImageContainer) {
       background-color: #20242c !important;
     }

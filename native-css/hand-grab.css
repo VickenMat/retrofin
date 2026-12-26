@@ -1,36 +1,46 @@
-/* The sprite hangs from the native case's moving overlay. The case and thumb
-   share one transform, and the decoration never receives pointer events. */
+/* Both CC0 grip surfaces use the shelf case as their moving parent. */
 :root {
-  --rf-hand-sprite: url("rf-asset:cartoon-hand");
-  --rf-hand-motion: rf-hand-grab 520ms ease 210ms both;
-  --rf-hand-lift: rf-hand-case 520ms ease 210ms both;
+  --rf-hand-front: url("rf-asset:grip-front");
+  --rf-hand-rear: url("rf-asset:grip-rear");
+  --rf-hand-motion: rf-hand-grab 540ms ease 205ms both;
+  --rf-hand-lift: rf-hand-case 540ms ease 205ms both;
 }
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
   html:not(:has(.selectionCommandsPanel:not(.hide,[hidden]),#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer))
     :is(#indexPage,#moviesPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"])
     .card[data-type="Movie"]:is(.portraitCard,.overflowPortraitCard):hover:not(:has(.cardOverlayContainer :is(button,[data-action]):is(:hover,:focus-visible),.cardOverlayButton:is(:hover,:focus-visible),.cardText:hover)) {
-    & .cardScalable { animation: var(--rf-hand-lift); }
-    & .cardOverlayContainer { overflow: visible; }
-    & .cardOverlayContainer::after {
+    & > .cardBox > .cardScalable {
+      --rf-hand-width: min(61%,max(3.6rem,var(--rf-shelf-end,4.4rem)));
+      animation: var(--rf-hand-lift);
+    }
+    & .cardOverlayContainer, & .cardContent { overflow: visible; }
+    & .cardOverlayContainer::after, & .cardContent::before {
       content: "";
       position: absolute;
-      z-index: 6;
-      inset: 39% auto auto 88%;
-      width: min(52%,max(3.3rem,var(--rf-shelf-end,4.3rem)));
-      aspect-ratio: 2.04;
-      background: var(--rf-hand-sprite) center / contain no-repeat;
+      inset: 36% auto auto calc(100% - var(--rf-hand-width) * .31);
+      width: var(--rf-hand-width);
+      aspect-ratio: 510 / 324;
+      background: var(--rf-grip-art) center / contain no-repeat;
       pointer-events: none;
-      transform-origin: 11% 55%;
+      transform-origin: 30% 38%;
       animation: var(--rf-hand-motion);
+    }
+    & .cardOverlayContainer::after {
+      --rf-grip-art: var(--rf-hand-front);
+      z-index: 6;
+    }
+    & .cardContent::before {
+      --rf-grip-art: var(--rf-hand-rear);
+      z-index: -1;
     }
   }
 }
 @keyframes rf-hand-grab {
-  0% { opacity: 0; transform: translate(60%,12%) rotate(9deg); }
-  32%, 68% { opacity: 1; transform: translate(0) rotate(-5deg); }
-  100% { opacity: 0; transform: translate(54%,13%) rotate(11deg); }
+  0% { opacity: 0; transform: translate(54%,12%) rotate(9deg); }
+  32%, 69% { opacity: 1; transform: translate(0) rotate(-3deg); }
+  100% { opacity: 0; transform: translate(52%,15%) rotate(10deg); }
 }
 @keyframes rf-hand-case {
-  0%, 30%, 100% { translate: 0 0 0; rotate: 0deg; }
-  57%, 68% { translate: -3px -7px 8px; rotate: -2deg; }
+  0%, 32%, 100% { translate: 0 0 0; rotate: 0deg; }
+  57%, 68% { translate: -3px -6px 6px; rotate: -1.5deg; }
 }
