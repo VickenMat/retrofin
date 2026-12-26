@@ -8,6 +8,8 @@ On a supported desktop Details page, hover the case stage or Tab to a native pla
 
 ## Development and reference material
 
-`native-css/` is the theme source. `distribution/` contains the public static CSS and decorative assets. Run `npm run css:build` to build the theme, and `node scripts/stage-native-distribution.mjs 0.10.0` to regenerate the static distribution. The older standalone demo, enhanced renderer and integration experiments remain in this repository as development references.
+`native-css/` is the theme source. `distribution/` contains the public static CSS and decorative assets. Run `npm run css:build` to build the theme, and `node scripts/stage-native-distribution.mjs 1.0.0-rc.1` to regenerate the static distribution. The older standalone demo, enhanced renderer and integration experiments remain in this repository as development references.
 
 [Compatibility and known limitations](docs/NATIVE_CSS.md#compatibility) · [Renderer decisions](docs/RENDERER.md) · [Performance measurements](docs/PERFORMANCE.md)
+
+[Live Chi release readiness and review](docs/LIVE_CHI_RELEASE_CANDIDATE.md)

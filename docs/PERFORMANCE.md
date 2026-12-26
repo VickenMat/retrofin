@@ -982,3 +982,59 @@ The longest sampled gap overlapped a largest single renderer task of 17.52 ms an
 The trace cannot assign unobserved time to OS scheduling or GPU utilization. A historical untraced gap cannot be independently attributed from these samples.
 
 Shelf scrolling remained near 33 ms at p95 in the matched Phi traces. The 16.7 ms target applies to the 60 Hz test display and remains open for shelf scrolling. The matched Phi scroll passes did not reproduce Upsilon’s 100 ms interval.
+
+## Live Chi release candidate
+
+Stock, Phi and Chi ran against the same loopback Jellyfin Web 12.1 fixture of 774 fictional movies, in the same installed Chrome build at 1600 × 900. The order was Stock, Phi, Chi in the first pass and Chi, Phi, Stock in the second. Each pass used a fresh browser context, first shelf visit and 15 repeated visits. Every measurement saw eight visible cases. Thirty repeated Details and Back measurements per version used the same browser driver and recorded the visible native result. Browser automation latency is included in Details and Back. Poster measurements sample in-page frames from the native click. They use the browser image completion signal or an applied native background and its resource entry.
+
+The isolated backend was restarted to apply each CSS variant. A fresh browser cache has two observations per variant. Backend filesystem and OS caches were left intact. An authenticated startup follows the server health check. The raw sign-in timer includes native form retries on several passes and does not isolate a usable-render cost. The first visits therefore are not a controlled cold server experiment.
+
+| Variant | Fresh first poster (ms) | Fresh eight posters (ms) | Warm first poster p50 / p95 / worst (ms) | Warm eight posters p50 / p95 / worst (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 300.6 / 274.4 | 317.2 / 308.3 | 94.7 / 108.1 / 109.3 | 94.7 / 108.1 / 109.3 |
+| Phi | 289.0 / 278.0 | 317.0 / 307.9 | 125.7 / 144.5 / 149.5 | 125.7 / 144.5 / 149.5 |
+| Chi | 268.7 / 323.2 | 268.7 / 323.2 | 118.9 / 131.4 / 131.8 | 118.9 / 131.8 / 139.2 |
+
+| Variant | First sign-in to Home (ms) | Warm Home-to-Movies shell p50 / p95 / worst (ms) | Movies-to-Details p50 / p95 / worst (ms) | Back p50 / p95 / worst (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 14861.0 / 14722.0 | 52.4 / 60.3 / 61.0 | 78.2 / 221.3 / 240.2 | 89.6 / 98.9 / 99.1 |
+| Phi | 2873.0 / 14855.0 | 63.2 / 71.8 / 78.2 | 160.3 / 285.5 / 428.1 | 127.4 / 156.9 / 157.8 |
+| Chi | 14882.0 / 14727.0 | 61.7 / 68.6 / 69.3 | 155.6 / 297.0 / 303.5 | 129.5 / 159.6 / 165.6 |
+
+Frame values below are p95 / worst from the first and second passes. Hover starts only on the single selected case. The Details sampling window covers the 3.9 s full turn, hinge and disc lift.
+
+| Variant | First shelf scroll without tracing (ms) | Cached range with tracing (ms) | New image range with tracing (ms) | Details inspection (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 16.8 / 50.0 · 16.8 / 33.3 | 16.8 / 33.2 · 16.7 / 16.8 | 16.8 / 33.3 · 16.8 / 33.4 | 16.8 / 50.0 · 16.7 / 16.8 |
+| Phi | 33.4 / 33.4 · 33.4 / 50.1 | 33.3 / 50.0 · 33.4 / 50.0 | 33.4 / 50.0 · 33.4 / 50.0 | 16.7 / 16.8 · 16.8 / 16.8 |
+| Chi | 33.4 / 66.6 · 33.3 / 33.4 | 16.8 / 33.4 · 16.8 / 50.0 | 33.3 / 33.4 · 33.3 / 33.4 | 16.8 / 50.1 · 16.8 / 16.8 |
+
+The next table gives trace totals for the cached range, one total from each pass. Events can overlap across threads. Renderer task duration is cumulative from the DevTools metrics window. Heap is JavaScript allocation sampled across the 30 warm visits. It includes uncollected objects. The benchmark does not measure whole-system RSS or prove how much memory survives garbage collection.
+
+| Variant | Style (ms) | Layout (ms) | Paint (ms) | Raster (ms) | Commit (ms) | Drawing layers | Renderer tasks (ms) | Warm JS heap p50 / p95 / worst (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 4.4 / 4.5 | 0.8 / 0.8 | 33.4 / 37.3 | 2.2 / 2.6 | 10.3 / 12.9 | 6.0 / 6.0 | 540.5 / 536.4 | 101.4 / 138.4 / 148.2 |
+| Phi | 22.3 / 23.6 | 1.2 / 1.3 | 38.2 / 41.0 | 10.8 / 9.3 | 14.4 / 15.2 | 17.0 / 17.0 | 769.5 / 731.0 | 61.7 / 92.7 / 99.1 |
+| Chi | 25.3 / 24.4 | 1.3 / 1.4 | 22.7 / 30.9 | 7.5 / 7.4 | 16.7 / 14.4 | 17.0 / 17.0 | 724.7 / 777.3 | 71.8 / 105.0 / 109.0 |
+
+| Variant | New images transferred in traced range (kB) | Image decode work (ms) | Named GPU work (ms) | Renderer-reported scroll long tasks |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 335.6 / 335.6 | 23.3 / 28.0 | 28.9 / 27.6 | 0.0 / 0.0 |
+| Phi | 335.6 / 335.6 | 19.5 / 20.7 | 95.4 / 101.0 | 0.0 / 0.0 |
+| Chi | 210.9 / 210.9 | 12.6 / 12.3 | 73.6 / 96.4 | 0.0 / 0.0 |
+
+Chi’s warm visible-poster p95 meets the 140 ms target. The combined p95 was 131.8 ms versus 144.5 ms for Phi and 108.1 ms for stock. Chi’s warm median was about 26% above stock, so the preferred 10% overhead budget remains open. The cached scroll range reached 16.8 ms p95. First-range and cold-image scrolling still exceed 20 ms p95. The CSS optimization removes the repeated perforation gradient from the tall wrapped grid and draws the sleeve reflection only during interaction.
+
+Chi’s largest untraced shelf interval was 66.6 ms. Its expanded image traces peaked below 34 ms, while one cached trace reached 50 ms. The image traces saw native image decodes, style recalculation, raster, compositor commits and GPU work in the same range. Trace overlap is evidence of work, with limited attribution for wall-clock gaps. The untraced 66.6 ms interval cannot be assigned to a particular task. No Chi scroll sample reached 100 ms. A 50.1 ms Details interval occurred in the first RC pass, with a 16.8 ms p95 across both passes.
+
+The live catalog audit measured separate HTTPS metadata responses using the scoped production viewer. It includes the real 983.1 ms outlier. That response timing excludes CSS and client painting. [Scoped live catalog review](LIVE_CHI_RELEASE_CANDIDATE.md#live-catalog-and-local-fixture-boundaries)
+
+### Carousel, gesture and resource follow-up
+
+The carousel regression used the actual native previous and next machinery at 1180 × 860. The rail moved to three measured slots in a 25-case row. The first, middle and last lifted cases retained 4 px of top clearance. The last case had 20 px on its right. The two carousel movements measured 33.4 and 33.3 ms p95. The three resting-to-hover samples measured 16.7–16.8 ms p95.
+
+The optional cartoon gesture measured 16.8 ms p95 across 64 frame intervals, with a 66.7 ms worst interval. Disc rotation measured 16.7 ms p95 across 102 intervals and a 16.8 ms worst interval. The Chrome process sample covering hover through Details recorded 2.193 renderer CPU seconds, 1.190 GPU CPU seconds and .237 browser CPU seconds. These are process CPU-time counters over the test window. A separate ten-navigation sample measured 33.9 MB after forced collection at baseline and 35.4 MB after collection at the end. This short sample leaves long-session retention open.
+
+The cached trace's 50 ms gap included 13.36 ms of style update and a largest observed renderer task of 16.42 ms. The new-image traces had a largest style event of 13.79 ms overlapping a 33.4 ms interval. The instrumentation leaves time outside those events unattributed. The carousel-clearance and overlay-exclusion checks ran separately after the matched wrapped-grid measurements.
+
+A fresh Chromium context loaded 16.5 kB of compressed CSS and 142.0 kB of total theme transfer on Home with four category types present. The catalog journey transferred 146.2 kB of theme resources including the liner, tray and rear sleeve. Subsequent reads of those decorations transferred zero bytes over the wire. The gesture sprite is optional and comprised 13,484 bytes uncompressed as a WebP. These resource observations came from the hosted RC before the final carousel clearance and hand guard. The final asset bytes match the release distribution.

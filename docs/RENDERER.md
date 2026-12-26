@@ -136,3 +136,11 @@ Phi shares one shell depth between the resting front, rear, left spine, opening 
 One registered CSS progress value drives the complete turn, hinge and lift. Timing is partitioned into approximately 2.4 seconds of turn, 0.9 seconds of hinge motion and 0.6 seconds of lift. The closed rear has its own molded surface, and the printed front is the original Jellyfin image. Exit runs the same clock backwards with a slower first segment for disc reseating and a shorter final turn. Pointer and focus changes can reverse the transition from its current pose. The motion clock controls geometry. Disc angle is decorative and its movement attenuates as the disc reseats.
 
 The experimental hand is an isolated still animated by CSS. It uses pointer dwell to keep incidental traversal quiet, leaves native pointer targets exposed, and exists only in its optional stylesheet. [Native CSS presets](NATIVE_CSS.md#choose-a-case-or-animation)
+
+## Live Chi release-candidate surfaces
+
+The resting wrapped wall paints one repeating shelf profile. The shallow resting case keeps its molded return, shallow angle and contact shadow. Interaction adds sleeve sheen and deeper folded planes. The same scope leaves cast and mixed media on their native geometry. Standard desktop case margins are about 4.35% of the viewport, and the carousel extends across the full deck.
+
+The closed back uses an original printed sleeve. Case planes share shell depth and overlap at molded corners. Blu-ray uses a shorter translucent blue crown. A refined seam and finger-access recess frame the optical disc. The existing motion clock still turns before opening and seats the disc before closing.
+
+The optional cartoon sprite attaches to the native moving case overlay. The same parent carries the case, thumb and sleeve through the brief grip. The overlay retains its real click targets. [Animation presets and setup](NATIVE_CSS.md#choose-a-case-or-animation)
