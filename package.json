@@ -15,7 +15,8 @@
     "cover:materials": "node --experimental-strip-types cover-engine/build-static-materials.ts",
     "cover:prepare": "node --experimental-strip-types cover-engine/offline-packaging.ts",
     "cover:reference": "node --experimental-strip-types cover-engine/reference-eval.ts",
-    "cover:bench": "node --experimental-strip-types cover-engine/bench.ts"
+    "cover:bench": "node --experimental-strip-types cover-engine/bench.ts",
+    "cover:release-assets": "node --experimental-strip-types cover-engine/build-release-materials.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

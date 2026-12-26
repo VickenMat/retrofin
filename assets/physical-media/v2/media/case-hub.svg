@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 176 176" width="176" height="176">
+    <defs><linearGradient id="hub" x2="100%" y2="100%"><stop offset="0" stop-color="#8c969d"/><stop offset="0.32" stop-color="#495660"/><stop offset="0.64" stop-color="#17222a"/><stop offset="1" stop-color="#62727a"/></linearGradient></defs>
+    <circle cx="88" cy="88" r="79" fill="#0e151b" stroke="#131e25" stroke-width="5"/>
+    <circle cx="88" cy="88" r="67" fill="url(#hub)" stroke="#798892" stroke-opacity=".55" stroke-width="3"/>
+    <circle cx="88" cy="88" r="48" fill="#1a2229" stroke="#10171c" stroke-width="5"/>
+    <path d="M64 42l24 12 23-12 15 14-9 24 21 14-5 20-25 4-6 26H79l-7-26-25-4-5-20 22-14-10-24z" fill="url(#hub)" stroke="#89989e" stroke-opacity=".64" stroke-width="3"/>
+    <circle cx="88" cy="88" r="19" fill="#323d45" stroke="#9aa3a4" stroke-opacity=".47" stroke-width="3"/></svg>

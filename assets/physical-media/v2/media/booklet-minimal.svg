@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 428 598" width="428" height="598">
+    <defs><linearGradient id="page" x2="100%" y2="100%"><stop offset="0" stop-color="#b5aaa0"/><stop offset="0.055" stop-color="#ece5d8"/><stop offset="0.39" stop-color="#ece5d8"/><stop offset="0.89" stop-color="#ece5d8"/><stop offset="1" stop-color="#b5aaa0"/></linearGradient></defs>
+    <path d="M6 4h406l10 11v568l-10 10H6Z" fill="#b5aaa0"/>
+    <rect x="7" y="4" width="412" height="583" rx="5" fill="url(#page)"/>
+    <rect x="17" y="16" width="394" height="559" fill="none" stroke="#b5aaa0" opacity=".73"/>
+
+   <rect x="54" y="123" width="320" height="244" fill="#b6b4a0" opacity=".59"/>
+   <circle cx="214" cy="245" r="85" fill="none" stroke="#4f5a5a" stroke-width="2"/>
+   <circle cx="214" cy="245" r="35" fill="#4f5a5a" opacity=".57"/>
+   <path d="M51 424h326m-275 14h224" stroke="#4f5a5a" stroke-width="2"/>
+    <path d="M12 24v542m11-540v538" stroke="#b5aaa0" opacity=".33"/></svg>

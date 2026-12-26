@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 82" width="192" height="82">
+    <defs><linearGradient id="latch" x2="100%" y2="100%"><stop offset="0" stop-color="#777f84"/><stop offset="0.24" stop-color="#465058"/><stop offset="0.66" stop-color="#20282d"/><stop offset="1" stop-color="#13191d"/></linearGradient></defs>
+    <path d="M8 50V22Q8 12 22 12h148q14 0 14 10v28l-22 17H30Z" fill="url(#latch)" stroke="#101417" stroke-width="4"/>
+    <path d="M38 49V29q0-8 8-8h101q9 0 9 8v20l-15 12H53Z" fill="#12181e" stroke="#777f84" stroke-width="2"/>
+    <path d="M52 29h86l11 14-13 12H56L44 43Z" fill="url(#latch)" stroke="#11191d" stroke-width="2"/>
+    <path d="M62 37h69m-64 6h58m-52 6h47" stroke="#8e9798" stroke-opacity=".5" stroke-width="2"/></svg>

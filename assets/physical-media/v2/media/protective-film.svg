@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 676" width="480" height="676">
+  <defs><linearGradient id="film" x2="100%" y2="27%"><stop offset="0" stop-color="#e9fbff" stop-opacity="0"/><stop offset="0.2" stop-color="#e9fbff" stop-opacity="0.04"/><stop offset="0.48" stop-color="#eefcff" stop-opacity="0.18"/><stop offset="0.56" stop-color="#effdff" stop-opacity="0.03"/><stop offset="1" stop-color="#e9fbff" stop-opacity="0"/></linearGradient></defs>
+  <rect x="4" y="3" width="472" height="669" rx="17" fill="url(#film)" stroke="#d9fbff" stroke-opacity=".36" stroke-width="2"/>
+  <path d="M13 22q0-10 11-10h392l39 30 10 17M467 640q0 20-21 21H45" fill="none" stroke="#f0ffff" stroke-opacity=".45" stroke-width="2"/>
+  <path d="M417 12l10 42 30-11" fill="#eaffff" fill-opacity=".17" stroke="#e5fbff" stroke-opacity=".22"/>
+  <path d="M23 632c91 4 173-9 246-8" fill="none" stroke="#a5d1db" stroke-opacity=".18"/></svg>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RetroFin CSS image techniques</title>
+  <link rel="stylesheet" href="compact.css">
+  <style>
+    :root {color-scheme:dark;background:#181715;color:#f2e7d5;font:16px/1.5 system-ui,sans-serif;--panel:#25221e}
+    body {max-width:960px;margin:auto;padding:clamp(1rem,5vw,3rem)}
+    h1,h2 {font-family:Georgia,serif;font-weight:400;margin:0}
+    h1 {font-size:clamp(2rem,5vw,3.6rem)}
+    h2 {font-size:1.2rem}
+    p,figcaption {color:#d2c4ac}
+    figure {margin:0;padding:.8rem;background:var(--panel);border:1px solid #625647;min-width:0}
+    figcaption {padding:.55rem 0 0}
+    .cases {display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr));gap:.8rem}
+    .well {display:grid;place-items:center;aspect-ratio:1;background:#181e22;margin:.4rem 0}
+    .box {display:block;width:65%;aspect-ratio:4/5;object-fit:cover;background-position:center;background-size:cover}
+    .clip-poster {clip-path:inset(0 round 9%);object-position:center}
+    .same-source {position:relative;width:58%;opacity:.95;background-image:url("media/booklet-cinematic.webp")}
+    .same-source::after {content:"";position:absolute;inset:15% -24% auto auto;width:80%;aspect-ratio:1;background-image:inherit;background-size:cover;background-position:center;border:1px solid #d4b572;border-radius:50%}
+    .cut {width:76%;aspect-ratio:1;background:url("media/booklet-cinematic.webp") center / cover;clip-path:circle(48%)}
+    @supports (mask-image:radial-gradient(circle,#000,#fff)) {
+      .cut {mask-image:radial-gradient(circle closest-side,transparent 0 12%,#0007 13% 20%,#000 22%)}
+    }
+    .logo {width:80%;height:auto;filter:drop-shadow(0 4px 5px #0009);object-fit:contain}
+    .mint {width:76%;aspect-ratio:1;background:var(--rf-media-disc-silver,none) center / contain no-repeat}
+  </style>
+</head>
+<body>
+  <h1>Native artwork, styled in place</h1>
+  <p>The examples use local generic images in the same element patterns that Jellyfin Web exposes.</p>
+  <div class="cases">
+    <figure><h2>Poster crop</h2><div class="well"><img class="box clip-poster" src="media/booklet-cinematic.webp" alt="Original geometric landscape cropped to a rounded rectangle"></div><figcaption>Clip or resize the existing image element.</figcaption></figure>
+    <figure><h2>Shared background</h2><div class="well"><div class="box same-source" role="img" aria-label="A crop duplicating the background of its own image box"></div></div><figcaption>A pseudo-element inherits the image from its own originating element.</figcaption></figure>
+    <figure><h2>Masked crop</h2><div class="well"><div class="cut" role="img" aria-label="Landscape clipped to a disc with a transparent hub"></div></div><figcaption>A clip shapes the edge. An alpha mask clears the hub.</figcaption></figure>
+    <figure><h2>Logo in place</h2><div class="well"><img class="logo" src="media/booklet-minimal.svg" alt="A geometric mark with a dark drop shadow"></div><figcaption>Size or shade the existing source without changing its URL.</figcaption></figure>
+    <figure><h2>Explicit texture</h2><div class="well"><div class="mint" role="img" aria-label="Reflective silver disc chosen from the static CSS bundle"></div></div><figcaption>A custom property carries a URL when the stylesheet supplies it explicitly.</figcaption></figure>
+  </div>
+</body>
+</html>

@@ -1,0 +1,747 @@
+{
+  "version": 2,
+  "license": "CC0-1.0",
+  "styles": [
+    {
+      "file": "compact.css",
+      "bytes": 44325,
+      "gzipBytes": 29643
+    },
+    {
+      "file": "variants.css",
+      "bytes": 82301,
+      "gzipBytes": 49154
+    },
+    {
+      "file": "hand-inline.css",
+      "bytes": 20036,
+      "gzipBytes": 3882
+    },
+    {
+      "file": "urls.css",
+      "bytes": 2433,
+      "gzipBytes": 526
+    }
+  ],
+  "items": [
+    {
+      "name": "dvd-shell",
+      "label": "Charcoal molded DVD plastic",
+      "token": "--rf-media-dvd-shell",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/dvd-shell.webp",
+        "bytes": 1056,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "bluray-shell",
+      "label": "Cobalt Blu-ray plastic",
+      "token": "--rf-media-bluray-shell",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/bluray-shell.webp",
+        "bytes": 1204,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "uhd-shell",
+      "label": "Smoked UHD plastic",
+      "token": "--rf-media-uhd-shell",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/uhd-shell.webp",
+        "bytes": 916,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "steelbook",
+      "label": "Brushed steel",
+      "token": "--rf-media-steelbook",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/steelbook.webp",
+        "bytes": 1576,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "vhs-shell",
+      "label": "Grained VHS shell",
+      "token": "--rf-media-vhs-shell",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/vhs-shell.webp",
+        "bytes": 962,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "collector-board",
+      "label": "Cloth-bound collector board",
+      "token": "--rf-media-collector-board",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/collector-board.webp",
+        "bytes": 1784,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "shelf-oak",
+      "label": "Dark quarter-sawn shelf",
+      "token": "--rf-media-shelf-oak",
+      "category": "tile",
+      "default": true,
+      "compact": {
+        "file": "media/shelf-oak.webp",
+        "bytes": 4028,
+        "width": 96,
+        "height": 96,
+        "alpha": false
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "molded-tray",
+      "label": "Molded keep-case tray",
+      "token": "--rf-media-molded-tray",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/molded-tray.webp",
+        "bytes": 3808,
+        "width": 261,
+        "height": 368,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/molded-tray-detail.webp",
+        "bytes": 8868,
+        "width": 525,
+        "height": 740
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "case-hinge",
+      "label": "Molded hinge channel",
+      "token": "--rf-media-case-hinge",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/case-hinge.webp",
+        "bytes": 862,
+        "width": 34,
+        "height": 338,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/case-hinge-detail.webp",
+        "bytes": 1610,
+        "width": 68,
+        "height": 676
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "translucent-blue",
+      "label": "Translucent cobalt case",
+      "token": "--rf-media-translucent-blue",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/translucent-blue.webp",
+        "bytes": 15584,
+        "width": 250,
+        "height": 352,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/translucent-blue-detail.webp",
+        "bytes": 39512,
+        "width": 500,
+        "height": 704
+      },
+      "vector": "media/translucent-blue.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "transparent-shell",
+      "label": "Clear molded shell",
+      "token": "--rf-media-transparent-shell",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/transparent-shell.webp",
+        "bytes": 18592,
+        "width": 250,
+        "height": 352,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/transparent-shell-detail.webp",
+        "bytes": 46114,
+        "width": 500,
+        "height": 704
+      },
+      "vector": "media/transparent-shell.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "case-hub",
+      "label": "Molded spindle hub",
+      "token": "--rf-media-case-hub",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/case-hub.webp",
+        "bytes": 2698,
+        "width": 128,
+        "height": 128,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/case-hub-detail.webp",
+        "bytes": 3844,
+        "width": 176,
+        "height": 176
+      },
+      "vector": "media/case-hub.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "case-latch",
+      "label": "Snap latch and molded catch",
+      "token": "--rf-media-case-latch",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/case-latch.webp",
+        "bytes": 998,
+        "width": 160,
+        "height": 68,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/case-latch-detail.webp",
+        "bytes": 1478,
+        "width": 256,
+        "height": 109
+      },
+      "vector": "media/case-latch.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "rounded-corner",
+      "label": "Rounded corner and welded seam",
+      "token": "--rf-media-rounded-corner",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/rounded-corner.webp",
+        "bytes": 946,
+        "width": 112,
+        "height": 112,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/rounded-corner-detail.webp",
+        "bytes": 1448,
+        "width": 168,
+        "height": 168
+      },
+      "vector": "media/rounded-corner.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "case-edge",
+      "label": "Top or bottom exposed shell edge",
+      "token": "--rf-media-case-edge",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/case-edge.webp",
+        "bytes": 768,
+        "width": 312,
+        "height": 49,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/case-edge-detail.webp",
+        "bytes": 1202,
+        "width": 528,
+        "height": 83
+      },
+      "vector": "media/case-edge.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "booklet-clip",
+      "label": "Spring clip for paper inserts",
+      "token": "--rf-media-booklet-clip",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/booklet-clip.webp",
+        "bytes": 1070,
+        "width": 66,
+        "height": 126,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/booklet-clip-detail.webp",
+        "bytes": 1576,
+        "width": 100,
+        "height": 192
+      },
+      "vector": "media/booklet-clip.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "paper-sleeve",
+      "label": "Folded matte paper sleeve",
+      "token": "--rf-media-paper-sleeve",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/paper-sleeve.webp",
+        "bytes": 1546,
+        "width": 240,
+        "height": 336,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/paper-sleeve-detail.webp",
+        "bytes": 3484,
+        "width": 481,
+        "height": 672
+      },
+      "vector": "media/paper-sleeve.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "protective-film",
+      "label": "Clear protective sleeve film",
+      "token": "--rf-media-protective-film",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/protective-film.webp",
+        "bytes": 14182,
+        "width": 204,
+        "height": 288,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/protective-film-detail.webp",
+        "bytes": 30786,
+        "width": 364,
+        "height": 512
+      },
+      "vector": "media/protective-film.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "disc-silver",
+      "label": "Reflective silver disc",
+      "token": "--rf-media-disc-silver",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/disc-silver.webp",
+        "bytes": 11006,
+        "width": 352,
+        "height": 352,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/disc-silver-detail.webp",
+        "bytes": 28838,
+        "width": 704,
+        "height": 704
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "disc-iridescent",
+      "label": "Subtle iridescent disc",
+      "token": "--rf-media-disc-iridescent",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/disc-iridescent.webp",
+        "bytes": 10194,
+        "width": 320,
+        "height": 320,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/disc-iridescent-detail.webp",
+        "bytes": 19722,
+        "width": 512,
+        "height": 512
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "disc-rental",
+      "label": "Decorative rental-store disc",
+      "token": "--rf-media-disc-rental",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/disc-rental.webp",
+        "bytes": 12148,
+        "width": 320,
+        "height": 320,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/disc-rental-detail.webp",
+        "bytes": 23384,
+        "width": 512,
+        "height": 512
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "disc-minimal",
+      "label": "Minimalist printed disc",
+      "token": "--rf-media-disc-minimal",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/disc-minimal.webp",
+        "bytes": 13358,
+        "width": 320,
+        "height": 320,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/disc-minimal-detail.webp",
+        "bytes": 25372,
+        "width": 512,
+        "height": 512
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "disc-collector",
+      "label": "Premium collector disc",
+      "token": "--rf-media-disc-collector",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/disc-collector.webp",
+        "bytes": 16178,
+        "width": 320,
+        "height": 320,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/disc-collector-detail.webp",
+        "bytes": 31402,
+        "width": 512,
+        "height": 512
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "booklet-classic",
+      "label": "Classic cream rental booklet",
+      "token": "--rf-media-booklet-classic",
+      "category": "overlay",
+      "default": true,
+      "compact": {
+        "file": "media/booklet-classic.webp",
+        "bytes": 1902,
+        "width": 251,
+        "height": 350,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/booklet-classic-detail.webp",
+        "bytes": 3792,
+        "width": 481,
+        "height": 672
+      },
+      "vector": "media/booklet-classic.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "booklet-cinematic",
+      "label": "Cinematic booklet insert",
+      "token": "--rf-media-booklet-cinematic",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/booklet-cinematic.webp",
+        "bytes": 2402,
+        "width": 251,
+        "height": 350,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/booklet-cinematic-detail.webp",
+        "bytes": 4758,
+        "width": 481,
+        "height": 672
+      },
+      "embeddedFormat": "webp",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "booklet-collector",
+      "label": "Collector booklet",
+      "token": "--rf-media-booklet-collector",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/booklet-collector.webp",
+        "bytes": 2654,
+        "width": 251,
+        "height": 350,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/booklet-collector-detail.webp",
+        "bytes": 5818,
+        "width": 481,
+        "height": 672
+      },
+      "vector": "media/booklet-collector.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    },
+    {
+      "name": "booklet-minimal",
+      "label": "Minimal printed liner",
+      "token": "--rf-media-booklet-minimal",
+      "category": "overlay",
+      "default": false,
+      "compact": {
+        "file": "media/booklet-minimal.webp",
+        "bytes": 2034,
+        "width": 251,
+        "height": 350,
+        "alpha": true
+      },
+      "detail": {
+        "file": "media/booklet-minimal-detail.webp",
+        "bytes": 4268,
+        "width": 481,
+        "height": 672
+      },
+      "vector": "media/booklet-minimal.svg",
+      "embeddedFormat": "svg+xml",
+      "license": "CC0-1.0",
+      "origin": "Original geometric artwork. Generated from the Cover Engine material recipes."
+    }
+  ],
+  "hand": {
+    "width": 510,
+    "height": 324,
+    "anchorX": 153,
+    "anchorY": 123,
+    "colors": {
+      "ink": "#281b1a",
+      "skin": "#f1ac38",
+      "shade": "#d47921",
+      "highlight": "#ffcf62",
+      "sleeve": "#b92d36",
+      "sleeveShadow": "#8d222b",
+      "stripe": "#f3e1b7",
+      "cuff": "#a32932"
+    },
+    "poses": [
+      {
+        "name": "approach",
+        "files": [
+          {
+            "layer": "whole",
+            "file": "hand/approach.svg",
+            "bytes": 2985
+          },
+          {
+            "layer": "front",
+            "file": "hand/approach-front.svg",
+            "bytes": 2495
+          },
+          {
+            "layer": "rear",
+            "file": "hand/approach-rear.svg",
+            "bytes": 640
+          }
+        ],
+        "license": "CC0-1.0",
+        "origin": "Original vector pose drawn for RetroFin. Palette and costume follow the supplied style specification."
+      },
+      {
+        "name": "open",
+        "files": [
+          {
+            "layer": "whole",
+            "file": "hand/open.svg",
+            "bytes": 2951
+          },
+          {
+            "layer": "front",
+            "file": "hand/open-front.svg",
+            "bytes": 2439
+          },
+          {
+            "layer": "rear",
+            "file": "hand/open-rear.svg",
+            "bytes": 606
+          }
+        ],
+        "license": "CC0-1.0",
+        "origin": "Original vector pose drawn for RetroFin. Palette and costume follow the supplied style specification."
+      },
+      {
+        "name": "closed",
+        "files": [
+          {
+            "layer": "whole",
+            "file": "hand/closed.svg",
+            "bytes": 2918
+          },
+          {
+            "layer": "front",
+            "file": "hand/closed-front.svg",
+            "bytes": 2422
+          },
+          {
+            "layer": "rear",
+            "file": "hand/closed-rear.svg",
+            "bytes": 590
+          }
+        ],
+        "license": "CC0-1.0",
+        "origin": "Original vector pose drawn for RetroFin. Palette and costume follow the supplied style specification."
+      },
+      {
+        "name": "lift",
+        "files": [
+          {
+            "layer": "whole",
+            "file": "hand/lift.svg",
+            "bytes": 2974
+          },
+          {
+            "layer": "front",
+            "file": "hand/lift-front.svg",
+            "bytes": 2478
+          },
+          {
+            "layer": "rear",
+            "file": "hand/lift-rear.svg",
+            "bytes": 646
+          }
+        ],
+        "license": "CC0-1.0",
+        "origin": "Original vector pose drawn for RetroFin. Palette and costume follow the supplied style specification."
+      },
+      {
+        "name": "retract",
+        "files": [
+          {
+            "layer": "whole",
+            "file": "hand/retract.svg",
+            "bytes": 2943
+          },
+          {
+            "layer": "front",
+            "file": "hand/retract-front.svg",
+            "bytes": 2476
+          },
+          {
+            "layer": "rear",
+            "file": "hand/retract-rear.svg",
+            "bytes": 615
+          }
+        ],
+        "license": "CC0-1.0",
+        "origin": "Original vector pose drawn for RetroFin. Palette and costume follow the supplied style specification."
+      }
+    ]
+  }
+}
