@@ -1,3 +1,4 @@
+import {loginNativeFixture} from './native-review-login.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -5,10 +6,10 @@ import {chromium,firefox,webkit} from '@playwright/test';
 import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:5186';
-const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'sigma';
-const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
+const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'tau';
+const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
-const marker = {sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
+const marker = {tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
 const browserType = {chrome:chromium,firefox,webkit}[engine];
 assert.ok(marker !== undefined && browserType);
 const expectedFixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -37,14 +38,7 @@ const evidence = `${mode}-${engine}-native`;
 const save = tag => page.screenshot({path:join(output,`${evidence}-${tag}.png`)});
 
 async function login() {
-  await page.goto(`${origin}/web/index.html`);
-  const username = page.locator('#txtManualName');
-  try { await username.waitFor({timeout:2200}); }
-  catch { await page.getByRole('button',{name:/manual login/i}).click(); }
-  await username.fill('fixture-viewer');
-  await page.locator('#txtManualPassword').fill('fixture-password');
-  await page.getByRole('button',{name:'Sign In',exact:true}).click();
-  await page.locator('.homeSectionsContainer:visible').waitFor();
+  await loginNativeFixture(page, origin);
 }
 async function openTitle(item) {
   await page.evaluate(()=>{ location.hash='/search'; });

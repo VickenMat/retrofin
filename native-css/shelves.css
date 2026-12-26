@@ -18,11 +18,11 @@
 /* Shelf fronts span the room. Case clearance and the native alphabetical
    directory reserve space within that width. */
 :where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) {
-  --rf-shelf-start: calc(max(var(--rf-shelf-inset),env(safe-area-inset-left)) + var(--rf-directory-space,0px));
+  --rf-shelf-start: max(var(--rf-shelf-inset),env(safe-area-inset-left),calc(var(--rf-directory-space,0px) + .7rem));
   --rf-shelf-end: max(var(--rf-shelf-inset),env(safe-area-inset-right));
 }
 :where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right) {
-  --rf-directory-space: clamp(1.85rem,3.1vw,2.85rem);
+  --rf-directory-space: 2.25rem;
 }
 :is(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) .alphaPicker-fixed-right {
   inset-inline: max(.25rem,env(safe-area-inset-left)) auto;
@@ -68,8 +68,8 @@
   :has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:has(.scrollSlider > .card:not(:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])))),
   :has(.scrollSlider > .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard)):not(:has(.scrollSlider > .card:not([data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard))))
 ) {
-  --rf-rail-width: var(--rf-carousel-width,calc((100cqw - var(--rf-shelf-start) - (var(--rf-columns) - 1) * var(--rf-case-gap) - var(--rf-rail-tail)) / var(--rf-columns)));
-  --rf-rail-tail: max(.55rem,var(--rf-case-edge));
+  --rf-rail-width: var(--rf-carousel-width,calc((100cqw - var(--rf-shelf-start) - var(--rf-shelf-end) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns)));
+  --rf-rail-tail: max(.66rem,var(--rf-case-edge));
   --rf-rail-ratio: var(--rf-case-height);
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -111,6 +111,7 @@
     scroll-padding-inline: var(--rf-shelf-start) var(--rf-shelf-end);
     scroll-snap-type: x proximity;
     max-inline-size: 100%;
+    margin-inline-end: max(0px,calc(var(--rf-shelf-end) - var(--rf-rail-tail)));
   }
   & .scrollSlider {
     box-sizing: border-box;
@@ -226,11 +227,12 @@
     padding-block: 0;
   }
 }
-@media (max-width:90rem) { :root { --rf-columns: 6; } }
+@media (max-width:97rem) { :root { --rf-columns: 7; } }
+@media (max-width:85rem) { :root { --rf-columns: 6; } }
 @media (max-width:74rem) { :root { --rf-columns: 5; } }
 @media (max-width:60rem) { :root { --rf-columns: 4; } }
 @media (max-width:46rem) { :root { --rf-columns: 3; } }
 @media (max-width:31rem) { :root { --rf-columns: 2; } }
-@media (min-width:112rem) { :root { --rf-columns: 8; } }
+@media (min-width:115rem) { :root { --rf-columns: 9; } }
 @media (min-width:139rem) { :root { --rf-columns: 10; } }
 @media (min-width:170rem) { :root { --rf-columns: 12; } }

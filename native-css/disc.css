@@ -12,7 +12,7 @@
 /* Jellyfin's playable portrait hero has no interactive element of its own.
    The picture column and the existing keyboard-visible actions are the triggers. */
 html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .btnPlay:not(.hide)):not(:has(.mainDetailButtons .btnShuffle:not(.hide))):has(.detailImageContainer.hide-mobile .portraitCard) {
-  --rf-hero-face: clamp(8.8rem,18.3vw,21.25rem);
+  --rf-hero-face: clamp(8.8rem,18.8vw,21.25rem);
   --rf-detail-width: calc(var(--rf-detail-column) * 100%);
   --rf-case-open: 0;
   --rf-hero-clearance: clamp(1.8rem,3.5vw,3.6rem);
@@ -45,7 +45,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.51));
     --rf-case-progress: var(--rf-case-open);
     --rf-turn-progress: var(--rf-case-turn,0);
-    --rf-case-yaw: calc(-17deg - 360deg * var(--rf-turn-progress));
+    --rf-case-yaw: calc(-14deg - 360deg * var(--rf-turn-progress));
     --rf-opening: clamp(0,calc(var(--rf-case-progress) / .66),1);
     --rf-disc-release: clamp(0,calc((var(--rf-case-progress) - .66) / .34),1);
     --rf-lid-y: calc(147 * var(--rf-opening) * var(--rf-opening) * (3 - 2 * var(--rf-opening)));
@@ -53,8 +53,6 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-lid-reverse: clamp(0,calc((var(--rf-lid-y) - 73) / 5),1);
     --rf-rear-visible: clamp(0,calc(-14 * cos(var(--rf-case-yaw))),1);
     --rf-rim-light: color-mix(in srgb,var(--rf-plastic-light),#a7a08d 9%);
-    --rf-shell-material: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-rim-light) 18%,
-      var(--rf-plastic) 48%,var(--rf-case-seam) 54% 57%,var(--rf-plastic-light) 65%,var(--rf-plastic-side));
     --rf-side-width: var(--rf-sleeve-depth);
     --rf-side-transform: rotateY(90deg);
     --rf-side-clip: none;
@@ -82,16 +80,14 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     /* The shelf transform transition would otherwise chase every hinge frame. */
     transition: none;
     transform-style: preserve-3d;
-    background:
-      var(--rf-material-foil),
-      linear-gradient(144deg,var(--rf-plastic-light),var(--rf-plastic) 13% 84%,var(--rf-plastic-side));
+    background: var(--rf-material-foil),var(--rf-shell-face);
     box-shadow: inset 0 0 0 1px var(--rf-plastic-edge),inset 1px 1px var(--rf-case-bevel),
       inset -2px -2px #070805b5,.12rem .16rem .24rem -.12rem #060604a8;
     &::before {
-      background: radial-gradient(ellipse 95% 12% at 92% 50%,var(--rf-case-seam) 32%,transparent 70%),var(--rf-shell-material);
+      background: var(--rf-case-latch),var(--rf-shell-return);
     }
     &::after {
-      background: linear-gradient(0deg,var(--rf-plastic-side),var(--rf-plastic-light) 31%,var(--rf-plastic) 55%,var(--rf-plastic-edge));
+      background: var(--rf-shell-cap);
     }
   }
   & .detailImageContainer.hide-mobile .portraitCard .cardImageContainer {
@@ -107,6 +103,14 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     background-position: center;
     transform: translateZ(1px);
     backface-visibility: hidden;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard .cardImageContainer::after {
+    content: "";
+    position: absolute;
+    inset: max(0px,calc(var(--rf-case-shoulder) - var(--rf-case-frame))) 0 0;
+    border-radius: inherit;
+    background: var(--rf-sleeve-sheen),var(--rf-art-front,none) center / contain no-repeat;
+    pointer-events: none;
   }
   /* The native decorative padder and its placeholder supply inner lid and
      molded bottom surfaces, using the same local axis as the cover. */
@@ -140,7 +144,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: inherit;
     border: 1px solid var(--rf-plastic-edge);
     background:
-      url("rf-asset:booklet") 44% 53% / 84% 91% no-repeat,
+      var(--rf-art-insert,url("rf-asset:booklet")) 44% 53% / 84% 91% no-repeat,
       url("rf-asset:tray") center / 100% 100% no-repeat,
       linear-gradient(90deg,var(--rf-plastic-side) 1.6%,var(--rf-rim-light) 2%,transparent 6% 90%,var(--rf-rim-light) 96%,var(--rf-plastic-side) 99%),
       linear-gradient(145deg,var(--rf-plastic-edge),var(--rf-plastic) 35%,var(--rf-plastic-side) 99%);
@@ -154,7 +158,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     height: auto;
     transform-origin: right center;
     transform: rotateY(-90deg);
-    background: var(--rf-shell-material);
+    background: var(--rf-shell-return);
     border-radius: .2rem;
   }
   & .detailImageContainer.hide-mobile .portraitCard .cardPadder > :is(.cardImageIcon,.cardDefaultText) {
@@ -195,21 +199,24 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     z-index: 4;
     opacity: var(--rf-rear-visible);
     transform: translateZ(calc(var(--rf-shell-depth) * -1 - 1px)) rotateY(180deg);
+    padding: var(--rf-case-frame);
     backface-visibility: hidden;
     background:
+      var(--rf-art-rear,none) center / contain no-repeat content-box,
       linear-gradient(130deg,var(--rf-rim-light),var(--rf-plastic) 27% 73%,var(--rf-plastic-edge));
     box-shadow: inset 0 0 0 4px var(--rf-plastic-side),inset 0 0 0 6px var(--rf-plastic-light);
   }
   & .detailImageContainer.hide-mobile .portraitCard::after {
     inset: 1.3% auto 1.3% 0;
-    width: calc(var(--rf-shell-depth) * .68);
+    width: calc(var(--rf-shell-depth) * .72);
     z-index: 3;
     transform: translateX(-49%) translateZ(calc(-.87 * var(--rf-lid-depth))) rotateY(23deg);
-    border-radius: 35% / .26rem;
+    border-radius: 47% / .27rem;
     border-inline: 1px solid var(--rf-plastic-side);
     background:
+      var(--rf-art-spine,none) center / cover no-repeat,
       linear-gradient(180deg,transparent 5%,#0a0b08 5.3% 6%,transparent 6.3% 35%,#0a0b08 35.3% 36%,transparent 36.3% 64%,#0a0b08 64.3% 65%,transparent 65.3% 94%,#0a0b08 94.3% 95%,transparent 95%),
-      linear-gradient(90deg,var(--rf-plastic-side),var(--rf-plastic-light) 39%,var(--rf-plastic) 79%,var(--rf-plastic-side));
+      linear-gradient(90deg,var(--rf-plastic-side),var(--rf-plastic-light) 38%,var(--rf-plastic) 74%,var(--rf-plastic-side));
   }
   /* Fixed back tray. The hub is readable through the disc mask when seated. */
   & .detailImageContainer.hide-mobile .portraitCard > .cardBox::after {
@@ -219,9 +226,10 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: var(--rf-case-radius);
     border: 1px solid var(--rf-plastic-edge);
     background:
-      radial-gradient(circle closest-side,#5d605a 0 2.7%,#12130f 3.2% 4.5%,#484c46 5.2% 7.5%,#262925 8.6% 11.2%,#5f625a 11.8% 12.6%,#11120f 13.3% 15%,transparent 17%),
+      radial-gradient(circle closest-side,#777b73 0 2.8%,#131410 3.3% 5%,#464943 5.4% 7.9%,#282b29 8.6% 11%,#5f655c 11.5% 12.8%,#131512 13.4% 15%,transparent 17%),
+      radial-gradient(ellipse 8% 10% at 96% 50%,#050606 46%,var(--rf-rim-light) 61%,transparent 75%),
+      radial-gradient(ellipse 9% 6% at 50% 92%,#070807 56%,var(--rf-rim-light) 68%,transparent 81%),
       url("rf-asset:tray") center / 100% 100% no-repeat,
-      radial-gradient(ellipse 6% 11% at 96.5% 50%,var(--rf-plastic-side) 56%,var(--rf-plastic-light) 68%,transparent 77%),
       radial-gradient(circle closest-side,#101310 0 88.7%,#070906 89.5% 91%,#4b4c43 91.5% 92.7%,#141611 94.2% 95%,#55574c 95.6% 96.3%,transparent 97%),
       linear-gradient(120deg,var(--rf-plastic-edge),var(--rf-plastic) 60%,var(--rf-plastic-side));
     box-shadow: inset 0 0 0 3px var(--rf-plastic-side),inset 0 0 0 4px var(--rf-rim-light),
@@ -234,16 +242,18 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     left: calc((1 - var(--rf-disc-scale)) * 50%);
     width: calc(100% * var(--rf-disc-scale));
     aspect-ratio: 1;
-    border: 1px solid #c8cac1;
+    border: 1px solid #b9bdb7;
+    visibility: var(--rf-optical-visibility,visible);
     border-radius: 50%;
     background:
       radial-gradient(circle closest-side,transparent 0 12%,#eef1e469 12.5% 14%,#60716c78 14.5% 16%,#e2ebdb78 16.5% 18%,#777e6a6b 18.5% 21%,transparent 22% 94%,#b9c1b387 95% 96%,#ebece17b 98%),
       repeating-radial-gradient(circle,transparent 0 2.1px,#e4eadb14 2.2px 2.6px,transparent 2.7px 4.6px),
       linear-gradient(145deg,#f4edd03a,transparent 32% 72%,#303a3b28),
+      var(--rf-art-disc,none) center / cover no-repeat,
       conic-gradient(from -35deg,#919e99,#bfc4bc 38deg,#d2d6bb 64deg,#a8bcb0 90deg,#9ca5b2 110deg,#b3aebb 128deg,#bfc4b4 163deg,#929e9b 194deg,#c1c8b9 232deg,#b9b7c3 260deg,#8b9d9a 285deg,#bdc3b3 319deg,#919e99);
     /* 15 mm bore plus a partly transparent inner substrate on a 120 mm disc. */
     mask-image: radial-gradient(circle closest-side,transparent 12.25%,#000a 12.75% 18.5%,#000 21.4% 99%,transparent 100%);
-    box-shadow: inset 0 -1.5px #575c58, inset 0 1px #e2e1ce96;
+    box-shadow: inset 0 -2px #4d544bc7,inset 0 1px #efeee197,0 1px 1px #171a16ad;
     backface-visibility: hidden;
     transform: translateZ(calc(var(--rf-shell-depth) * -.81));
     translate:

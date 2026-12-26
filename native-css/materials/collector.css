@@ -6,7 +6,9 @@
   --rf-format-mark: "";
   --rf-hero-header-scale: 0.85;
   --rf-hero-inset-scale: 1.25;
-  --rf-case-height: 1.4074;
+  --rf-case-height: 1.36;
+  --rf-case-latch: none;
+  --rf-material-foil: repeating-linear-gradient(178deg,#eeddad19 0 1px,transparent 1px 4px);
   --rf-case-thickness: .205;
   --rf-case-radius: .24rem;
   --rf-case-edge: clamp(.45rem,.9vw,.78rem);

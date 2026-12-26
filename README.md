@@ -17,7 +17,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Sigma, open native Jellyfin at http://127.0.0.1:5186/. Choose **Movies → Orchard Signal** to review the case, native movie metadata, cast and related shelf. Open the Movies view selector for Genres, or choose **Sort → Name** for the alphabetical wall. Hover the case stage or Tab to a native Details action to open it. Move away to reseat the disc and close the lid. Port 5175 is the enhanced visual reference and port 5176 is the earlier Lambda CSS fixture. [Custom CSS installation and local review](docs/NATIVE_CSS.md) · [Optional enhanced deployment](docs/JELLYFIN_INSTALLATION.md)
+For Live Tau, open native Jellyfin at http://127.0.0.1:5186/. Choose **Movies → Orchard Signal** to review the case, native movie metadata, cast and related shelf. Open the Movies view selector for Genres, or choose **Sort → Name** for the alphabetical wall. Hover the case stage or Tab to a native Details action to open it. Move away to reseat the disc and close the lid. Port 5187 is the private metadata review mirror. Port 5175 is the enhanced visual reference and port 5176 is the earlier Lambda CSS fixture. [Custom CSS installation and local review](docs/NATIVE_CSS.md) · [Optional enhanced deployment](docs/JELLYFIN_INSTALLATION.md)
 
 ## What is here
 

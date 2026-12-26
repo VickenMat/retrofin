@@ -7,10 +7,17 @@
   :is(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard),
   #itemDetailPage:has(.mainDetailButtons .btnPlay:not(.hide)) .detailImageContainer .portraitCard
 ) {
-  contain: layout style !important;
+  contain: style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
-  --rf-case-transform: skewY(-.53deg) scaleX(.997);
+  --rf-case-transform: skewY(-.62deg) scaleX(.998);
+  --rf-shell-face: linear-gradient(142deg,var(--rf-plastic-light),var(--rf-plastic) 19% 88%,var(--rf-plastic-side));
+  --rf-shell-return: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 22%,
+    var(--rf-plastic-side) 40%,var(--rf-case-seam) 48% 52%,var(--rf-plastic-edge) 60%,var(--rf-plastic-side));
+  --rf-shell-cap: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 43%,var(--rf-plastic) 69%,var(--rf-case-seam));
+  --rf-sleeve-sheen: linear-gradient(112deg,
+    color-mix(in srgb,var(--rf-sleeve-light) calc(var(--rf-glare) * 100%),transparent),transparent 27% 91%,
+    color-mix(in srgb,#efeef328 calc(var(--rf-glare) * 100%),transparent));
 
   & .cardScalable {
     position: relative;
@@ -19,9 +26,8 @@
     overflow: visible;
     border: 1px solid var(--rf-plastic-edge);
     border-radius: var(--rf-case-radius);
-    background: var(--rf-material-foil),
-      linear-gradient(145deg,var(--rf-plastic-light),var(--rf-plastic) 17% 89%,var(--rf-plastic-side));
-    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #080906aa,var(--rf-contact);
+    background: var(--rf-material-foil),var(--rf-shell-face);
+    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -2px -2px #080909a6,var(--rf-contact);
     transform: var(--rf-case-transform,none);
     transform-origin: 50% 77%;
     transform-style: var(--rf-shell-mode,flat);
@@ -57,14 +63,14 @@
     overflow: hidden;
   }
   & .cardScalable > .cardContent {
-    box-shadow: inset 0 0 0 1px #0005;
+    outline: 1px solid #08090a7a;
+    outline-offset: -1px;
   }
   & .cardScalable > .cardContent::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(112deg,var(--rf-sleeve-light),transparent 24%,transparent 92%,#efe7cc29);
-    opacity: var(--rf-glare);
+    background: var(--rf-sleeve-sheen),var(--rf-art-front,none) center / cover no-repeat;
     pointer-events: none;
   }
   & .cardOverlayContainer {
@@ -85,10 +91,9 @@
     width: var(--rf-side-width,var(--rf-case-edge));
     border-radius: 0 .42rem .46rem 0;
     background:
-      radial-gradient(ellipse 80% 8% at 83% 51%,var(--rf-case-seam) 32%,#0000 87%),
-      linear-gradient(180deg,var(--rf-case-seam) 7%,transparent 9% 91%,var(--rf-case-seam) 93%),
-      var(--rf-material-foil),
-      linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 24%,var(--rf-plastic-side) 43%,var(--rf-case-seam) 48% 54%,var(--rf-plastic-light) 61%,var(--rf-plastic-side));
+      var(--rf-case-latch),
+      linear-gradient(180deg,var(--rf-case-seam) 3%,transparent 8% 93%,var(--rf-case-seam) 97%),
+      var(--rf-material-foil),var(--rf-shell-return);
     box-shadow: inset 0 1px var(--rf-case-bevel),inset -1px 0 #030507bd;
     clip-path: var(--rf-side-clip,polygon(0 0,75% 1px,100% 3px,100% calc(100% - 3px),75% 100%,0 100%));
     transform: var(--rf-side-transform,none);
@@ -98,7 +103,7 @@
     inset: auto max(1px,calc(var(--rf-case-radius) * .48)) calc(100% - .8px) max(1px,calc(var(--rf-case-radius) * .48));
     height: var(--rf-cap-height,3px);
     border-radius: .25rem .25rem 0 0;
-    background: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 51%,var(--rf-plastic-side) 74%,var(--rf-plastic-edge));
+    background: var(--rf-shell-cap);
     box-shadow: inset 0 -1px var(--rf-case-bevel);
     transform: var(--rf-cap-transform,none);
     transform-origin: center bottom;
@@ -166,4 +171,21 @@
   --rf-format-mark: "";
   --rf-case-header: none;
   --rf-case-shoulder: var(--rf-case-frame);
+}
+
+/* Molded multi-disc series and wrapped collection cartons share the shelf
+   pitch while their return depth, corner shape and materials stay distinct. */
+.card[data-type="Series"]:is(.portraitCard,.overflowPortraitCard) {
+  --rf-plastic: #1d2227;
+  --rf-plastic-light: #404951;
+  --rf-case-seam: #101418;
+}
+.card[data-type="BoxSet"]:is(.portraitCard,.overflowPortraitCard) {
+  --rf-case-thickness: .202;
+  --rf-case-edge: .7rem;
+  --rf-case-radius: .2rem;
+  --rf-plastic: #282823;
+  --rf-plastic-light: #494438;
+  --rf-plastic-edge: #403a2d;
+  --rf-material-foil: repeating-linear-gradient(170deg,#eee4cb09 0 1px,transparent 1px 3px);
 }

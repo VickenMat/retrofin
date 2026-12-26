@@ -209,6 +209,11 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     border-block-start-color: var(--rf-counter-trim);
     border-radius: .25rem;
   }
+  & #app-user-menu .MuiPaper-root {
+    border-inline-start: 3px double var(--rf-counter-trim);
+    box-shadow: 0 .55rem 1rem #090a1180,inset 0 1px #ffffff12;
+    & .MuiListItemIcon-root { color: var(--rf-nav-active); }
+  }
   & :is(.MuiMenu-paper,.actionSheet) :is(.MuiMenuItem-root,.listItem):is(:hover,:focus-visible) {
     background-color: color-mix(in srgb,var(--rf-panel),var(--rf-accent) 16%);
   }

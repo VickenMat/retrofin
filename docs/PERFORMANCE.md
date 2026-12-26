@@ -870,3 +870,45 @@ Sigma’s warm visible-poster p95 was **207.2 ms**, 12.8 ms below matched Rho an
 Each scroll trace contains 75 frame intervals. Each Details sample contains 132. Rho reproduced a roughly 50 ms scroll frame. The 50 ms sample from the first Rho run overlapped 38 recorded events and its longest named event was a 1.03 ms paint. In Sigma's second run, a 13.4 ms style recalculation overlapped its 50 ms frame. In the first Sigma run no named event in that frame reached 1 ms. Sigma’s third run also contained a 283.4 ms interval with nine overlapping trace events, the longest a 1.34 ms style update. That interval explains the large maximum without shifting the 33.4 ms scroll p95. These traces show more than one slow-frame pattern. They do not establish the complete cause of any missed refresh. Drawing-layer counts and commit/raster duration describe Chromium's observed compositor work. GPU utilization, GPU memory and physical TV performance were unavailable.
 
 Sigma’s largest measured Details interval rounded to 16.8 ms. Chrome, Firefox and WebKit each completed 20 consecutive case cycles with four interrupted closings and a reversible early exit. The first reversal began after 30.6 ms, 62.7 ms and 38.0 ms respectively. Installed Firefox opened the case with no horizontal overflow at 80%, 90%, 100%, 110% and 125% zoom. The isolated Chrome movie and episode matched 6 of 6 sampled video pixels, with the checks repeated after seeking and in fullscreen for the movie. The movie also displayed a native subtitle cue. The fixture provides one audio track.
+
+## Live Tau native shelves and physical cases
+
+The matched run used native Jellyfin Web 12.1 with the isolated 774-film library and Chrome at 1600 × 900. Each variant used two fresh browser contexts. The comparison kept both complete runs with nine warm Home-to-Movies visits per context. The second batch reversed the variant order. The benchmark starts at the native library click and samples the first poster and the visible set directly in the browser on animation frames. An earlier driver-side sweep recorded delays before it began polling for visible posters. That sweep measured a 506.4 ms maximum for Tau, including a 491.1 ms shell wait. The visit made no new poster requests. The driver-side timer included locator polling, so its readings are kept separate from the browser-side comparison. The nearest-rank p95 is the slowest of 18 visits. The private metadata mirror was used for visual validation.
+
+| Native CSS | First poster, fresh context (ms) | All eight, fresh context (ms) | Warm navigation p50 / p95 (ms) | Warm posters p50 / p95 (ms) | Median JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 700.8 / 274.4 | 770.1 / 290.6 | 54.5 / 74.7 | 98.6 / 126.6 | 70.3 |
+| Sigma v0.7.0 | 349.0 / 286.9 | 396.8 / 286.9 | 64.9 / 75.8 | 131.1 / 143.3 | 71.6 |
+| Tau v0.8.0 | 270.1 / 340.4 | 270.1 / 373.2 | 63.0 / 74.4 | 122.2 / 139.1 | 74.1 |
+
+| Native CSS | Idle p95 (ms) | Untraced scroll p95 (ms) | Untraced worst (ms) | Traced scroll p95 (ms) | Traced worst (ms) | Details p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 16.7 / 16.7 | 33.3 / 16.8 | 66.8 / 50.0 | 16.8 / 16.7 | 33.3 / 16.8 | 16.7 / 16.8 |
+| Sigma v0.7.0 | 16.7 / 16.8 | 33.4 / 50.0 | 50.0 / 133.3 | 33.3 / 16.8 | 33.4 / 33.4 | 16.8 / 16.7 |
+| Tau v0.8.0 | 16.8 / 16.7 | 50.0 / 33.4 | 83.3 / 100.0 | 33.4 / 33.3 | 49.9 / 83.4 | 16.8 / 16.8 |
+
+| Native CSS | Style (ms) | Layout (ms) | Paint (ms) | Raster (ms) | Compositor commits (ms) | Drawing layers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 9.15 / 5.86 | 0.55 / 0.18 | 24.65 / 28.17 | 2.10 / 2.39 | 13.63 / 15.00 | 7 / 7 |
+| Sigma v0.7.0 | 22.13 / 21.78 | 0.92 / 0.99 | 96.15 / 95.85 | 10.36 / 5.61 | 23.51 / 26.34 | 22 / 22 |
+| Tau v0.8.0 | 21.83 / 22.04 | 0.89 / 0.95 | 82.19 / 90.29 | 8.91 / 12.15 | 19.97 / 20.95 | 22 / 22 |
+
+Tau’s warm visible-poster p95 was **139.1 ms**, 4.2 ms faster than matched Sigma and 12.5 ms slower than stock. It met the 180 ms target. Warm Tau library visits made 34 poster requests. The first scroll exercised native lazy loading. The second scroll repeated the same wheel sequence after rewinding it, with Chrome tracing enabled. Each phase sampled 75 frame intervals. Traced scroll was warm and the untraced sample included texture transfers. The differences include both trace instrumentation and cache state.
+
+| Native CSS | Initial page transfer at Home (MB) | Branding transfer (kB) | First scroll image requests | First scroll image transfer (kB) | Traced decode events (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 2.23 / 0.11 | 0.7 / 0.3 | 32 / 32 | 533.0 / 533.0 | 0.00 / 0.00 |
+| Sigma v0.7.0 | 2.60 / 2.60 | 333.5 / 333.5 | 21 / 21 | 352.8 / 352.8 | 0.00 / 0.00 |
+| Tau v0.8.0 | 0.28 / 0.27 | 167.2 / 167.2 | 32 / 32 | 533.0 / 533.0 | 0.00 / 0.00 |
+
+The Video Store sheet grew from 304,838 to 307,894 bytes. Stock, Sigma and Tau reuse Jellyfin’s existing image responses and cache. The initial Home snapshot ends when the native page and selected CSS are present, so its totals depend on when home assets arrive. The heap snapshot covers JavaScript. It excludes decoded textures and GPU memory. Trace event durations can overlap between threads.
+
+Sigma’s original 283.4 ms frame overlapped nine recorded events, the largest a 1.34 ms style update. The replay compared idle, an untraced scroll with a cold image range and a traced pass with the same wheel input over that cached range. The largest interval across the matched scroll passes was 133.3 ms. Chrome’s observer found 0 renderer-reported long tasks for Stock, 0 for Sigma and 0 for Tau during the traced passes.
+
+Tau still had scroll stalls. Its traced runs recorded 1 / 3 intervals near 50 ms or longer. The worst traced Tau interval was 83.4 ms. The largest overlapping renderer task was 6.52 ms and the largest named event was 1.11 ms. The browser recorded a long-animation frame in both traced Tau runs, with no attributed script. Similar delays during the cached pass show the stalls can occur even when no new images transfer.
+
+Frames of about 50 ms or longer in the traced Sigma and Tau passes overlapped at most 17.32 ms in one renderer main-thread task and 12.34 ms in one recorded style, paint, raster, layout, input or compositor event. These measurements provide no matching single task or image decode for the historical 283.4 ms delay.
+
+Most idle intervals and the selected-case animation stayed near the display cadence. Renderer scheduling, compositor and system-level contention remain possible for the prior outlier. This browser trace did not establish a root cause. Physical TV timing, GPU utilization and decoding under production network conditions remain unmeasured.
+
+Chrome, Firefox and WebKit each passed 20 consecutive openings, an early reversal and four interrupted closings. Installed Firefox opened the case without horizontal overflow from 80% through 125% browser zoom. Chrome played the fictional movie and episode with decoded pixels, seeking, fullscreen and a displayed native subtitle cue. The fixture supplies one audio track.

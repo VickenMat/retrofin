@@ -1,10 +1,11 @@
+import {loginNativeFixture} from './native-review-login.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 
 const origin='http://127.0.0.1:5186';
-const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-nu/private';
+const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-tau/private';
 const engine=process.env.RETROFIN_BROWSER??'chrome';
 const variant=process.env.RETROFIN_NU_VARIANT??'video-store';
 const repeats=Number(process.env.RETROFIN_NU_REPEATS??6);
@@ -16,7 +17,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.7.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.8.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -33,15 +34,7 @@ const stats=values=>{
 };
 
 async function login(page){
-  await page.goto(origin+'/web/index.html');
-  const name=page.locator('#txtManualName');
-  const manual=page.getByRole('button',{name:/manual login/i});
-  try{await name.waitFor({timeout:2200});}
-  catch{if(!await name.isVisible())await manual.click();}
-  await name.fill('fixture-viewer');
-  await page.locator('#txtManualPassword').fill('fixture-password');
-  await page.getByRole('button',{name:'Sign In',exact:true}).click();
-  await page.locator('.homeSectionsContainer:visible').waitFor();
+  await loginNativeFixture(page, origin);
   if(expected)await page.waitForFunction(value=>Array.from(document.querySelectorAll('style')).some(tag=>tag.textContent.includes(value)),expected);
 }
 
@@ -49,43 +42,46 @@ async function visitMovies(page){
   const home=page.locator('.homeSectionsContainer:visible');
   await home.waitFor();
   const library=page.getByText('Movies',{exact:true}).filter({visible:true}).first();
-  await library.evaluate(node=>node.addEventListener('click',()=>{
-    window.nuMoviesStart=performance.now();
+  await library.evaluate((node,selector)=>node.addEventListener('click',()=>{
+    const start=performance.now();
     performance.clearResourceTimings();
-  },{capture:true,once:true}));
+    // Sample the SPA render in the page so locator polling does not add latency.
+    window.retrofinMoviesResult=(async ()=>{
+      let shell=null,first=null,complete=null,loaded=0,cards=[];
+      const timings=new Map();
+      while(complete===null&&performance.now()-start<4500){
+        await new Promise(requestAnimationFrame);
+        if(!/^#\/(?:movies|list)\b/.test(location.hash))continue;
+        if(!cards.length){
+          cards=[...document.querySelectorAll(selector)].filter(card=>{
+            const face=card.querySelector('.cardScalable');
+            if(!face)return false;
+            const rect=face.getBoundingClientRect();
+            return rect.width>20&&rect.height>40&&rect.top>=0&&rect.bottom<=innerHeight+50&&rect.left>=0&&rect.right<=innerWidth+15;
+          }).slice(0,8);
+          if(cards.length)shell=performance.now()-start;
+        }
+        for(const entry of performance.getEntriesByType('resource'))timings.set(entry.name,entry);
+        loaded=cards.filter(card=>{
+          const img=card.querySelector('.cardScalable img');
+          if(img?.complete&&img.naturalWidth>0)return true;
+          const background=card.querySelector('.cardScalable .cardImageContainer');
+          const source=background&&/url\(["']?([^"')]+)/.exec(getComputedStyle(background).backgroundImage)?.[1];
+          return Boolean(source&&timings.has(new URL(source,location.href).href));
+        }).length;
+        const elapsed=performance.now()-start;
+        if(loaded&&first===null)first=elapsed;
+        if(loaded===cards.length&&loaded>0)complete=elapsed;
+      }
+      const batch=Array.from(timings.values()).filter(entry=>entry.startTime>=start);
+      return {shell,first,complete,loaded,visible:cards.length,requests:batch.length,bytes:batch.reduce((sum,entry)=>sum+entry.transferSize,0),
+        heap:performance.memory?.usedJSHeapSize??null,posterRequests:batch.filter(entry=>/\/Images\//i.test(new URL(entry.name).pathname)).length,waterfall:batch.map(entry=>({kind:entry.initiatorType,start:entry.startTime-start,wait:Math.max(0,entry.responseStart-entry.requestStart),body:Math.max(0,entry.responseEnd-entry.responseStart),bytes:entry.transferSize}))};
+    })();
+  },{capture:true,once:true}),movieScope);
   await library.click();
-  await page.waitForURL(/#\/(?:movies|list)/);
-  await page.locator(movieScope).filter({visible:true}).first().waitFor();
-  return page.evaluate(async selector=>{
-    const start=window.nuMoviesStart;
-    const shell=performance.now()-start;
-    const cards=[...document.querySelectorAll(selector)].filter(card=>{
-      const face=card.querySelector('.cardScalable');
-      if(!face)return false;
-      const rect=face.getBoundingClientRect();
-      return rect.width>20&&rect.height>40&&rect.top>=0&&rect.bottom<=innerHeight+50&&rect.left>=0&&rect.right<=innerWidth+15;
-    }).slice(0,8);
-    let first=null,complete=null,loaded=0;
-    const timings=new Map();
-    const end=shell+start+4500;
-    do{
-      await new Promise(requestAnimationFrame);
-      for(const entry of performance.getEntriesByType('resource'))timings.set(entry.name,entry);
-      loaded=cards.filter(card=>{
-        const img=card.querySelector('.cardScalable img');
-        if(img?.complete&&img.naturalWidth>0)return true;
-        const background=card.querySelector('.cardScalable .cardImageContainer');
-        const source=background&&/url\(["']?([^"')]+)/.exec(getComputedStyle(background).backgroundImage)?.[1];
-        return Boolean(source&&timings.has(new URL(source,location.href).href));
-      }).length;
-      const now=performance.now();
-      if(loaded&&first===null)first=now-start;
-      if(loaded===cards.length&&loaded>0)complete=now-start;
-    }while(complete===null&&performance.now()<end);
-    const batch=Array.from(timings.values()).filter(entry=>entry.startTime>=start);
-    return {shell,first,complete,loaded,visible:cards.length,requests:batch.length,bytes:batch.reduce((sum,entry)=>sum+entry.transferSize,0),
-      heap:performance.memory?.usedJSHeapSize??null,waterfall:batch.map(entry=>({kind:entry.initiatorType,start:entry.startTime-start,wait:Math.max(0,entry.responseStart-entry.requestStart),body:Math.max(0,entry.responseEnd-entry.responseStart),bytes:entry.transferSize}))};
-  },movieScope);
+  const result=await page.evaluate(()=>window.retrofinMoviesResult);
+  assert.ok(result?.visible&&result.complete!==null,'The native library must render visible posters during measurement.');
+  return result;
 }
 
 async function frameIntervals(page,count,markSlow=false){
@@ -112,30 +108,56 @@ async function scrollReview(page,cdp){
     await cdp.send('LayerTree.enable');
     cdp.on('Tracing.dataCollected',event=>trace.push(...event.value));
     finished=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));
-    await cdp.send('Tracing.start',{categories:'devtools.timeline,blink,blink.user_timing,cc,disabled-by-default-devtools.timeline',transferMode:'ReportEvents'});
+    await cdp.send('Tracing.start',{
+      categories:'toplevel,devtools.timeline,blink.user_timing,cc,disabled-by-default-devtools.timeline',
+      transferMode:'ReportEvents',
+    });
   }
+  await page.evaluate(()=>{
+    const entries=[];
+    const supported=PerformanceObserver.supportedEntryTypes.filter(type=>type==='longtask'||type==='long-animation-frame');
+    const observer=supported.length?new PerformanceObserver(list=>entries.push(...list.getEntries())):null;
+    observer?.observe({entryTypes:supported});
+    const started=performance.now();
+    window.retrofinScrollSnapshot=()=>{
+      observer?.disconnect();
+      const observed=entries.map(entry=>({type:entry.entryType,duration:entry.duration,
+        blocking:entry.blockingDuration??null,scriptCount:entry.scripts?.length??null,
+        styleDelay:entry.styleAndLayoutStart>0&&entry.renderStart>0?entry.styleAndLayoutStart-entry.renderStart:null}));
+      const assets=performance.getEntriesByType('resource').filter(entry=>entry.startTime>=started&&/\/Images\//i.test(new URL(entry.name).pathname));
+      return {supported,observed,images:assets.length,transfer:assets.reduce((total,entry)=>total+entry.transferSize,0),
+        largestImageTransfer:Math.max(0,...assets.map(entry=>entry.transferSize))};
+    };
+  });
   const active=frameIntervals(page,75,Boolean(cdp));
-  await page.mouse.move(400,410);
   for(let step=0;step<7;step++){
     await page.mouse.wheel(0,175);
     await page.waitForTimeout(64);
   }
   const frames=await active;
+  const observations=await page.evaluate(()=>window.retrofinScrollSnapshot());
   if(cdp){await cdp.send('Tracing.end');await finished;await cdp.send('LayerTree.disable');}
-  const sums=Object.fromEntries(['Layout','UpdateLayoutTree','Paint','CompositeLayers','RasterTask','Commit'].map(name=>[name,trace.filter(e=>e.name===name&&e.ph==='X').reduce((sum,e)=>sum+(e.dur??0)/1000,0)]));
-  const work = trace.filter(event=>event.ph==='X' && ['Layout','UpdateLayoutTree','Paint','RasterTask','Commit'].includes(event.name));
-  const longest = work.slice()
-    .sort((first,second)=>(second.dur ?? 0)-(first.dur ?? 0)).slice(0,6)
-    .map(event=>({event:event.name,milliseconds:(event.dur ?? 0)/1000}));
+  const traceGroups={
+    Layout:['Layout'],UpdateLayoutTree:['UpdateLayoutTree'],Paint:['Paint'],RasterTask:['RasterTask'],
+    Commit:['Commit','CompositeLayers'],DecodeImage:['Decode Image','DecodeImage','ImageDecodeTask'],
+    MainTask:['RunTask'],Wheel:['EventDispatch','MouseWheel'],
+  };
+  const completeEvents=trace.filter(event=>event.ph==='X'&&Number.isFinite(event.dur)&&event.dur>0);
+  const sums=Object.fromEntries(Object.entries(traceGroups).map(([label,names])=>[label,
+    completeEvents.filter(event=>names.includes(event.name)).reduce((sum,event)=>sum+event.dur/1000,0)]));
+  const named=new Set(Object.values(traceGroups).flat().filter(name=>name!=='RunTask'));
+  const work=completeEvents.filter(event=>named.has(event.name));
+  const describe=event=>({event:event.name,milliseconds:Math.round(event.dur)/1000});
+  const largest=events=>events.slice().sort((a,b)=>b.dur-a.dur);
   const lateFrames=trace.filter(event=>/^retrofin-scroll-late-\d+$/.test(event.name)).map(mark=>{
     const duration=Number(mark.name.split('-').at(-1))/10;
-    const overlapping=work.filter(event=>event.ts+event.dur>=mark.ts-duration*1000&&event.ts<=mark.ts);
-    return {duration,events:overlapping.length,longest:overlapping
-      .sort((first,second)=>second.dur-first.dur).slice(0,3)
-      .map(event=>({event:event.name,milliseconds:event.dur/1000}))};
+    const overlapping=event=>event.ts+event.dur>=mark.ts-duration*1000&&event.ts<=mark.ts;
+    const namedWork=work.filter(overlapping);
+    const mainTasks=completeEvents.filter(event=>event.name==='RunTask'&&event.pid===mark.pid&&event.tid===mark.tid&&overlapping(event));
+    return {duration,events:namedWork.length,longest:largest(namedWork).slice(0,4).map(describe),mainTasks:largest(mainTasks).slice(0,3).map(describe)};
   });
   return {
-    frames:stats(frames),traceEvents:trace.length,traceMilliseconds:sums,longest,lateFrames,
+    frames:stats(frames),traceEvents:trace.length,traceMilliseconds:sums,longest:largest(work).slice(0,6).map(describe),lateFrames,observations,
     compositorLayers:layerTree?.filter(layer=>layer.drawsContent).length??null,
   };
 }
@@ -215,6 +237,11 @@ try{
     const cdp=engine==='chrome'&&layout==='desktop'?await context.newCDPSession(page):null;
     if(layout==='desktop'){
       if(cdp)await cdp.send('Performance.enable');
+      await page.mouse.move(400,410);
+      snapshot.idle=stats(await frameIntervals(page,30));
+      snapshot.untracedScrolling=await scrollReview(page,null);
+      await page.mouse.wheel(0,-1800);
+      await page.waitForTimeout(450);
       snapshot.scrolling=await scrollReview(page,cdp);
       if(cdp)snapshot.browser=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.filter(entry=>['LayoutDuration','RecalcStyleDuration','TaskDuration','JSHeapUsedSize'].includes(entry.name)).map(entry=>[entry.name,entry.value]));
     }

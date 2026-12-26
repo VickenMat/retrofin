@@ -1,10 +1,11 @@
+import {loginNativeFixture} from './native-review-login.mjs';
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium, firefox, webkit} from '@playwright/test';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-sigma/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-tau/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const cycles = Number(process.env.RETROFIN_NATIVE_CYCLES ?? 20);
@@ -15,7 +16,7 @@ assert.ok(browserType && fixture && Number.isInteger(cycles) && cycles > 0);
 const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}).then(response => response.json());
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 const branding = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.match(branding, /RetroFin CSS v0\.7\.0/);
+assert.match(branding, /RetroFin CSS v0\.8\.0/);
 assert.doesNotMatch(branding, /--rf-inspection-turn:\s*1/);
 await mkdir(output, {recursive: true, mode: 0o700});
 
@@ -73,13 +74,7 @@ async function phase(comparison, threshold) {
 }
 
 try {
-  await page.goto(`${origin}/web/index.html`);
-  const username = page.locator('#txtManualName');
-  try { await username.waitFor({timeout: 2400}); }
-  catch { await page.getByRole('button', {name: /manual login/i}).click(); }
-  await username.fill('fixture-viewer');
-  await page.locator('#txtManualPassword').fill('fixture-password');
-  await page.getByRole('button', {name: 'Sign In', exact: true}).click();
+  await loginNativeFixture(page, origin);
   await page.locator('.homeSectionsContainer .card:visible').first().waitFor();
   await openMovie();
   await page.mouse.move(12, 22);

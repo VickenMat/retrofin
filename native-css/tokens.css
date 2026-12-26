@@ -1,7 +1,7 @@
 /* Override these variables after the theme. Material presets describe the presentation. */
 :root {
   --rf-theme: video-store;
-  --rf-columns: 7;
+  --rf-columns: 8;
   --rf-category-movies: url("rf-asset:movies");
   --rf-category-shows: url("rf-asset:shows");
   --rf-category-collections: url("rf-asset:collections");
@@ -32,23 +32,24 @@
   --rf-shelf-grain: repeating-linear-gradient(90deg,#657884 0 1px,#fff0 1px 22px) 0 0 / 100% 5px no-repeat;
   --rf-shelf-shadow: 0 .28rem .38rem -.16rem #071421bc;
   --rf-shelf-depth: .86rem;
-  --rf-shelf-inset: clamp(.8rem,1.62vw,1.65rem);
+  --rf-shelf-inset: clamp(.95rem,2.85vw,3.05rem);
   --rf-gutter: clamp(.75rem, 5vw, 7rem);
   --rf-case-height: 1.4074;
-  --rf-plastic: #191b17;
-  --rf-plastic-light: #32342d;
-  --rf-plastic-edge: #252721;
-  --rf-plastic-side: #11130f;
+  --rf-plastic: #1a1b1b;
+  --rf-plastic-light: #333535;
+  --rf-plastic-edge: #252727;
+  --rf-plastic-side: #121313;
   --rf-case-radius: clamp(.32rem,.7vw,.78rem);
   --rf-case-thickness: .104;
-  --rf-case-bevel: #c7be9a4a;
-  --rf-case-seam: #080b0d;
-  --rf-sleeve-light: #fff3ce3d;
+  --rf-case-bevel: #afb4b34d;
+  --rf-case-seam: #0a0b0b;
+  --rf-sleeve-light: #e7eef043;
   --rf-material-foil: none;
-  --rf-case-frame: clamp(.15rem,.3vw,.34rem);
-  --rf-case-shoulder: clamp(.7rem,1.04vw,1.04rem);
+  --rf-case-latch: radial-gradient(ellipse 80% 8% at 86% 51%,var(--rf-case-seam) 37%,transparent 84%);
+  --rf-case-frame: clamp(.145rem,.27vw,.31rem);
+  --rf-case-shoulder: clamp(.61rem,.94vw,.98rem);
   --rf-format-mark: "DVD VIDEO";
-  --rf-case-edge: clamp(.28rem,.71vw,.67rem);
+  --rf-case-edge: clamp(.23rem,.47vw,.56rem);
   --rf-case-gap: clamp(.76rem,1.18vw,1.27rem);
   --rf-case-cap: clamp(1.3rem,1.75vw,1.85rem);
   --rf-caption-size: 2.9rem;
@@ -64,7 +65,7 @@
   --rf-glare: .37;
   --rf-disc-scale: .889;
   --rf-disc-duration: 500ms;
-  --rf-contact: .13rem .25rem .37rem -.14rem #05090ed6;
+  --rf-contact: .14rem .22rem .28rem -.12rem #05090ec2;
   --rf-hover-shadow: .32rem .63rem .84rem -.25rem #020609ce;
   --rf-detail-gutter: clamp(1rem,6vw,8rem);
 }

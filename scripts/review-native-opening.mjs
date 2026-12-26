@@ -1,3 +1,4 @@
+import {loginNativeFixture} from './native-review-login.mjs';
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -5,10 +6,11 @@ import {chromium, firefox, webkit} from '@playwright/test';
 import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-sigma/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-tau/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const turning = process.env.RETROFIN_PHYSICAL_PROFILE === 'turn';
+const cassette = process.env.RETROFIN_PHYSICAL_PROFILE === 'vhs';
 const menuTurning = process.env.RETROFIN_PHYSICAL_PROFILE === 'menu-turn';
 const reduced = process.env.RETROFIN_PHYSICAL_REDUCED_MOTION === '1';
 const record = process.env.RETROFIN_PHYSICAL_RECORD === '1';
@@ -24,7 +26,7 @@ const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 assert.match(identity.Version ?? identity.version, /^12\.1\./);
 const sheet = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.ok(sheet.includes('RetroFin CSS v0.7.0'));
+assert.ok(sheet.includes('RetroFin CSS v0.8.0'));
 assert.equal(/--rf-inspection-turn:\s*1/.test(sheet), turning);
 assert.equal(/--rf-case-turn-delay:\s*(?:1390ms|1\.39s)/.test(sheet), menuTurning);
 await mkdir(output, {recursive: true, mode: 0o700});
@@ -71,6 +73,7 @@ async function stats() {
       spin: disc.animationPlayState,
       animation: disc.animationName,
       discMask: disc.maskImage,
+      discVisibility: disc.visibility,
       trayMaterial: tray.backgroundImage.includes('radial-gradient'),
       inside: inside.backfaceVisibility,
       liner: Number(inside.opacity),
@@ -82,13 +85,7 @@ async function stats() {
 }
 
 try {
-  await page.goto(`${origin}/web/index.html`);
-  const username = page.locator('#txtManualName');
-  try { await username.waitFor({timeout: 2400}); }
-  catch { await page.getByRole('button', {name: /manual login/i}).click(); }
-  await username.fill('fixture-viewer');
-  await page.locator('#txtManualPassword').fill('fixture-password');
-  await page.getByRole('button', {name: 'Sign In', exact: true}).click();
+  await loginNativeFixture(page, origin);
   await page.locator('.homeSectionsContainer .card:visible').first().waitFor();
   await page.getByText('Movies', {exact: true}).filter({visible: true}).first().click();
   const item = page.locator('#moviesPage:visible .itemsContainer .card[data-type="Movie"]').getByText('Orchard Signal', {exact: true});
@@ -132,7 +129,14 @@ try {
   report.closed.frontPixels = await fraction(closed, [.2,.14,.52,.18],
     (red, green, blue) => red > 90 && red > green * 1.17 && red > blue * 1.15);
   assert.ok(report.closed.frontPixels > .12, 'The native front artwork must be visible over the closed tray.');
-  if (touch) {
+  if (cassette) {
+    await page.mouse.move(cover.x + cover.width / 2, cover.y + cover.height / 2);
+    await page.waitForTimeout(1250);
+    report.cassette = await stats();
+    assert.equal(report.cassette.discVisibility,'hidden');
+    assert.equal(report.cassette.hinge,report.closed.hinge);
+    await save('slipcover');
+  } else if (touch) {
     await page.touchscreen.tap(cover.x + cover.width / 2, cover.y + cover.height / 2);
     await page.waitForTimeout(1250);
     report.touch = await stats();

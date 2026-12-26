@@ -1,3 +1,4 @@
+import {loginNativeFixture} from './native-review-login.mjs';
 import assert from 'node:assert/strict';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -7,11 +8,11 @@ const origin = 'http://127.0.0.1:5186';
 const fixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-sigma/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-tau/private';
 const record = process.env.RETROFIN_SIGMA_RECORD === '1';
 const rho = process.env.RETROFIN_SIGMA_BASELINE === '1';
-const tag = `${rho ? 'rho' : 'sigma'}-interface-${engine}`;
-const version = rho ? '0.6.0' : '0.7.0';
+const tag = `${rho ? 'rho' : 'tau'}-interface-${engine}`;
+const version = rho ? '0.6.0' : '0.8.0';
 assert.ok(fixture && browserType, 'Supply the isolated Jellyfin fixture identity and a supported browser.');
 const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}).then(value => value.json());
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
@@ -57,16 +58,7 @@ async function shelves(pageSelector) {
 }
 
 try {
-  await page.goto(`${origin}/web/index.html`);
-  const username = page.locator('#txtManualName');
-  try {
-    await username.waitFor({timeout: 2400});
-  } catch {
-    await page.getByRole('button', {name: /manual login/i}).click();
-  }
-  await username.fill('fixture-viewer');
-  await page.locator('#txtManualPassword').fill('fixture-password');
-  await page.getByRole('button', {name: 'Sign In', exact: true}).click();
+  await loginNativeFixture(page, origin);
   await page.locator('.homeSectionsContainer .card:visible').first().waitFor();
   await page.waitForTimeout(420);
   report.homeShelves = await shelves('#indexPage');
