@@ -8,13 +8,13 @@ const origin='http://127.0.0.1:5186';
 const marker=process.env.RETROFIN_XI_FIXTURE_SERVER;
 const engine=process.env.RETROFIN_BROWSER??'chrome';
 const kind={chrome:chromium,firefox,webkit}[engine];
-const output=process.env.RETROFIN_PHYSICAL_EVIDENCE??'test-artifacts/live-phi/private';
+const output=process.env.RETROFIN_PHYSICAL_EVIDENCE??'test-artifacts/live-chi/private';
 const cycles=Number(process.env.RETROFIN_NATIVE_CYCLES??30);
 assert.ok(kind&&marker&&Number.isInteger(cycles)&&cycles>0);
 const system=await fetch(origin+'/System/Info/Public',{redirect:'error'}).then(response=>response.json());
 assert.equal(system.ServerName??system.serverName,marker);
 const stylesheet=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-assert.match(stylesheet,/RetroFin CSS v0\.10\.0/);
+assert.match(stylesheet,/RetroFin CSS v1\.0\.0-rc\.1/);
 await mkdir(output,{recursive:true,mode:0o700});
 const browser=await kind.launch(engine==='chrome'?{channel:'chrome'}:{});
 const context=await browser.newContext({viewport:{width:1600,height:900}});
@@ -129,6 +129,6 @@ try{
   const afterNavigation=await pose(0,.007);
   assert.ok(afterNavigation.hinge<1);
   const report={engine,cycles,interruptedRotation:true,interruptedOpening:true,rapidPointer:true,navigationDuringTurn:true,samples};
-  await writeFile(join(output,`phi-motion-${engine}.json`),JSON.stringify(report,null,2));
+  await writeFile(join(output,`chi-motion-${engine}.json`),JSON.stringify(report,null,2));
   console.log(JSON.stringify({...report,samples:undefined}));
 }finally{await browser.close();}

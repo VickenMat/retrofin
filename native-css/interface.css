@@ -47,7 +47,7 @@ html.layout-tv :where(#indexPage,#searchPage) { --rf-room-top: 5rem; }
    links, dialogs, responsive layout and playback routes keep their own roles. */
 html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage,#itemDetailPage,#myPreferencesMenuPage),.page.userPreferencesPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
   & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root) {
-    --rf-header-polish: linear-gradient(180deg,var(--rf-counter-top),var(--rf-header) 46%,var(--rf-counter-low));
+    --rf-header-polish: linear-gradient(180deg,var(--rf-counter-top),var(--rf-header) 48%,var(--rf-counter-low));
     color: var(--rf-header-ink);
     background: var(--rf-header-polish);
     border: 0;
@@ -55,8 +55,8 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
   }
   & header.MuiAppBar-root > .MuiToolbar-root {
     --rf-nav-inset: clamp(1rem,3.3vw,4rem);
-    --rf-nav-control: 38px;
-    --rf-nav-gap: clamp(4px,.76vw,12px);
+    --rf-nav-control: 40px;
+    --rf-nav-gap: clamp(6px,.85vw,14px);
     padding-inline: max(var(--rf-nav-inset),env(safe-area-inset-left)) max(var(--rf-nav-inset),env(safe-area-inset-right));
   }
   & header.MuiAppBar-root > .MuiToolbar-root:first-child a.MuiButton-root:has(> .MuiButton-startIcon > img) {
@@ -125,9 +125,8 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     color: var(--rf-nav-icon);
     flex: none;
     border-radius: .4rem;
-    border: 1px solid color-mix(in srgb,var(--rf-counter-edge) 71%,transparent);
-    background: linear-gradient(180deg,#ffffff0d,#0000001f);
-    box-shadow: inset 0 1px #ffffff14;
+    border: 1px solid transparent;
+    background: #ffffff09;
   }
   & header.MuiAppBar-root > .MuiToolbar-root:first-child .MuiIconButton-root:is(:hover,[aria-expanded="true"]) {
     background: var(--rf-counter-tab);
@@ -139,7 +138,7 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     &::before {
       content: "";
       position: absolute;
-      inset: 9px;
+      inset: calc((var(--rf-nav-control) - 20px) / 2);
       background-color: currentColor;
       mask: var(--rf-nav-glyph) center / contain no-repeat;
       pointer-events: none;
@@ -270,7 +269,7 @@ html:has(#searchPage:not(.hide,[hidden],[aria-hidden="true"])) header.MuiAppBar-
   html.layout-desktop #searchPage:not(.hide,[hidden],[aria-hidden="true"]) .searchFields {
     position: fixed;
     inset-block-start: .44rem;
-    inset-inline-end: calc(clamp(1rem,3.3vw,4rem) + 4 * 38px + 3 * 12px + 12px);
+    inset-inline-end: calc(clamp(1rem,3.3vw,4rem) + 4 * 40px + 3 * 14px);
     inline-size: min(25vw,29rem);
     z-index: 1102;
     background: transparent;

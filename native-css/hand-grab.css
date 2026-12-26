@@ -1,29 +1,36 @@
-/* Experimental dwell effect. The native poster remains the interactive target. */
+/* The sprite hangs from the native case's moving overlay. The case and thumb
+   share one transform, and the decoration never receives pointer events. */
+:root {
+  --rf-hand-sprite: url("rf-asset:cartoon-hand");
+  --rf-hand-motion: rf-hand-grab 520ms ease 210ms both;
+  --rf-hand-lift: rf-hand-case 520ms ease 210ms both;
+}
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
-  html:not(:has(.selectionCommandsPanel:not(.hide,[hidden]))) :is(#indexPage,#moviesPage,#searchPage)
-    .card[data-type="Movie"]:is(.portraitCard,.overflowPortraitCard):hover:not(:has(.cardOverlayButton:hover,.cardText:hover)) {
-    & .cardBox { position: relative; }
-    & .cardBox::after {
+  html:not(:has(.selectionCommandsPanel:not(.hide,[hidden]),#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer))
+    :is(#indexPage,#moviesPage,#searchPage):not(.hide,[hidden],[aria-hidden="true"])
+    .card[data-type="Movie"]:is(.portraitCard,.overflowPortraitCard):hover:not(:has(.cardOverlayButton:is(:hover,:focus-visible),.cardText:hover)) {
+    & .cardScalable { animation: var(--rf-hand-lift); }
+    & .cardOverlayContainer { overflow: visible; }
+    & .cardOverlayContainer::after {
       content: "";
       position: absolute;
       z-index: 6;
-      inset: 28% auto auto 57%;
-      width: min(75%,7.7rem);
-      aspect-ratio: 1.15;
-      background: url("rf-asset:hand-grab") center / contain no-repeat;
+      inset: 39% auto auto 88%;
+      width: min(52%,max(3.3rem,var(--rf-shelf-end,4.3rem)));
+      aspect-ratio: 2.04;
+      background: var(--rf-hand-sprite) center / contain no-repeat;
       pointer-events: none;
-      animation: rf-hand-grab 820ms ease 480ms both;
+      transform-origin: 11% 55%;
+      animation: var(--rf-hand-motion);
     }
-    & .cardScalable { animation: rf-hand-case 820ms ease 480ms both; }
   }
 }
 @keyframes rf-hand-grab {
-  0% { opacity: 0; transform: translate(24%,18%) rotate(12deg) scale(.89); }
-  30% { opacity: .97; transform: translate(1%,2%) rotate(1deg) scale(1); }
-  56% { opacity: 1; transform: translate(-9%,-10%) rotate(-5deg) scale(1.04); }
-  100% { opacity: 0; transform: translate(25%,12%) rotate(7deg) scale(.93); }
+  0% { opacity: 0; transform: translate(60%,12%) rotate(9deg); }
+  32%, 68% { opacity: 1; transform: translate(0) rotate(-5deg); }
+  100% { opacity: 0; transform: translate(54%,13%) rotate(11deg); }
 }
 @keyframes rf-hand-case {
-  0%, 25%, 100% { translate: 0 0 0; }
-  58% { translate: -2px -6px 9px; }
+  0%, 30%, 100% { translate: 0 0 0; rotate: 0deg; }
+  57%, 68% { translate: -3px -7px 8px; rotate: -2deg; }
 }

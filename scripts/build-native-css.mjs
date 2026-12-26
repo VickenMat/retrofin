@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.10.0';
+const version='1.0.0-rc.1';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -25,8 +25,8 @@ async function raster(name,source,{crop,width,saturation,quality=74}={}){
 }
 const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
-  readFile(new URL('../native-css/assets/hand-grab.webp',import.meta.url)).then(bytes=>store('hand-grab','image/webp',bytes)),
-  ...['booklet','tray','search-mark','sync-mark','cast-mark'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
+  readFile(new URL('../native-css/assets/cartoon-hand.webp',import.meta.url)).then(bytes=>store('cartoon-hand','image/webp',bytes)),
+  ...['booklet','rear-sleeve','tray','search-mark','sync-mark','cast-mark'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
   raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1280,saturation:.8,quality:78}),
   raster('brick','studio/blue-brick.webp',{width:680,quality:77}),
   raster('carpet','materials/contract-carpet.webp',{width:420}),

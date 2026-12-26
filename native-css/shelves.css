@@ -113,7 +113,7 @@
     scroll-padding-inline: var(--rf-shelf-start) var(--rf-shelf-end);
     scroll-snap-type: x proximity;
     max-inline-size: 100%;
-    margin-inline-end: max(0px,calc(var(--rf-shelf-end) - var(--rf-rail-tail)));
+    margin-inline-end: 0;
   }
   & .scrollSlider {
     box-sizing: border-box;
@@ -206,13 +206,12 @@
   column-gap: var(--rf-case-gap);
   padding: 0 var(--rf-shelf-end) 0 var(--rf-shelf-start);
   background:
-    radial-gradient(circle at 4px calc(var(--rf-deck) + .62rem),var(--rf-shelf-hole,#10171d) 1px,transparent 1.55px) 0 0 / 14px var(--rf-row-pitch) repeat,
     linear-gradient(180deg,transparent 0 var(--rf-beam-start),var(--rf-shelf-rim) var(--rf-beam-start) var(--rf-deck),
       var(--rf-shelf-top) var(--rf-deck) calc(var(--rf-deck) + .31rem),
       var(--rf-shelf-rim) calc(var(--rf-deck) + .31rem) calc(var(--rf-deck) + .36rem),
       var(--rf-shelf-front) calc(var(--rf-deck) + .36rem) calc(var(--rf-deck) + .75rem),
       var(--rf-shelf-under) calc(var(--rf-deck) + .75rem) calc(var(--rf-deck) + var(--rf-shelf-depth)),
-      #0915205c calc(var(--rf-deck) + var(--rf-shelf-depth)),transparent calc(var(--rf-deck) + var(--rf-shelf-depth) + .17rem)) 0 0 / 100% var(--rf-row-pitch) repeat-y;
+      var(--rf-beam-shadow,#0915206b) calc(var(--rf-deck) + var(--rf-shelf-depth)),transparent calc(var(--rf-deck) + var(--rf-shelf-depth) + .17rem)) 0 0 / 100% var(--rf-row-pitch) repeat-y;
   background-origin: padding-box;
   background-clip: padding-box;
   & > .portraitCard {

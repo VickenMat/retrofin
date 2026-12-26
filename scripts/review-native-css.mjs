@@ -5,10 +5,11 @@ import {join} from 'node:path';
 import {chromium,firefox,webkit} from '@playwright/test';
 
 const origin='http://127.0.0.1:5186';
-const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-phi/private';
+const output=process.env.RETROFIN_NU_EVIDENCE??'test-artifacts/live-chi/private';
 const engine=process.env.RETROFIN_BROWSER??'chrome';
 const variant=process.env.RETROFIN_NU_VARIANT??'video-store';
 const repeats=Number(process.env.RETROFIN_NU_REPEATS??6);
+const navigationSamples=Number(process.env.RETROFIN_NU_NAVIGATION_SAMPLES??0);
 const scale=Number(process.env.RETROFIN_NU_DPR??1);
 const reducedMotion=process.env.RETROFIN_NU_REDUCED_MOTION==='1';
 const screens={desktop:[1600,900],wide:[2560,1080],tablet:[820,1180],phone:[390,844],tv:[1920,1080]};
@@ -17,7 +18,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',upsilon:'RetroFin CSS v0.9.0',phi:'RetroFin CSS v0.10.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.10.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',upsilon:'RetroFin CSS v0.9.0',phi:'RetroFin CSS v0.10.0',chi:'RetroFin CSS v1.0.0-rc.1',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v1.0.0-rc.1';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -201,7 +202,7 @@ try{
       visits.push(await visitMovies(page,layout==='desktop'));
       if(turn===0){await state('movies');await take('movies');}
     }
-    const snapshot={variant,engine,layout,width,height,cold,loginToHome,visits,states};
+    const snapshot={variant,engine,layout,width,height,cssBytes:Buffer.byteLength(branding),cold,loginToHome,visits,states};
     const report=join(output,`${name}.json`);
     await writeFile(report,JSON.stringify(snapshot,null,2));
     const visibleCards=page.locator(movieScope).filter({visible:true});
@@ -240,6 +241,19 @@ try{
         await take('remote');
       }
     }
+    if(navigationSamples>0&&layout==='desktop'){
+      const result=[];
+      for(let sample=0;sample<navigationSamples;sample++){
+        const entered=performance.now();
+        await page.locator('#moviesPage:visible').getByText(title,{exact:true}).filter({visible:true}).first().click();
+        await page.getByText('Listen after midnight.',{exact:true}).filter({visible:true}).first().waitFor();
+        const returned=performance.now();
+        await page.goBack();
+        await page.locator('#moviesPage:visible').getByText(title,{exact:true}).filter({visible:true}).first().waitFor();
+        result.push({details:returned-entered,back:performance.now()-returned});
+      }
+      snapshot.navigation=result;
+    }
     const cdp=engine==='chrome'&&layout==='desktop'?await context.newCDPSession(page):null;
     if(layout==='desktop'){
       if(cdp)await cdp.send('Performance.enable');
@@ -255,7 +269,7 @@ try{
         await page.waitForTimeout(250);
         snapshot.coldImageTrace=await scrollReview(page,cdp,true);
       }
-      if(cdp)snapshot.browser=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.filter(entry=>['LayoutDuration','RecalcStyleDuration','TaskDuration','JSHeapUsedSize'].includes(entry.name)).map(entry=>[entry.name,entry.value]));
+      if(cdp)snapshot.browser=Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.filter(entry=>['LayoutDuration','RecalcStyleDuration','TaskDuration','ScriptDuration','V8CompileDuration','JSHeapUsedSize'].includes(entry.name)).map(entry=>[entry.name,entry.value]));
     }
     await page.getByText(title,{exact:true}).filter({visible:true}).first().click();
     await page.getByText('Listen after midnight.',{exact:true}).filter({visible:true}).first().waitFor();

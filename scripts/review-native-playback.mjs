@@ -7,10 +7,10 @@ import sharp from 'sharp';
 
 const origin = process.env.RETROFIN_NATIVE_ORIGIN ?? 'http://127.0.0.1:5186';
 assert.ok(['http://127.0.0.1:5186','http://127.0.0.1:5188'].includes(origin));
-const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'phi';
-const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
+const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'chi';
+const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='chi'?'chi':mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
-const marker = {phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
+const marker = {chi:'v1.0.0-rc.1',phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
 const browserType = {chrome:chromium,firefox,webkit}[engine];
 assert.ok(marker !== undefined && browserType);
 const expectedFixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -30,11 +30,11 @@ if (marker) assert.ok(branding.includes(`RetroFin CSS ${marker}`));
 else assert.equal(branding.trim(),'');
 await mkdir(output,{recursive:true,mode:0o700});
 
-const browser = await browserType.launch(engine === 'chrome' ? {channel:'chrome',args:[
+const browser = await browserType.launch(engine === 'chrome' ? {channel:'chrome',args: imported?.startsWith('https:') ? [] : [
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
 ]} : {});
 const context = await browser.newContext({viewport:{width:1600,height:900},recordVideo:{dir:join(output,'raw'),size:{width:1280,height:720}}});
-if(engine !== 'chrome') await context.route(url=>url.origin!==origin&&url.origin!==(imported?new URL(imported).origin:origin),route=>route.abort());
+await context.route(url=>url.origin!==origin&&url.origin!==(imported?new URL(imported).origin:origin),route=>route.abort());
 const page = await context.newPage();
 page.setDefaultTimeout(10000);
 const controls = page.locator('#videoOsdPage');
@@ -130,6 +130,20 @@ try {
       return player && (player.muted || player.volume===0);
     });
     await mute.click();
+    const volume = controls.locator('.osdVolumeSlider:visible');
+    let volumeChanged = false;
+    if (mode === 'chi') {
+      const beforeVolume = await video.evaluate(node => node.volume);
+      const bounds = await volume.boundingBox();
+      assert.ok(bounds, 'Jellyfin must expose the volume slider in this desktop fixture.');
+      await volume.click({position: {x: bounds.width * (beforeVolume > .5 ? .25 : .75), y: bounds.height / 2}});
+      await page.waitForFunction(previous => {
+        const player = document.querySelector('.videoPlayerContainer video');
+        return Math.abs(player.volume - previous) > .08;
+      }, beforeVolume);
+      volumeChanged = true;
+      await save('volume');
+    }
     const subtitles = controls.locator('.btnSubtitles:visible');
     const subtitleMenu = Boolean(await subtitles.count());
     if(subtitleMenu) {
@@ -182,20 +196,41 @@ try {
     await controls.locator('.btnFullscreen').click();
     await page.waitForFunction(()=>!document.fullscreenElement&&!document.webkitFullscreenElement);
     Object.assign(report.movie,{paused:paused.time,seek,fullscreen,mute:true,subtitles:subtitleMenu,
-      audioSelection:audioMenu,settings:true});
+      audioSelection:audioMenu,settings:true,volumeChanged});
     await backToDetails();
     report.movie.returned=true;
     await openTitle('Harbor Studio');
-    const seriesUrl=page.url();
-    await page.locator('#itemDetailPage .nextUpItems .card[data-type="Episode"]').first().getByText(/A Room by the Water/).first().click();
-    await page.waitForURL(url=>url.href!==seriesUrl&&url.hash.startsWith('#/details'));
-    await page.locator('#itemDetailPage:visible .nameContainer').getByText(/A Room by the Water/).filter({visible:true}).first().waitFor();
-    await save('episode-details');
+    if (mode === 'chi') {
+      // Native series Play creates the episode queue used by its next control.
+      const series = page.locator('#itemDetailPage:visible');
+      await series.locator('h1.itemName').filter({hasText:'Harbor Studio'}).waitFor();
+      await series.locator('.card[data-type="Season"]').first().waitFor();
+      await save('series-details');
+    } else {
+      const seriesUrl=page.url();
+      await page.locator('#itemDetailPage .nextUpItems .card[data-type="Episode"]').first().getByText(/A Room by the Water/).first().click();
+      await page.waitForURL(url=>url.href!==seriesUrl&&url.hash.startsWith('#/details'));
+      await page.locator('#itemDetailPage:visible .nameContainer').getByText(/A Room by the Water/).filter({visible:true}).first().waitFor();
+      await save('episode-details');
+    }
     const episodeFirstDecoded = await start();
     const episode = await recordFrame('episode-playing');
     assert.ok(episode.matchedPixels >= 4 && episode.osdBackground === 'transparent');
+    report.episode = {firstDecoded:episodeFirstDecoded,active:episode};
+    if (mode === 'chi') {
+      await showControls();
+      const next = controls.locator('.btnNextTrack:visible');
+      await next.waitFor();
+      const queued = page.waitForResponse(response => /\/PlaybackInfo$/i.test(new URL(response.url()).pathname) && response.ok());
+      await next.click();
+      await queued;
+      await page.waitForFunction(() => document.querySelector('.videoPlayerContainer video')?.currentTime > .35);
+      const nextEpisode = await recordFrame('next-episode');
+      assert.ok(nextEpisode.matchedPixels >= 4 && nextEpisode.osdBackground === 'transparent');
+      report.episode.next = nextEpisode;
+    }
     await backToDetails();
-    report.episode = {firstDecoded:episodeFirstDecoded,active:episode,returned:true};
+    report.episode.returned = true;
   }
 } catch(error) {
   report.error = String(error).split('\n')[0];

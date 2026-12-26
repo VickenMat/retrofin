@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {copyFile, mkdir, readFile} from 'node:fs/promises';
 
 const version = process.argv[2];
-assert.match(version ?? '', /^\d+\.\d+\.\d+$/, 'Pass the built CSS version.');
+assert.match(version ?? '', /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/, 'Pass the built CSS version.');
 const source = new URL(`../dist/retrofin-css/v${version}/`, import.meta.url);
 const destination = new URL(`../distribution/v${version}/`, import.meta.url);
 const themes = ['video-store','home-cinema-light','home-cinema-dark'];
@@ -18,7 +18,7 @@ for(const name of [...themes,...presets]){
   const css = await readFile(new URL(file,source),'utf8');
   assert.ok(css.includes(`RetroFin CSS v${version}`));
   assert.doesNotMatch(css,/@import\b|\/_retrofin\/|\/Items\/|https?:/);
-  if(themes.includes(name))assert.doesNotMatch(css,/hand-grab\.webp/);
+  if(themes.includes(name))assert.doesNotMatch(css,/(?:hand-grab|cartoon-hand)\.webp/);
   for(const [,url] of css.matchAll(/url\(([^)]+)\)/g)){
     const asset=url.replace(/['"]/g,'');
     if(/^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i.test(asset))continue;

@@ -32,7 +32,7 @@
   --rf-shelf-grain: repeating-linear-gradient(90deg,#657884 0 1px,#fff0 1px 22px) 0 0 / 100% 5px no-repeat;
   --rf-shelf-shadow: 0 .28rem .38rem -.16rem #071421bc;
   --rf-shelf-depth: .86rem;
-  --rf-shelf-inset: clamp(.95rem,2.85vw,3.05rem);
+  --rf-shelf-inset: clamp(.95rem,4.35vw,7rem);
   --rf-gutter: clamp(.75rem, 5vw, 7rem);
   --rf-case-height: 1.4074;
   --rf-plastic: #1d1f1e;
@@ -43,7 +43,7 @@
   --rf-case-thickness: .104;
   --rf-case-bevel: #afb4b34d;
   --rf-case-seam: #080b0a;
-  --rf-case-joint: 1.35px;
+  --rf-case-joint: 1.6px;
   --rf-cap-rounding: 14%;
   --rf-sleeve-light: #e7eef043;
   --rf-material-foil: none;
@@ -67,7 +67,7 @@
   --rf-glare: .26;
   --rf-disc-scale: .889;
   --rf-disc-duration: 500ms;
-  --rf-contact: .14rem .22rem .28rem -.12rem #05090ec2;
+  --rf-contact: 0 .20rem .21rem -.12rem #05090edc;
   --rf-hover-shadow: .32rem .63rem .84rem -.25rem #020609ce;
   --rf-detail-gutter: clamp(1rem,6vw,8rem);
 }

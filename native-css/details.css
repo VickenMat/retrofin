@@ -14,23 +14,23 @@ html .itemDetailPage {
 /* The fixed backdrop stays behind the native page across its whole scroll
    range. Keep the existing image source and light it only under the copy. */
 html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
-  --rf-detail-stage: clamp(25rem, 48vw, 52rem);
+  --rf-detail-stage: clamp(25rem,49vw,53rem);
   & .backgroundContainer { background: #121419; }
   &:has(.backdropContainer .displayingBackdropImage) #itemDetailPage { background: transparent; }
   & .backgroundContainer.withBackdrop {
     opacity: 1;
     background:
       linear-gradient(180deg,transparent 49%,#121419aa 83%,#121419 var(--rf-detail-stage)),
-      linear-gradient(90deg,#12141904 10%,#12141913 32%,#121419b3 54%,#121419 87%);
+      linear-gradient(90deg,#12141902 9%,#12141916 34%,#12141996 49%,#121419e9 80%,#121419 100%);
   }
   & .backdropContainer .displayingBackdropImage {
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
-    background-position: left 29%;
-    background-size: min(100%,var(--rf-backdrop-width,80rem)) auto;
+    background-position: left 32%;
+    background-size: min(100%,var(--rf-backdrop-width,84rem)) auto;
     mask-image:
       linear-gradient(to right,#000 0 min(60%,calc(var(--rf-backdrop-width,80rem) * .77)),transparent min(100%,var(--rf-backdrop-width,80rem))),
-      linear-gradient(180deg,#000 0 58%,#000b 71%,transparent 88%);
+      linear-gradient(180deg,#000 0 61%,#000c 75%,transparent 100%);
     mask-composite: intersect;
     filter: none;
   }
@@ -74,11 +74,11 @@ html .itemDetailPage .overview.detail-clamp-text {
   overflow: visible;
 }
 html .itemDetailPage .tagline { margin-block: .2rem .65rem; font-style: italic; font-weight: 500; }
-html .itemDetailPage .mainDetailButtons { flex-wrap: wrap; gap: .4rem; }
+html .itemDetailPage .mainDetailButtons { flex-wrap: wrap; gap: .52rem; }
 html .itemDetailPage .mainDetailButtons .detailButton {
   box-sizing: border-box;
   min-inline-size: 2.65rem;
-  min-block-size: 2.65rem;
+  min-block-size: 2.75rem;
   margin: 0;
   border: 1px solid #ffffff39;
   border-radius: .38rem;
@@ -105,6 +105,17 @@ html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay::after {
 html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay { display: inline-flex; flex-direction: row; align-items: center; gap: .32rem; }
 html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay.hide { display: none; }
 html .itemDetailPage .mainDetailButtons .detailButton:is(:hover,:focus-visible) { border-color: var(--rf-accent); }
+html .itemDetailPage .mainDetailButtons .detailButton:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
+html.layout-desktop #itemDetailPage .mainDetailButtons :is(.btnPlayTrailer,.btnTrailer,.btnPlayTrailers):not(.hide) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .35rem;
+  padding-inline: .8rem;
+  font-size: .92rem;
+  & .detailButton-content { display: flex; flex-direction: row; align-items: center; gap: .3rem; }
+  &::after { content: attr(title); font-weight: 700; }
+}
 html .itemDetailPage .detailLogo { background-size: contain; }
 html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink); }
 
@@ -269,8 +280,8 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 }
 
 
-/* Jellyfin builds the Genre metadata as the sixth renderer slot in 12.1.
-   Lift those existing links as a group. Their DOM and tab order stay intact. */
+/* Lift the native genre links as a group by their navigation target. Their
+   DOM and tab order stay intact when optional metadata changes. */
 @media (min-width: 58rem) {
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.btnPlay:not(.hide)):not(:has(.btnShuffle:not(.hide))) {
     --rf-detail-width: calc(var(--rf-detail-column) * 100%);
@@ -337,7 +348,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       font-size: .76rem;
     }
     & .itemDetailsGroup .detailsGroupItem .button-link { font-weight: 500; }
-    & .itemDetailsGroup > :nth-child(6):has(.button-link) {
+    & .itemDetailsGroup > :has(a[href^="#/list?"][href*="genreId="]) {
       position: absolute;
       z-index: 1;
       inset-block-start: var(--rf-genres-start);
@@ -363,7 +374,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     letter-spacing: -.018em;
   }
   & :is(#castContent,#guestCastContent) {
-    --rf-person-width: clamp(6.2rem,8.75vw,9.9rem);
+    --rf-person-width: clamp(6.6rem,9.3vw,10.3rem);
     gap: clamp(.58rem,1.0vw,1rem);
     padding-block: .28rem .48rem;
     padding-inline: .18rem 1rem;
@@ -379,12 +390,12 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       background: #21252c;
       box-shadow: 0 .35rem .8rem #080c1177;
     }
-    & .cardPadder { padding-block-end: 131%; }
-    & .cardImageContainer { background-position: center 24%; }
+    & .cardPadder { padding-block-end: 133.3333%; }
+    & .cardImageContainer { background-position: center 28%; }
     & .cardScalable:not(:has(.cardImageContainer[style*="background-image"])) :is(.cardPadder,.cardImageContainer) {
       background-color: #20242c !important;
     }
-    & .cardText { text-align: start !important; overflow-wrap: anywhere; }
+    & .cardText { text-align: start !important; overflow-wrap: anywhere; padding-inline: .13rem; }
     & .cardText-first {
       padding-block-start: .5rem;
       min-block-size: 2lh;

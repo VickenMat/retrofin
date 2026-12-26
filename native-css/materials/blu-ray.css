@@ -1,6 +1,6 @@
 /* The 170 mm face has a translucent molded header and a 12.5 mm shell. */
 :root {
-  --rf-case-header: linear-gradient(180deg,#a9e4fd9c,#278eaa6e 16%,#09629d 55%,#073c67 100%);
+  --rf-case-header: linear-gradient(180deg,#bcecffc7 0%,#4ac4ed91 12%,#167ea9d9 29%,#0d609bc4 58%,#0e6199a1 82%,#073c67 100%);
   --rf-lid-fraction: .41;
   --rf-cap-rounding: 22%;
   --rf-return-depth: .52;
@@ -12,8 +12,8 @@
   --rf-case-radius: clamp(.44rem,.78vw,.86rem);
   --rf-case-shoulder: clamp(.68rem,1.02vw,1rem);
   --rf-case-edge: clamp(.24rem,.51vw,.56rem);
-  --rf-plastic: #0f5790e8;
-  --rf-plastic-light: #4398bddc;
+  --rf-plastic: #0a518cdb;
+  --rf-plastic-light: #4c9fc6c9;
   --rf-plastic-edge: #117db1;
   --rf-plastic-side: #083657f2;
   --rf-case-seam: #104b76;

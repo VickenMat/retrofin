@@ -34,13 +34,13 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     perspective-origin: 49% 43%;
     position: relative;
     align-self: start;
-    padding-block-end: 1.5rem;
+    padding-block-end: 1.75rem;
   }
   & .detailImageContainer.hide-mobile:has(.portraitCard)::after {
     content: "";
     position: absolute;
-    inset: auto 12% .15rem;
-    height: 2.8rem;
+    inset: auto 6% .20rem;
+    height: 3.1rem;
     background: radial-gradient(ellipse,#050607dc 7%,#08090a70 39%,transparent 70%);
     pointer-events: none;
   }
@@ -49,8 +49,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
        the fixed media column’s hover hitbox. */
     pointer-events: none;
     --rf-case-radius: clamp(.45rem,.69vw,.76rem);
-    --rf-side-inset: .35px;
-    --rf-cap-inset: .35px;
+    --rf-side-inset: .2px;
+    --rf-cap-inset: .2px;
     --rf-case-shoulder: calc(clamp(.58rem,1.05vw,1.18rem) * var(--rf-hero-header-scale,1));
     --rf-case-frame: calc(clamp(.15rem,.31vw,.34rem) * var(--rf-hero-inset-scale,1));
     --rf-shell-depth: calc(var(--rf-hero-face) * var(--rf-case-thickness));
@@ -217,11 +217,13 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     z-index: 4;
     opacity: var(--rf-rear-visible);
     transform: translateZ(calc(var(--rf-shell-depth) * -1 - 1px)) rotateY(180deg);
-    padding: var(--rf-case-frame);
+    padding: var(--rf-case-shoulder) var(--rf-case-frame) var(--rf-case-frame);
     backface-visibility: hidden;
     background:
+      linear-gradient(108deg,#edf7ed29 0%,transparent 28% 85%,#c1cad21a 98%) content-box,
+      url("rf-asset:rear-sleeve") center / 100% 100% no-repeat content-box,
       linear-gradient(130deg,var(--rf-rim-light),var(--rf-plastic) 27% 73%,var(--rf-plastic-edge));
-    box-shadow: inset 0 0 0 4px var(--rf-plastic-side),inset 0 0 0 6px var(--rf-plastic-light);
+    box-shadow: inset 0 0 0 2px var(--rf-plastic-side),inset 0 0 0 3px var(--rf-plastic-light);
   }
   & .detailImageContainer.hide-mobile .portraitCard::after {
     inset: .4% auto .4% 0;
@@ -232,6 +234,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     border-radius: 27% / .32rem;
     border-inline: 1px solid var(--rf-plastic-side);
     background:
+      linear-gradient(90deg,transparent 43%,var(--rf-case-seam) 47% 51%,var(--rf-rim-light) 54%,transparent 62%),
       linear-gradient(180deg,transparent 5%,#0a0b08 5.3% 6%,transparent 6.3% 35%,#0a0b08 35.3% 36%,transparent 36.3% 64%,#0a0b08 64.3% 65%,transparent 65.3% 94%,#0a0b08 94.3% 95%,transparent 95%),
       linear-gradient(90deg,var(--rf-plastic-side),var(--rf-plastic-light) 38%,var(--rf-plastic) 74%,var(--rf-plastic-side));
   }
@@ -246,7 +249,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
       radial-gradient(circle closest-side,#777b73 0 2.8%,#131410 3.3% 5%,#464943 5.4% 7.9%,#282b29 8.6% 11%,#5f655c 11.5% 12.8%,#131512 13.4% 15%,transparent 17%),
       radial-gradient(ellipse 10% 6% at 94% 49%,#060808 49%,var(--rf-rim-light) 58%,transparent 70%),
       radial-gradient(ellipse 9% 6% at 6% 51%,#070909 46%,var(--rf-rim-light) 56%,transparent 71%),
-      radial-gradient(ellipse 9% 6% at 50% 92%,#070807 56%,var(--rf-rim-light) 68%,transparent 81%),
+      radial-gradient(ellipse 11% 6% at 50% 91%,#060806 50%,var(--rf-rim-light) 62%,transparent 74%),
+      linear-gradient(90deg,transparent 1.8%,var(--rf-case-seam) 2% 2.8%,var(--rf-rim-light) 3.2%,transparent 4.2% 96.5%,var(--rf-rim-light) 97%,transparent 98.5%),
       url("rf-asset:tray") center / 100% 100% no-repeat,
       radial-gradient(circle closest-side,#101310 0 88.7%,#070906 89.5% 91%,#4b4c43 91.5% 92.7%,#141611 94.2% 95%,#55574c 95.6% 96.3%,transparent 97%),
       linear-gradient(120deg,var(--rf-plastic-edge),var(--rf-plastic) 60%,var(--rf-plastic-side));

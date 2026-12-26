@@ -66,11 +66,11 @@
     outline: 1px solid #08090a7a;
     outline-offset: -1px;
   }
-  & .cardScalable > .cardContent::after {
+  & .cardContent::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: var(--rf-sleeve-sheen);
+    background: var(--rf-sleeve-finish,none);
     pointer-events: none;
   }
   & .cardOverlayContainer {
@@ -121,6 +121,7 @@
       transition: transform var(--rf-motion) cubic-bezier(.22,.65,.28,1);
     }
     &:focus-within {
+      --rf-sleeve-finish: var(--rf-sleeve-sheen);
       --rf-case-transform: var(--rf-shelf-lift);
       --rf-side-inset: .35px;
       --rf-cap-inset: .35px;
@@ -134,6 +135,7 @@
     &:focus-within .cardScalable { box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-hover-shadow); }
     @media (hover:hover) and (pointer:fine) {
       &:hover {
+        --rf-sleeve-finish: var(--rf-sleeve-sheen);
         --rf-case-transform: var(--rf-shelf-lift);
       --rf-side-inset: .35px;
       --rf-cap-inset: .35px;

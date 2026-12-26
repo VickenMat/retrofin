@@ -18,8 +18,8 @@
 :root {
   --rf-nav-active: #ffd674;
   --rf-nav-icon: #fff0c4;
-  --rf-ceiling-height: clamp(3.7rem,6.1vw,7.3rem);
-  --rf-ceiling-size: cover;
+  --rf-ceiling-height: clamp(3.45rem,5.8vw,7rem);
+  --rf-ceiling-size: max(100%,86rem) auto;
   --rf-ceiling-wash: linear-gradient(0deg,#25201c31,transparent 29%);
   --rf-wall-light: linear-gradient(180deg,#ffe1a51b,transparent 88%);
 }
