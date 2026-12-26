@@ -1,0 +1,18 @@
+/* A squared collector carton with a heavy tray and laminated paper edges. */
+:root {
+  --rf-hero-header-scale: 0.85;
+  --rf-hero-inset-scale: 1.25;
+  --rf-case-height: 1.4074;
+  --rf-case-thickness: .205;
+  --rf-case-radius: .24rem;
+  --rf-case-edge: clamp(.45rem,.9vw,.78rem);
+  --rf-case-frame: .32rem;
+  --rf-case-shoulder: .43rem;
+  --rf-plastic: #24241f;
+  --rf-plastic-light: #655641;
+  --rf-plastic-edge: #463b2f;
+  --rf-plastic-side: #171813;
+  --rf-case-seam: #16150f;
+  --rf-case-bevel: #d9bd8b99;
+  --rf-sleeve-light: #f7dcbd23;
+}

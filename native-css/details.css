@@ -69,8 +69,6 @@ html .itemDetailPage .mainDetailButtons .btnPlay {
   border-color: var(--rf-accent);
 }
 html .itemDetailPage .mainDetailButtons .detailButton:is(:hover,:focus-visible) { border-color: var(--rf-accent); }
-html .itemDetailPage .detailImageContainer .portraitCard .cardScalable { overflow: visible; box-shadow: var(--rf-contact), .28rem .54rem .83rem -.2rem #06080bb6; }
-html .itemDetailPage .detailImageContainer .portraitCard .cardScalable::after { opacity: var(--rf-glare); }
 html .itemDetailPage .detailLogo { background-size: contain; }
 html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink); }
 
@@ -79,7 +77,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 @media (min-width: 58rem) {
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) {
     --rf-detail-width: clamp(11rem,20vw,20rem);
-    --rf-detail-gap: clamp(1.4rem,5vw,7rem);
+    --rf-detail-gap: clamp(1.15rem,3.2vw,4.3rem);
   }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .backdropCard) {
     --rf-detail-width: clamp(13rem,27vw,27rem);

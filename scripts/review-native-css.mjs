@@ -16,7 +16,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0'}[variant]??'RetroFin CSS v0.3.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0'}[variant]??'RetroFin CSS v0.4.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 

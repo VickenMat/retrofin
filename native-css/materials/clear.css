@@ -1,1 +1,13 @@
-:root { --rf-case-height: 1.4074; --rf-plastic: #657b83; --rf-plastic-light: #d7e8e8; --rf-plastic-edge: #a7bdc3; --rf-plastic-side: #526c75; }
+/* The translucent highlights model a clear shell over its opaque print. */
+:root {
+  --rf-case-height: 1.4074;
+  --rf-case-thickness: .104;
+  --rf-case-edge: clamp(.26rem,.6vw,.6rem);
+  --rf-plastic: #758a91;
+  --rf-plastic-light: #d7e7e9;
+  --rf-plastic-edge: #9eaeb1;
+  --rf-plastic-side: #475c68;
+  --rf-case-seam: #566b72;
+  --rf-case-bevel: #f5fcfce0;
+  --rf-sleeve-light: #f5fbff5f;
+}

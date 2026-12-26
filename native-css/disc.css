@@ -1,0 +1,91 @@
+/* Only the known desktop Details columns reserve room for a disc. Jellyfin's
+   image-only hero has no keyboard stop, so native action focus triggers it. */
+html.layout-desktop #itemDetailPage:has(.mainDetailButtons .btnPlay:not(.hide)):has(.detailImageContainer.hide-mobile .portraitCard) {
+  --rf-hero-face: clamp(10rem,18vw,19rem);
+  --rf-detail-width: calc(var(--rf-hero-face) * 1.53);
+
+  & .detailImageContainer.hide-mobile .portraitCard {
+    width: var(--rf-hero-face);
+    --rf-case-radius: clamp(.52rem,.92vw,1rem);
+    --rf-case-shoulder: calc(clamp(.28rem,.63vw,.7rem) * var(--rf-hero-header-scale,1));
+    --rf-case-frame: calc(clamp(.19rem,.47vw,.52rem) * var(--rf-hero-inset-scale,1));
+    --rf-case-transform: perspective(920px) rotateX(-6deg) rotateY(-23deg) rotateZ(-.9deg);
+    --rf-shell-mode: preserve-3d;
+    --rf-side-width: calc(100% * var(--rf-case-thickness));
+    --rf-side-transform: rotateY(90deg);
+    --rf-side-clip: none;
+    --rf-cap-height: calc(100% * var(--rf-case-thickness) / var(--rf-face-ratio));
+    --rf-cap-transform: rotateX(90deg);
+    --rf-disc-travel: 0%;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox {
+    position: relative;
+    isolation: isolate;
+    margin: 0;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard .cardScalable {
+    z-index: 1;
+    transform-origin: 50% 74%;
+    box-shadow: inset 1px 1px var(--rf-case-bevel),.4rem .75rem 1rem -.25rem #05070bd9;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard .cardImageContainer {
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-position: center;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
+    /* DVD is 120/135 of case width. The center is an actual CSS mask, not a
+       painted dark dot. Hub, recording bands and foil have separate finishes. */
+    content: "";
+    position: absolute;
+    z-index: 0;
+    top: 12.6%;
+    left: 48%;
+    width: calc(100% * var(--rf-disc-scale));
+    aspect-ratio: 1;
+    box-sizing: border-box;
+    border: 1px solid #dee5e1c9;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle,transparent 0 6.5%,#e9eff5cb 6.6% 7.8%,#54697580 8% 9.5%,#cbdadba3 10% 15%,#273e4770 15.3% 16.2%,#f6f6ed8b 16.4% 18%,transparent 18.4% 84%,#e8fbff8c 85% 87%,#637c8b26 88% 93%,#151c2080 98%),
+      repeating-radial-gradient(circle,#77858b06 0 1px,#f4ffff20 1px 2px,#35434c0d 2px 4px),
+      conic-gradient(from -47deg,#c3cfd3 0deg,#737c7e 24deg,#dfe9e3 52deg,#f5eccd 68deg,#e0b9b1 76deg,#abbfd8 85deg,#b5e5dc 98deg,#98a9af 120deg,#ddd6c7 166deg,#aab4bc 205deg,#f2f3e8 231deg,#e3ccf1 248deg,#97b9d5 267deg,#acdbca 278deg,#687a88 316deg,#c3cfd3);
+    mask-image: radial-gradient(circle closest-side,transparent 12%,#000 13% 98.5%,transparent 100%);
+    transform: translate3d(var(--rf-disc-travel),0,0) rotate(-8deg) scaleX(.96);
+    pointer-events: none;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox::after {
+    content: "";
+    position: absolute;
+    top: 78%;
+    left: -4%;
+    width: 145%;
+    height: 29%;
+    z-index: -1;
+    background: radial-gradient(ellipse at 43% 51%,#04070cc2,transparent 68%);
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
+      transition: transform var(--rf-disc-duration) cubic-bezier(.25,.7,.27,1);
+    }
+    &:has(.mainDetailButtons :focus-visible) .detailImageContainer.hide-mobile .portraitCard {
+      --rf-disc-travel: 16%;
+    }
+    @media (hover:hover) and (pointer:fine) {
+      & .detailImageContainer.hide-mobile:hover .portraitCard { --rf-disc-travel: 16%; }
+      & .detailImageContainer.hide-mobile .portraitCard:hover .cardScalable {
+        box-shadow: inset 1px 1px var(--rf-case-bevel),.4rem .75rem 1rem -.25rem #05070bd9;
+      }
+    }
+  }
+  @media (width < 58rem) {
+    --rf-hero-face: clamp(5rem,24vw,10rem);
+    & .detailPagePrimaryContainer:has(> .detailImageContainer.hide-mobile .portraitCard) {
+      grid-template-columns: calc(var(--rf-hero-face) * 1.48) minmax(0,1fr);
+    }
+  }
+  @media (width < 24rem) {
+    --rf-hero-face: clamp(4rem,23vw,5.3rem);
+  }
+}

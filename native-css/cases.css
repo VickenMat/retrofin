@@ -1,0 +1,148 @@
+/* The native face, padder, image and overlay keep their hit targets. The two
+   molded returns use one joint and the enhanced renderer's physical ratios. */
+:where(
+  :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage)
+    .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard),
+  #indexPage .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"]),
+  :is(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard),
+  #itemDetailPage:has(.mainDetailButtons .btnPlay:not(.hide)) .detailImageContainer .portraitCard
+) {
+  contain: layout style !important;
+  position: relative;
+  --rf-face-ratio: var(--rf-case-height);
+
+  & .cardScalable {
+    position: relative;
+    box-sizing: border-box;
+    aspect-ratio: 1 / var(--rf-face-ratio);
+    overflow: visible;
+    border: 1px solid var(--rf-plastic-edge);
+    border-radius: var(--rf-case-radius);
+    background:
+      var(--rf-material-foil),
+      linear-gradient(180deg,#e4eef03b,transparent 2.4% 97.8%,var(--rf-plastic-light) 99%,var(--rf-plastic-edge)),
+      linear-gradient(92deg,#ffffff2c,transparent 2.9% 95%,#010305b7),
+      linear-gradient(168deg,var(--rf-plastic-light),var(--rf-plastic) 14% 93%,var(--rf-plastic-edge));
+    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #020406ad,var(--rf-contact);
+    transform: var(--rf-case-transform,none);
+    transform-origin: 50% 77%;
+    transform-style: var(--rf-shell-mode,flat);
+  }
+  & .cardScalable > .cardPadder {
+    box-sizing: border-box;
+    height: 100%;
+    padding-bottom: 0 !important;
+    background-color: transparent;
+  }
+  & .cardScalable > :is(.cardContent,canvas,.cardOverlayContainer) {
+    position: absolute;
+    inset: var(--rf-case-shoulder) var(--rf-case-frame) var(--rf-case-frame) calc(var(--rf-case-frame) + 1px);
+    width: auto;
+    height: auto;
+    border-radius: max(1px,calc(var(--rf-case-radius) - var(--rf-case-shoulder)));
+    overflow: hidden;
+  }
+  & .cardScalable > .cardContent {
+    box-shadow: inset 0 0 0 1px #0005;
+  }
+  & .cardScalable > .cardContent::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(112deg,var(--rf-sleeve-light),transparent 26%,transparent 90%,#eaf5ff38);
+    opacity: var(--rf-glare);
+    pointer-events: none;
+  }
+  & .cardOverlayContainer {
+    background: linear-gradient(180deg,transparent 44%,#080c1640 75%,#080b15a8);
+  }
+  & .cardScalable::before,
+  & .cardScalable::after {
+    content: "";
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+  }
+  & .cardScalable::before {
+    /* The first texel is shared with the face. The finger recess cuts into the
+       highlight rather than leaving a transparent notch in the shell. */
+    inset: max(2px,calc(var(--rf-case-radius) * .51)) auto max(2px,calc(var(--rf-case-radius) * .54)) calc(100% - .8px);
+    width: var(--rf-side-width,var(--rf-case-edge));
+    border-radius: 0 .42rem .46rem 0;
+    background:
+      radial-gradient(ellipse 70% 9% at 77% 51%,var(--rf-case-seam) 31%,#0000 88%),
+      var(--rf-material-foil),
+      linear-gradient(175deg,#dceeff38,transparent 21% 75%,#0005),
+      linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 21%,var(--rf-plastic-side) 40%,var(--rf-case-seam) 46% 51%,var(--rf-plastic-light) 56%,var(--rf-plastic-edge) 83%,var(--rf-plastic-side));
+    box-shadow: inset 0 1px var(--rf-case-bevel),inset -1px 0 #030507bd;
+    clip-path: var(--rf-side-clip,polygon(0 0,82% 2px,100% 5px,100% calc(100% - 4px),79% 100%,0 100%));
+    transform: var(--rf-side-transform,none);
+    transform-origin: left center;
+  }
+  & .cardScalable::after {
+    inset: auto max(2px,calc(var(--rf-case-radius) * .54)) calc(100% - .8px) max(2px,calc(var(--rf-case-radius) * .54));
+    height: var(--rf-cap-height,3px);
+    border-radius: .25rem .25rem 0 0;
+    background: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 51%,var(--rf-plastic-side) 74%,var(--rf-plastic-edge));
+    box-shadow: inset 0 -1px var(--rf-case-bevel);
+    transform: var(--rf-cap-transform,none);
+    transform-origin: center bottom;
+  }
+  &:focus-within { z-index: 3; }
+  &:focus-within .cardScalable {
+    outline: 2px solid var(--rf-accent);
+    outline-offset: 3px;
+  }
+  @media (hover:hover) and (pointer:fine) {
+    &:hover { z-index: 3; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .cardScalable {
+      transition: transform var(--rf-motion) cubic-bezier(.22,.65,.28,1);
+    }
+    &:focus-within {
+      --rf-case-transform: var(--rf-shelf-lift);
+      --rf-shell-mode: preserve-3d;
+      --rf-side-width: calc(100% * var(--rf-case-thickness));
+      --rf-side-transform: rotateY(90deg);
+      --rf-side-clip: none;
+      --rf-cap-height: calc(100% * var(--rf-case-thickness) / var(--rf-face-ratio));
+      --rf-cap-transform: rotateX(90deg);
+    }
+    &:focus-within .cardScalable { box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-hover-shadow); }
+    @media (hover:hover) and (pointer:fine) {
+      &:hover {
+        --rf-case-transform: var(--rf-shelf-lift);
+        --rf-shell-mode: preserve-3d;
+        --rf-side-width: calc(100% * var(--rf-case-thickness));
+        --rf-side-transform: rotateY(90deg);
+        --rf-side-clip: none;
+        --rf-cap-height: calc(100% * var(--rf-case-thickness) / var(--rf-face-ratio));
+        --rf-cap-transform: rotateX(90deg);
+      }
+      &:hover .cardScalable { box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-hover-shadow); }
+    }
+  }
+}
+:root {
+  --rf-shelf-lift: translateY(calc(-1 * var(--rf-rise))) perspective(650px) translateZ(var(--rf-depth)) rotateX(var(--rf-pitch)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
+}
+:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Series"],[data-type="BoxSet"]) {
+  --rf-case-thickness: .17;
+  --rf-case-edge: .62rem;
+  --rf-case-radius: .34rem;
+  --rf-case-frame: .32rem;
+  --rf-case-seam: #2f3739;
+}
+:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="Season"] {
+  --rf-case-thickness: .083;
+  --rf-case-edge: .27rem;
+}
+:where(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"] {
+  --rf-face-ratio: 1;
+  --rf-case-thickness: .074;
+  --rf-case-edge: .18rem;
+  --rf-case-frame: .17rem;
+  --rf-case-radius: .18rem;
+  --rf-plastic: #333a3d;
+}

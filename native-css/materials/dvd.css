@@ -1,1 +1,12 @@
-:root { --rf-case-height: 1.4074; --rf-plastic: #111517; --rf-plastic-light: #41494d; --rf-plastic-edge: #1a2024; --rf-plastic-side: #0b1013; }
+/* 135 × 190 × 14 mm molded plastic. */
+:root {
+  --rf-case-height: 1.4074;
+  --rf-case-thickness: .104;
+  --rf-plastic: #111517;
+  --rf-plastic-light: #41494d;
+  --rf-plastic-edge: #1a2024;
+  --rf-plastic-side: #0b1013;
+  --rf-case-bevel: #a5b0b86b;
+  --rf-case-seam: #080b0d;
+  --rf-sleeve-light: #f2f6ff55;
+}

@@ -767,3 +767,25 @@ Stock, Live Nu and Xi played the same original moving pattern. In Live Nu the vi
 | Xi Video Store | 1149 | 888 | 0 / 0 |
 
 Each playback number comes from one local sample through Jellyfin’s native player and a synthetic source. The checks establish visibility and interaction, with no performance claim for production playback or real TV hardware.
+
+## Live Omicron native cases
+
+Chrome ran the same isolated Jellyfin 12.1 library at 1,600 × 900. Each stylesheet was served by native Branding. Each run used a fresh browser context, one initial visit and twelve warm Home-to-Movies visits. The mounted shelf and decoded covers are measured from the native library click. The nearest-rank p95 is the maximum for this sample size.
+
+| CSS | First visit all posters (ms) | Warm shelf p50 / p95 (ms) | Warm visible posters p50 / p95 (ms) | CSS size (kB) | Branding transfer (kB) | Warm JS heap median (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock Jellyfin | 277.1 | 112.4 / 139.0 | 116.7 / 144.9 | 0.0 | 0.7 | 85.1 |
+| Live Xi | 221.9 | 138.8 / 158.4 | 144.0 / 166.8 | 245.1 | 321.2 | 66.9 |
+| Live Omicron | 333.0 | 151.4 / 173.0 | 157.9 / 179.2 | 258.2 | 325.1 | 67.1 |
+
+| CSS | Scroll p95 / max frame (ms) | Scroll layout / style / paint / raster (ms) |
+| --- | ---: | ---: |
+| Stock Jellyfin | 16.8 / 33.3 | 1.07 / 13.03 / 7.29 / 3.32 |
+| Live Xi | 16.8 / 33.3 | 2.15 / 79.99 / 23.06 / 11.90 |
+| Live Omicron | 16.8 / 33.3 | 2.50 / 74.11 / 26.39 / 9.15 |
+
+The prior Xi milestone reported 176.2 ms warm p95. Xi measured 166.8 ms in the matched Omicron session. Omicron measured 179.2 ms, a 12.4 ms increase over the matched Xi run. Omicron replaced the descendant focus check with `:focus-within` and transitions the transform alone. The scroll trace recorded 5.9 ms less style recalculation and 3.3 ms more paint. The trace does not isolate how much each selector or layer contributes. Scroll p95 stayed at 16.8 ms across 74 frames. The browser transferred about 33.9 kB less from login through Home in this run. The JavaScript heap does not include decoded images or GPU memory.
+
+Native Chrome visibly decoded the original moving test pattern for both the movie and episode. All six screenshot samples matched the decoded frame at startup, after the movie seek and in movie fullscreen. The movie also passed pause and resume, a rendered subtitle cue, mute, settings and native Back. The episode returned to Details. Both first-frame samples recorded zero dropped frames. These checks use the isolated fictional server.
+
+The film case top moved 24.1 CSS pixels by the 225 ms hover sample with the 200 ms Balanced transition. Pointer and keyboard focus moved the Details disc 40.2 CSS pixels. At peak reveal its measured right edge was 42.2 CSS pixels from the metadata boundary. Reduced motion kept the projected case and partial disc at rest.

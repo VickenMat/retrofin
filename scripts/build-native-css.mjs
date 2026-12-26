@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.3.0';
+const version='0.4.0';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -38,12 +38,12 @@ await Promise.all([
   ...[['logo','retrofin'],['logo-ink','retrofin-ink']].map(async ([name,file])=>store(name,'image/svg+xml',await readFile(new URL(`studio/${file}.svg`,art))))
 ]);
 
-const base=await Promise.all(['tokens.css','interface.css','shelves.css','details.css'].map(read));
+const base=await Promise.all(['tokens.css','interface.css','cases.css','shelves.css','details.css','disc.css'].map(read));
 const inputs=[
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
   ...['eco','balanced','ultra'].map(name=>[name,()=>read(name+'.css')]),
-  ...['dvd','blu-ray','uhd','steelbook','clear','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
+  ...['dvd','blu-ray','uhd','steelbook','clear','collector','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
 ];
 function embed(source,hosted){
   if(/@import\b|https?:/i.test(source))throw new Error('Bundle source may only refer to approved local visual assets.');
