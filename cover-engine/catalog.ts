@@ -1,6 +1,7 @@
 import { fictionalMetadata, validateMetadata, type NormalizedMediaMetadata } from './generation-metadata.ts';
 import type { JellyfinDetails } from './jellyfin-metadata.ts';
 import { type MediaIdentity } from './types.ts';
+import { providerIdentity, providerKeys } from './matching.ts';
 
 export interface CatalogEntryV1 {
   metadata: NormalizedMediaMetadata;
@@ -22,6 +23,14 @@ export interface CoverCatalog {
   scoped?: boolean;
   identities: Readonly<Record<string, MediaIdentity>>;
   entries: ReadonlyMap<string, CatalogEntryV1>;
+}
+
+export function catalogProviderIds(entry: CatalogEntryV1): NonNullable<MediaIdentity['ids']> {
+  return Object.fromEntries(providerKeys.flatMap(key => {
+    const tagged = entry.jellyfin?.display?.providerIds?.find(row => row.provider === key)?.value;
+    const id = providerIdentity(key, entry.metadata.identity.ids?.[key]) ?? providerIdentity(key, tagged);
+    return id ? [[key, id]] : [];
+  }));
 }
 
 export const emptyCatalog: CoverCatalog = { scoped: true, identities: Object.freeze(Object.create(null)), entries: new Map() };

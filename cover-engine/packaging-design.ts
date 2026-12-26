@@ -182,8 +182,10 @@ async function imageLayer(image: Buffer, x: number, y: number, width: number, he
 export async function wordmarkLayer(design: PackagingDesign, x: number, y: number, width: number, height: number, sideways = false): Promise<Layer | undefined> {
   if (!design.wordmark) return undefined;
   const image = sharp(design.wordmark).resize({ width: sideways ? height : width, height: sideways ? width : height, fit: 'inside' });
-  const fitted = await image.png(png).toBuffer();
-  const { data, info } = await sharp(fitted).rotate(sideways ? 90 : 0).png(png).toBuffer({ resolveWithObject: true });
+  const fitted = await image.raw().toBuffer({ resolveWithObject: true });
+  const { width: rasterWidth, height: rasterHeight, channels } = fitted.info;
+  const { data, info } = await sharp(fitted.data, { raw: { width: rasterWidth, height: rasterHeight, channels } })
+    .rotate(sideways ? 90 : 0).png(png).toBuffer({ resolveWithObject: true });
   return { input: data, left: x + Math.floor((width - info.width) / 2), top: y + Math.floor((height - info.height) / 2) };
 }
 
@@ -212,10 +214,12 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   const spineWordmark = d.wordmark && (d.wordmarkAspect ?? 0) >= (collector ? 4.3 : 3);
   const field = spineWordmark ? d.logoLight ? d.dark : d.paper : collector ? d.paper : d.dark;
   const letters = field === d.paper ? ink : cream;
-  const mark = collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
+  // A compact studio or title mark reads better on the crown than across the spine width.
+  const emblem = !spineWordmark && d.wordmark && (d.wordmarkAspect ?? 0) <= 1.9;
+  const mark = emblem ? undefined : collector ? art.poster ?? d.images[0] : d.images[0] ?? art.poster ?? art.season;
   const margin = Math.max(5, Math.round(w * .055));
   const panelWidth = w - margin * 2;
-  const upper = mark ? Math.round(h * (collector ? .125 : .095)) : Math.round(h * .065);
+  const upper = emblem ? panelWidth + margin * 2 : mark ? Math.round(h * (collector ? .125 : .095)) : Math.round(h * .065);
   const heel = Math.round(h * (format ? .095 : .048));
   const y = upper + 8;
   const track = h - y - heel - 9;
@@ -229,6 +233,11 @@ export async function printSpine(art: GenerationArtwork, t: Dimensions, d: Packa
   print += rule(margin, upper, panelWidth, tint, 5) + rule(margin * 2, h - heel, w - 4 * margin, tint, 4);
   const logo = spineWordmark ? await wordmarkLayer(d, margin + 1, y, panelWidth - 2, track, true) : undefined;
   const marks = logo ? [logo] : [];
+  if (emblem) {
+    print += rect(margin, margin, panelWidth, upper - margin, d.logoLight ? d.dark : d.paper);
+    const crown = await wordmarkLayer(d, margin + 6, margin + 6, panelWidth - 12, upper - margin - 12);
+    if (crown) marks.push(crown);
+  }
   if (!logo) {
     const lettering = nameplate(d, track, panelWidth, 0, 0, letters, variant);
     marks.push({ input: await sharp(svg(track, panelWidth, lettering)).rotate(90).png(png).toBuffer(), left: margin, top: y });
@@ -342,7 +351,7 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   const facts = technical(meta);
   if (facts.titleFacts || facts.specs.length) {
     lettering += rule(margin, footerTop - 13, width, accent, 2);
-    if (facts.titleFacts) lettering += type(facts.titleFacts, margin, footerTop + 20, 28, fg, condensed, bold);
+    if (facts.titleFacts) lettering += type(facts.titleFacts, margin, footerTop + 20, displaySize(facts.titleFacts, width, 28), fg, condensed, bold);
     if (facts.specs.length) {
       const details = footerTop + (facts.titleFacts ? 56 : 20);
       lettering += type('DIGITAL SOURCE', margin, details, 20, accent, condensed, bold);

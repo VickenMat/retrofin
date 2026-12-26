@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
 import { importArtwork, correctCrop } from './processor.ts';
 import { inspectImage, estimateCrop, detectCrop, segmentWrap } from './image.ts';
-import { scoreCandidate, selectArtwork } from './matching.ts';
+import { compareMatches, scoreCandidate, selectArtwork } from './matching.ts';
 import { LocalProvider, MockProvider, searchProviders } from './providers.ts';
 import { JobQueue } from './queue.ts';
 import type { Candidate, MediaIdentity } from './types.ts';
@@ -61,9 +61,20 @@ test('crop geometry accepts varying spine widths and DVD/Blu-ray estimates', asy
   assert.ok(Math.abs(detected.crop.backEnd - 420) <= 2);
   assert.ok(Math.abs(detected.crop.spineEnd - 480) <= 2);
 });
-test('matching gates wrong title, year, season and identifiers; uncertain matches require review', () => {
-  assert.equal(scoreCandidate(media, candidate).action, 'apply');
-  assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, title: 'Wrong Title' } }).action, 'reject');
+test('movie matching prioritizes verified identifiers while requiring proof of a physical release', () => {
+  const known = scoreCandidate(media, candidate);
+  assert.equal(known.action, 'review');
+  assert.equal(known.confidence, 'provider');
+  assert.equal(known.release, 'unverified');
+  const exact = scoreCandidate({ ...media, upcEan: '123456789012' }, { ...candidate, media: { ...candidate.media, upcEan: '0123456789012' } });
+  assert.equal(exact.release, 'exact');
+  assert.equal(exact.action, 'apply');
+  const localized = scoreCandidate(media, { ...candidate, media: { ...candidate.media, title: 'A Foreign Release Title' } });
+  assert.equal(localized.confidence, 'provider');
+  assert.equal(localized.action, 'review');
+  const titleOnly = scoreCandidate(media, { ...candidate, media: { ...candidate.media, ids: undefined } });
+  assert.ok(compareMatches(localized, titleOnly) < 0);
+  assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, title: 'Wrong Title', ids: undefined } }).action, 'reject');
   assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, year: 1990 } }).action, 'reject');
   assert.equal(scoreCandidate(media, { ...candidate, media: { ...candidate.media, ids: { tmdb: '999' } } }).action, 'reject');
   assert.equal(scoreCandidate({ ...media, upcEan: '123456789012' }, { ...candidate, media: { ...candidate.media, upcEan: '000000000000' } }).action, 'reject');

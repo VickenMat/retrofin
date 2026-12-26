@@ -1,5 +1,7 @@
 # Provider compatibility research
 
+See the [CE-21 source matrix and retrieval strategy](CE-21-PROVIDERS.md) for the updated artwork coverage, manual discovery policy and release evidence.
+
 Checked 2026-12-23. **Verified** means the linked official documentation or site visibly supports the statement. **Unknown** means no reliable permission, endpoint, rate or resolution claim was established; it must not be treated as approval to automate. Availability varies by title and region. No external provider adapter is enabled.
 
 | Source | Artwork and full wrap / disc | API, search and identifiers | Auth, price, limits | Automation, rights and integration |

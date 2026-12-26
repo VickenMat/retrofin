@@ -307,9 +307,13 @@ function show(record) {
   $('preview-empty').hidden = true;
   $('crop-fields').hidden = record.kind !== 'full_wrap';
   $('reprocess').hidden = record.kind !== 'full_wrap';
+  $('disc-mask').hidden = record.kind !== 'disc' || record.approved || record.pinned || Boolean(record.generation);
+  $('disc-mask').textContent = record.discMask ? 'Remove centered disc mask' : 'Apply centered disc mask';
   $('bleed-fields').hidden = record.kind !== 'full_wrap';
   for (const edge of bleedEdges) $(`bleed-${edge}`).value = record.crop?.trim?.[edge] ?? 0;
-  const warnings = [...(record.qualityWarnings ?? []), ...(record.generation?.warnings ?? [])];
+  const evidence = record.matchEvidence;
+  const warnings = [...(record.qualityWarnings ?? []), ...(record.generation?.warnings ?? []),
+    ...(evidence ? [`Identity evidence: ${label(evidence.confidence)} · edition ${label(evidence.release)}`] : [])];
   $('inspection-warnings').replaceChildren(...warnings.map(warning => element('li', warning)));
   $('inspection-warnings').hidden = !warnings.length;
   $('back-end').value = record.crop?.backEnd ?? '';
@@ -668,7 +672,7 @@ const textureFacts = texture => texture
   ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
   : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 12 ? 'CE-20' : record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 14 ? 'CE-21' : record.generation.templateVersion >= 12 ? 'CE-20' : record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -734,7 +738,7 @@ function packagingStage(data, proposed) {
     }
   } else {
     const source = mode === 'current' ? current : preview;
-    containers = element('div', undefined, `packaging-views ${mode === 'current' ? currentCase : proposedCase}`);
+    containers = element('div', undefined, `packaging-views ${mode === 'current' ? currentCase : proposedCase}${mode === 'details' ? ' packaging-details' : ''}`);
     const wrap = view('Assembled wrap', 'packaging-wrap', wrapParts, source, mode === 'current' ? activeWrap : imported);
     const cases = element('div', undefined, 'packaging-cases');
     cases.append(view('Closed case', 'packaging-closed', ['spine','front'], source), view('Open case', 'packaging-open', ['interior','disc'], source));
@@ -857,6 +861,7 @@ async function packagingLoad() {
     $('packaging-summary').textContent = 'Import artwork or generate candidates to review a title.';
     $('packaging-actions').hidden = true;
     $('packaging-delivery').textContent = '';
+    $('packaging-identity').hidden = true;
     $('packaging-delivery-check').hidden = true;
     $('packaging-layer').disabled = true;
     $('packaging-wrap-control').hidden = true;
@@ -883,6 +888,21 @@ async function packagingLoad() {
     data.poster ? 'Front: Jellyfin Primary' : '',
     data.current.revision ? `Revision ${data.current.revision.slice(0, 12)}` : ''
   ].filter(Boolean).join(' · ');
+  const native = data.nativeCss;
+  const approvedRelease = activeRelease(data.selected, data.current.selectedArtworkId);
+  $('packaging-identity').hidden = false;
+  const idLabels = { tmdb: 'TMDB', imdb: 'IMDb', tvdb: 'TVDB', wikidata: 'Wikidata' };
+  const nativeStored = native.surfaces.filter(surface => surface.status === 'stored');
+  $('packaging-identity-fields').replaceChildren(...[
+    ['Jellyfin item', native.mediaId],
+    ['Original title', native.identity.originalTitle],
+    ...Object.entries(native.identity.ids ?? {}).filter(([, value]) => value).map(([key, value]) => [idLabels[key] ?? key, value]),
+    ['Physical release', approvedRelease || 'Unverified'],
+    ['CSS mapping', nativeStored.length ? `${nativeStored.length} approved surfaces. Viewer gateway required.` : 'Uses the base theme fallback'],
+    ['Missing stored surfaces', native.surfaces.filter(surface => surface.status === 'fallback').map(surface => surfaceLabel(surface.kind)).join(', ')],
+    ['Referenced texture data', size(nativeStored.reduce((total, surface) => total + surface.texture.bytes, 0))]
+  ].filter(([, value]) => value).flatMap(([name,value]) => [element('dt', name),element('dd', value)]));
+  $('export-current-css').disabled = !nativeStored.length;
   $('packaging-title').textContent = data.title;
   $('packaging-summary').textContent = [data.year, data.current.displayCase && label(data.current.displayCase), `${data.records.filter(record => !record.approved).length} candidates`].filter(Boolean).join(' · ');
   editionOptions($('packaging-edition'), data.versions, reviewEdition);
@@ -1415,6 +1435,47 @@ for (const command of ['inspect','refresh','prepare','pause','resume','cancel'])
   }));
 }
 
+function activeRelease(selected, artworkId) {
+  const release = selected?.find(record => record.id === artworkId)?.release;
+  return release && [release.edition, release.physicalFormat && label(release.physicalFormat), release.packageType && label(release.packageType), release.region].filter(Boolean).join(' · ');
+}
+
+function downloadMapping(css) {
+  if (!css) return;
+  const url = URL.createObjectURL(new Blob([css], { type: 'text/css' }));
+  const link = element('a');
+  link.href = url;
+  link.download = 'retrofin-native-artwork.private.css';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+let nativePilotCss = '';
+$('native-css-load').addEventListener('click', action(async () => {
+  const [pilot, audit] = await Promise.all([get('/v1/admin/native-css/pilot'), get('/v1/admin/native-css/audit')]);
+  nativePilotCss = pilot.css.grouped;
+  const bytes = new TextEncoder().encode(nativePilotCss).length;
+  $('native-css-result').textContent = `${pilot.items.length} pilot titles · ${numeric(bytes)} CSS bytes`;
+  $('native-css-download').disabled = !nativePilotCss;
+  table('native-css-table', ['Movie', 'Approved CSS surfaces', 'Fallbacks'], pilot.items.map(item => ({
+    values: [item.identity.title, item.surfaces.filter(surface => surface.status === 'stored').map(surface => surfaceLabel(surface.kind)).join(', ') || 'None',
+      item.surfaces.filter(surface => surface.status !== 'stored').map(surface => surface.status === 'jellyfin' ? 'Jellyfin front' : surfaceLabel(surface.kind)).join(', ') || 'None']
+  })), 'No authorized pilot is available in the current catalog.');
+  $('native-css-audit').hidden = false;
+  $('native-css-counts').replaceChildren(...[
+    ['Movies', audit.movies], ['With a provider identifier', audit.identified], ['Jellyfin posters advertised', audit.advertised.jellyfinFront],
+    ['Jellyfin logos advertised', audit.advertised.jellyfinLogo], ['Jellyfin disc images advertised', audit.advertised.jellyfinDisc],
+    ['Approved packaging', audit.approvedTitles], ['Duplicate provider keys', audit.duplicateProviderKeys], ['Multiple media sources', audit.multipleSources]
+  ].flatMap(([name,value]) => [element('dt', name),element('dd', numeric(value))]));
+}));
+$('native-css-download').addEventListener('click', () => downloadMapping(nativePilotCss));
+$('export-current-css').addEventListener('click', action(async () => {
+  const native = reviewModel?.nativeCss;
+  if (!native) return;
+  const exported = await (await post('/v1/admin/native-css/export', { items: [{ mediaId: native.mediaId, editionId: native.editionId }] })).json();
+  downloadMapping(exported.css.grouped);
+}));
+
 async function renderBulkPolicy() {
   const { bulk } = await get('/v1/admin/generation/policy');
   $('bulk-policy').checked = bulk;
@@ -1611,6 +1672,12 @@ $('load').addEventListener('click', action(async () => {
   const record = (await get(`/v1/media/${encodeURIComponent(id)}/manifest`)).alternates.at(-1);
   if (!record) throw new Error('No saved artwork for this title.');
   await inspect(record.id);
+}));
+$('disc-mask').addEventListener('click', action(async () => {
+  if (!current) return;
+  const { id, discMask } = current;
+  await call(`/v1/artwork/${id}/disc-mask`, { method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ enabled: !discMask }) });
+  show(await get(`/v1/artwork/${id}`));
 }));
 $('reprocess').addEventListener('click', action(async () => {
   if (!current) return;

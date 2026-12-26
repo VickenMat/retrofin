@@ -9,7 +9,7 @@ export { preparePackagingDesign, type Composition } from './packaging-design.ts'
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 13;
+export const templateVersion = 14;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition' | 'vintage_rental' | 'franchise_box';
 type BackLayout = 'retail' | 'panoramic' | 'premium' | 'collector' | 'vintage' | 'ensemble';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string; layout: BackLayout }> = {

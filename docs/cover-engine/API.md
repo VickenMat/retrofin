@@ -103,6 +103,10 @@ The v1 manifest retains its existing fields and media access checks. `textures.i
 | Operation | Behavior |
 | --- | --- |
 | `GET /v1/admin/overview` | Catalog totals, advertised Jellyfin posters, approved titles, per-surface coverage, recent activity, resource metrics and deduplicated storage by artwork status. SQLite size excludes uncheckpointed WAL bytes. |
+| `GET /v1/admin/native-css/pilot` | Private version 1 mapping for the existing five-title pilot. Only approved supported surfaces get CSS rules. The mapping contains no artwork URLs. |
+| `POST /v1/admin/native-css/export` | Admin-only `{items:[{mediaId,editionId?}]}` for up to 24 accessible pairs. Returns grouped and individual CSS with revision and availability metadata. |
+| `GET /v1/admin/native-css/audit` | Aggregate movie identity, duplicate identifiers, edition evidence and artwork coverage from the in-scope local snapshot. No provider requests. |
+| `PUT /v1/artwork/:id/disc-mask` | Admin-only `{enabled:boolean}`. Apply or undo the centered circular mask for a near-square unapproved and unpinned disc. Original bytes are preserved. |
 | `GET` and `POST /v1/admin/generation/policy` | Read or change the persistent `{ "bulk": boolean }` setting. Bulk generation is disabled until an administrator enables it. Existing single-title operations and the explicit five-title pilot remain available. |
 | `GET /v1/admin/library/catalog` | Twenty-four catalog titles per page. Filters include `q`, `libraryId`, `mediaType`, `primaryGenre`, `edition`, `region`, `caseFormat`, `provenance`, `pinned`, `complete`, `reviewStatus` and `sort`. `view=ids` returns up to 2,000 IDs and the full match count. |
 | `GET /v1/admin/wanted` | Accepts `issue=generated\|resolution\|aspect\|edition\|unconfirmed\|failed`. Existing usable and authentic coverage views remain available. |

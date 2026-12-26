@@ -10,7 +10,7 @@ export interface MediaIdentity {
   year?: number;
   seasonNumber?: number;
   seriesYear?: number;
-  ids?: { tmdb?: string; imdb?: string; tvdb?: string };
+  ids?: { tmdb?: string; imdb?: string; tvdb?: string; wikidata?: string };
   videoHeight?: number;
   language?: string;
   region?: string;
@@ -27,6 +27,7 @@ export type PackageType = typeof packageTypes[number];
 export interface Candidate {
   id: string;
   provider: string;
+  mediaItemId?: string;
   media: Omit<MediaIdentity, 'itemId'>;
   kinds: ArtworkKind[];
   authenticity: Authenticity;
@@ -50,6 +51,7 @@ export interface ArtworkRecord {
   generation?: { template: string; templateVersion: number; cacheKey: string; discNumber?: number; sourceHashes: string[];
     composition?: 'cinematic' | 'collector'; warnings?: string[]; sources?: { role: string; provider: string }[]; renderMs?: number; cpuMs?: number };
   qualityWarnings?: string[];
+  matchEvidence?: { confidence: 'item' | 'provider' | 'title-year' | 'title' | 'none'; release: 'exact' | 'unverified' | 'conflict'; score: number };
   acquiredAt: string;
   hash: string;
   width: number;
@@ -58,6 +60,7 @@ export interface ArtworkRecord {
   bytes: number;
   crop?: Crop;
   orientation?: { rotation: number; mirror: boolean };
+  discMask?: true;
   correctedWidth?: number;
   correctedHeight?: number;
   cropConfidence?: number;

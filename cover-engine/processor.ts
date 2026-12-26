@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
-import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, printedWrap, wrapPart, validateCrop, type ImageLimits } from './image.ts';
+import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, inspectWrapLayout, maskedDisc, printedWrap, wrapPart, validateCrop, type ImageLimits } from './image.ts';
 import type { ArtworkKind, ArtworkRecord, Authenticity, Crop } from './types.ts';
 
 export interface ImportRequest {
@@ -17,6 +17,7 @@ export interface ImportRequest {
   rightsNotes?: string;
   release?: ArtworkRecord['release'];
   generation?: ArtworkRecord['generation'];
+  matchEvidence?: ArtworkRecord['matchEvidence'];
   pinned?: boolean;
   crop?: Crop;
   caseFormat?: 'dvd' | 'bluray';
@@ -124,8 +125,9 @@ export async function importArtwork(store: ArtworkStore, request: ImportRequest,
     id: crypto.randomUUID(), mediaItemId: request.mediaItemId, provider: request.provider ?? 'local', kind: request.kind,
     authenticity: request.authenticity ?? 'user_supplied', sourceUrl: request.sourceUrl, provenanceNote: request.provenanceNote, rightsNotes: request.rightsNotes, release: request.release, generation: request.generation, acquiredAt: new Date().toISOString(),
     hash: meta.hash, width: meta.width, height: meta.height, format: meta.format, bytes: meta.bytes,
-    crop, cropConfidence, cropMethod: detection?.method, pinned: request.pinned ?? false,
-    qualityWarnings: crop ? wrapWarnings(meta.width, meta.height, crop, cropConfidence!, request.caseFormat) : undefined,
+    crop, cropConfidence, cropMethod: detection?.method, pinned: request.pinned ?? false, matchEvidence: request.matchEvidence,
+    qualityWarnings: crop ? [...wrapWarnings(meta.width, meta.height, crop, cropConfidence!, request.caseFormat),
+      ...await inspectWrapLayout(request.data, crop, meta)] : undefined,
     derivatives: { original: { path: originalPath, bytes: meta.bytes, width: meta.width, height: meta.height }, ...outputs },
     processingMs: Math.round(performance.now() - start)
   };
@@ -144,23 +146,27 @@ async function correctedImage(original: Buffer, record: ArtworkRecord, orientati
   return { data, width: info.width, height: info.height };
 }
 
-async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, orientation?: Orientation, crop?: Crop) {
+async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, orientation?: Orientation, crop?: Crop, mask = Boolean(record.discMask), draftOnly = false) {
   const image = await correctedImage(await store.readFile(record.derivatives.original.path), record, orientation);
   const detection = record.kind !== 'full_wrap' ? undefined : crop
     ? { crop: validateCrop(crop, image.width, image.height), confidence: 1, method: 'manual' as const }
     : await detectCrop(image.data, record.release?.physicalFormat && record.release.physicalFormat !== 'dvd' ? 'bluray' : 'dvd', image);
-  const outputHash = createHash('sha256').update(JSON.stringify([derivativeVersion, record.hash, record.kind, orientation, detection?.crop])).digest('hex');
+  const outputHash = createHash('sha256').update(JSON.stringify([derivativeVersion, record.hash, record.kind, orientation, detection?.crop,
+    ...(mask ? ['centered-disc-v1'] : [])])).digest('hex');
   // Preserve original metadata and references for rollback and independent rights review.
   const outputs: ArtworkRecord['derivatives'] = { original: record.derivatives.original };
   const names = detection ? (['back', 'spine', 'front'] as const) : [record.kind];
   for (const label of names) {
-    const data = detection ? await wrapPart(image.data, label as 'back' | 'spine' | 'front', detection.crop, image) : image.data;
+    const data = detection ? await wrapPart(image.data, label as 'back' | 'spine' | 'front', detection.crop, image) : mask ? await maskedDisc(image.data, image) : image.data;
     let dimensions = { width: image.width, height: image.height };
     if (record.kind === 'full_wrap') {
       const info = await sharp(data).metadata();
       dimensions = { width: info.width!, height: info.height! };
       const path = await store.putFile(outputHash, `${label}.png`, data);
       outputs[label] = { path, bytes: data.length, width: info.width!, height: info.height! };
+    } else if (mask) {
+      const { width, height } = await sharp(data).metadata();
+      dimensions = { width: width!, height: height! };
     }
     await writePreviews(store, outputHash, label, data, outputs, defaultLimits.maxPixels, dimensions);
   }
@@ -171,11 +177,14 @@ async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, ori
   }
   if (detection) await writePreviews(store, outputHash, 'wrap', image.data, outputs, defaultLimits.maxPixels, image);
   // Re-read metadata so an in-flight pin or selection operation is retained.
+  const preflight = detection ? await inspectWrapLayout(image.data, detection.crop, image) : [];
   const latest = recordById(store, record.id);
+  if (draftOnly && (latest.pinned || store.isApproved(record.id))) throw new Error('Only unapproved and unpinned disc artwork can be masked');
   Object.assign(latest, { derivatives: outputs, orientation, correctedWidth: image.width, correctedHeight: image.height,
+    discMask: mask ? true : undefined,
     crop: detection?.crop, cropConfidence: detection?.confidence, cropMethod: detection?.method,
-    qualityWarnings: detection ? wrapWarnings(image.width, image.height, detection.crop, detection.confidence,
-      record.release?.physicalFormat ? record.release.physicalFormat === 'dvd' ? 'dvd' : 'bluray' : undefined) : undefined });
+    qualityWarnings: detection ? [...wrapWarnings(image.width, image.height, detection.crop, detection.confidence,
+      record.release?.physicalFormat ? record.release.physicalFormat === 'dvd' ? 'dvd' : 'bluray' : undefined), ...preflight] : undefined });
   store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(latest), record.id);
   return latest;
 }
@@ -195,6 +204,13 @@ export async function correctCrop(store: ArtworkStore, id: string, crop: Crop) {
 export async function correctOrientation(store: ArtworkStore, id: string, rotation: unknown, mirror: unknown) {
   if (typeof rotation !== 'number' || ![0, 90, 180, 270].includes(rotation) || typeof mirror !== 'boolean') throw new Error('Choose a valid orientation');
   return updateDerivatives(store, recordById(store, id), { rotation, mirror });
+}
+
+export async function setDiscMask(store: ArtworkStore, id: string, enabled: boolean) {
+  const record = recordById(store, id);
+  if (record.kind !== 'disc' || record.pinned || store.isApproved(id)) throw new Error('Only unapproved and unpinned disc artwork can be masked');
+  if (enabled === Boolean(record.discMask)) return record;
+  return updateDerivatives(store, record, record.orientation, undefined, enabled, true);
 }
 
 /** Build only the negotiated shelf tier of an already selected local surface. */

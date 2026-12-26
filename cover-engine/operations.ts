@@ -1,9 +1,70 @@
 import { basename } from 'node:path';
-import { hasBasicArtwork, type CoverCatalog } from './catalog.ts';
+import { catalogProviderIds, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import type { ArtworkStore } from './store.ts';
 import type { ArtworkRecord } from './types.ts';
 
 import { resolveSurface, surfaces, wrapSupplies, type Surface } from './artwork-policy.ts';
+import { normalizeTitle, providerKeys } from './matching.ts';
+
+export function movieArtworkAudit(store: ArtworkStore, catalog: CoverCatalog) {
+  const movies = [...catalog.entries.values()].filter(entry => entry.metadata.identity.kind === 'movie');
+  const movieIds = new Set(movies.map(entry => entry.metadata.identity.itemId));
+  const providers = Object.fromEntries(providerKeys.map(key => [key, 0])) as Record<typeof providerKeys[number], number>;
+  const seenIds = new Map<string, number>();
+  const names = new Map<string, number>();
+  let identified = 0, posters = 0, logos = 0, discImages = 0, multipleSources = 0, editionLabels = 0;
+  const tally = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
+  for (const entry of movies) {
+    const { identity } = entry.metadata;
+    const tags = entry.jellyfin?.imageTags;
+    if (entry.artwork?.poster || tags?.Primary) posters++;
+    if (tags?.Logo) logos++;
+    if (tags?.Disc) discImages++;
+    if ((identity.versionCount ?? entry.jellyfin?.versions?.length ?? 0) > 1) multipleSources++;
+    if (identity.edition) editionLabels++;
+    const ids = catalogProviderIds(entry);
+    if (Object.keys(ids).length) identified++;
+    for (const key of providerKeys) {
+      const id = ids[key];
+      if (!id) continue;
+      providers[key]++;
+      tally(seenIds, `${key}:${id}`);
+    }
+    for (const title of new Set([identity.title, identity.originalTitle].map(normalizeTitle).filter(Boolean))) {
+      if (identity.year) tally(names, `${title}:${identity.year}`);
+    }
+  }
+  const approved = new Map<string, ArtworkRecord[]>();
+  for (const row of store.db.prepare('SELECT a.media_id,a.record FROM selections s JOIN artwork a ON a.id=s.artwork_id').iterate()) {
+    const id = String(row.media_id);
+    if (!movieIds.has(id)) continue;
+    const record = JSON.parse(String(row.record)) as ArtworkRecord;
+    const list = approved.get(id);
+    if (list) list.push(record);
+    else approved.set(id, [record]);
+  }
+  const editionMappings = new Set<string>();
+  for (const row of store.db.prepare('SELECT DISTINCT media_id,edition_id FROM edition_selections').iterate()) {
+    if (movieIds.has(String(row.media_id))) editionMappings.add(`${row.media_id}:${row.edition_id}`);
+  }
+  const advertised = { jellyfinFront: posters, jellyfinLogo: logos, jellyfinDisc: discImages };
+  const surfaceCoverage = Object.fromEntries(surfaces.map(kind => {
+    let stored = 0, authentic = 0, generated = 0, usable = 0;
+    for (const entry of movies) {
+      const record = resolveSurface(approved.get(entry.metadata.identity.itemId) ?? [], kind);
+      if (record) stored++;
+      if (record?.authenticity === 'verified_retail') authentic++;
+      if (record?.authenticity === 'generated') generated++;
+      if (record || (kind === 'front' && (entry.artwork?.poster || entry.jellyfin?.imageTags?.Primary))) usable++;
+    }
+    return [kind, { stored, authentic, generated, missingUsable: movies.length - usable }];
+  }));
+  const approvedWraps = [...approved.values()].filter(rows => rows.some(row => row.kind === 'full_wrap' && row.authenticity === 'verified_retail')).length;
+  return { movies: movies.length, providers, identified, advertised, multipleSources, editionLabels,
+    duplicateProviderKeys: [...seenIds.values()].filter(count => count > 1).length,
+    ambiguousTitleYearKeys: [...names.values()].filter(count => count > 1).length,
+    approvedTitles: approved.size, approvedWraps, editionMappings: editionMappings.size, surfaceCoverage };
+}
 
 export function coverageReader(store: ArtworkStore, catalog: CoverCatalog) {
   let cached: { revision: string; data: ReturnType<typeof compute> } | undefined;

@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import type { Candidate, MediaIdentity } from './types.ts';
-import { scoreCandidate } from './matching.ts';
+import { compareMatches, scoreCandidate } from './matching.ts';
 import type { ArtworkStore } from './store.ts';
 
 export interface ArtworkProvider {
@@ -19,7 +19,7 @@ export class LocalProvider implements ArtworkProvider {
     const entries = await readdir(this.directory, { withFileTypes: true });
     const prefix = media.itemId.replace(/[^a-zA-Z0-9_-]/g, '_') + '--';
     return entries.filter(x => x.isFile() && x.name.startsWith(prefix) && /\.(png|jpe?g|webp|avif|tiff)$/i.test(x.name)).map(x => ({
-      id: x.name, provider: this.id, media: { kind: media.kind, title: media.title, year: media.year, seasonNumber: media.seasonNumber },
+      id: x.name, provider: this.id, mediaItemId: media.itemId, media: { kind: media.kind, title: media.title, year: media.year, seasonNumber: media.seasonNumber },
       kinds: [x.name.includes('--wrap.') ? 'full_wrap' as const : 'front' as const], authenticity: 'user_supplied' as const
     }));
   }
@@ -45,7 +45,7 @@ export class MockProvider implements ArtworkProvider {
 export async function searchProviders(providers: ArtworkProvider[], media: MediaIdentity, store?: ArtworkStore) {
   const results = await Promise.allSettled(providers.map(async provider => (await provider.available()) ? provider.search(media) : []));
   const candidates = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
-  const ranked = candidates.map(candidate => ({ candidate, match: scoreCandidate(media, candidate) })).sort((a, b) => b.match.score - a.match.score);
+  const ranked = candidates.map(candidate => ({ candidate, match: scoreCandidate(media, candidate) })).sort((a, b) => compareMatches(a.match, b.match));
   for (const result of ranked) if (result.match.action === 'review') store?.review(media.itemId, result.candidate.id, result.match.score, result.match.reason);
   return { ranked, failures: results.filter(x => x.status === 'rejected').length };
 }

@@ -2,6 +2,8 @@
 
 Cover Engine remains optional. A missing service, denied item, absent selected surface or unavailable edition falls back to Project A's existing Jellyfin presentation. Client code can keep consuming the v1 manifest.
 
+The CE-21 native theme overlay is a separate, optional mapping. See [native CSS mapping and security](CE-21-NATIVE-CSS.md) for the integration-owned attributes, CSS custom properties, viewer gateway boundary and fallback behavior.
+
 ## Per-user delivery
 
 1. The Project A backend verifies the current Jellyfin user's permission to the stable item ID. Use that user's session and permission state, including current library restrictions. For an edition, also check that the requested media-source ID belongs to the authorized item.

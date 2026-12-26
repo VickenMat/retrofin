@@ -108,6 +108,77 @@ export async function wrapPart(data: Buffer, kind: 'back' | 'spine' | 'front', c
     .extract({ left, top: trim.top, width: right - left, height: dimensions.height - trim.top - trim.bottom }).png().toBuffer();
 }
 
+export async function inspectWrapLayout(data: Buffer, crop: Crop, dimensions: { width: number; height: number }) {
+  const sample = await sharp(data, { failOn: 'error', limitInputPixels: defaultLimits.maxPixels })
+    .resize(Math.min(dimensions.width, 768), 240, { fit: 'fill' }).greyscale().removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = sample.info;
+  const tone = (x: number, y: number) => sample.data[y * width + x]!;
+  const print = printedWrap(crop, dimensions.width, dimensions.height);
+  const trim = crop.trim ?? noTrim;
+  const left = Math.floor(trim.left * width / dimensions.width), right = width - Math.floor(trim.right * width / dimensions.width);
+  const top = Math.floor(trim.top * height / dimensions.height), bottom = height - Math.floor(trim.bottom * height / dimensions.height);
+  const warnings: string[] = [];
+  const edgeBorder = (vertical: boolean, outer: number, step: number) => {
+    const along = vertical ? bottom - top : right - left;
+    const depth = vertical ? right - left : bottom - top;
+    if (along < 40 || depth < 40) return { band: false, mark: false };
+    let flat = 0, sparse = 0;
+    for (let offset = 0; offset < Math.ceil(depth * .032); offset++) {
+      const edge = outer + offset * step;
+      const color = (at: number) => vertical ? tone(edge, top + at) : tone(left + at, edge);
+      const base = color(Math.floor(along * .06));
+      if (base > 24 && base < 230) break;
+      let changed = 0;
+      for (let at = 0; at < along; at++) if (Math.abs(color(at) - base) > 24) changed++;
+      if (changed <= along * .01) flat++;
+      else if (changed <= along * .12) sparse++;
+    }
+    return { band: flat >= Math.max(3, Math.floor(depth * .012)), mark: flat >= 2 && sparse >= 2 };
+  };
+  const borders = [edgeBorder(true, left, 1), edgeBorder(true, right - 1, -1), edgeBorder(false, top, 1), edgeBorder(false, bottom - 1, -1)];
+  if (borders.some(edge => edge.band)) warnings.push('Possible scanner border inside the print area. Check the bleed guides.');
+  if (borders.some(edge => edge.mark)) warnings.push('Possible text or watermark in a scan border. Compare with the original before approval.');
+  if (Math.abs(print.backEnd - (print.width - print.spineEnd)) > print.width * .08) warnings.push('Front and rear print widths differ. Check scanner perspective and edition dimensions.');
+  const findFold = (expected: number, band: number) => {
+    const center = Math.round(expected * width / dimensions.width);
+    const radius = Math.round(width * .028);
+    const rows = Math.floor((bottom - top) / 6);
+    if (rows < 10) return undefined;
+    let position = center, strength = 0;
+    for (let x = Math.max(1, left, center - radius); x < Math.min(right, center + radius + 1); x++) {
+      let contrast = 0, support = 0;
+      for (let y = top + rows * band; y < top + rows * (band + 1); y++) {
+        const edge = Math.abs(tone(x, y) - tone(x - 1, y));
+        contrast += Math.min(64, edge);
+        if (edge >= 18) support++;
+      }
+      if (support >= rows * .55 && contrast > strength) { position = x; strength = contrast; }
+    }
+    return strength >= rows * 18 ? position : undefined;
+  };
+  const slanted = [crop.backEnd, crop.spineEnd].map(fold => [findFold(fold, 1), findFold(fold, 4)])
+    .flatMap(([upper, lower]) => upper === undefined || lower === undefined ? [] : [lower - upper]);
+  if (slanted.length === 2 && slanted.every(delta => Math.abs(delta) > width * .009)) {
+    warnings.push('The detected folds shift down the scan. Check tilt or perspective in the original.');
+  }
+  return warnings;
+}
+
+export async function maskedDisc(data: Buffer, dimensions: { width: number; height: number }) {
+  if (Math.abs(dimensions.width - dimensions.height) > Math.min(dimensions.width, dimensions.height) * .08) {
+    throw new Error('Use a near-square, centered label before applying the disc mask');
+  }
+  const frame = await sharp(data, { failOn: 'error', limitInputPixels: defaultLimits.maxPixels })
+    .resize(1280, 1280, { fit: 'inside', withoutEnlargement: true }).toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = frame.info;
+  const radius = Math.min(width, height) * .492;
+  const x = width / 2, y = height / 2;
+  const hole = radius * .125;
+  const ring = (r: number) => `M${x} ${y - r}a${r} ${r} 0 1 0 0 ${2 * r}a${r} ${r} 0 1 0 0 ${-2 * r}`;
+  const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><path d="${ring(radius)} ${ring(hole)}" fill="white" fill-rule="evenodd"/></svg>`);
+  return sharp(frame.data, { raw: { width, height, channels } }).composite([{ input: mask, blend: 'dest-in' }]).png({ compressionLevel: 3 }).toBuffer();
+}
+
 export async function* derivativePyramid(data: Buffer, edges: readonly number[], maxPixels = defaultLimits.maxPixels, beforeEncode?: () => Promise<void>) {
   // Materialize at most 1280 × 1280 pixels once. Smaller previews reuse the full-size
   // thumbnail raster without re-decoding the original or transcoding an intermediate WebP.

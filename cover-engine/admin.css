@@ -274,3 +274,13 @@ dialog::backdrop { background: rgb(0 0 0 / .55); }
   .packaging-actions { gap:.32rem; }
   .packaging-panel :is(button, select, input) { scroll-margin-top:10rem; }
 }
+
+#packaging-identity { margin:.5rem 0 .75rem; }
+#packaging-identity-fields dd { overflow-wrap:anywhere; }
+#packaging-stage > .packaging-details { grid-template-columns:minmax(0,1fr); max-width:74rem; margin-inline:auto; }
+.packaging-details .packaging-cases { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); }
+.packaging-details .packaging-closed { width:min(100%,19rem); }
+.packaging-details .packaging-open { width:min(100%,38rem); }
+@media (max-width:530px) {
+  .packaging-details .packaging-cases { grid-template-columns:1fr; }
+}

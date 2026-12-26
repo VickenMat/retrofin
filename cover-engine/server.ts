@@ -9,14 +9,14 @@ import { readArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
 import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
 import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
-import { importArtwork, correctCrop, correctOrientation } from './processor.ts';
+import { importArtwork, correctCrop, correctOrientation, setDiscMask } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
 import { AdminPosters } from './admin-posters.ts';
 import { artworkLibrary, catalogBrowser } from './admin-catalog.ts';
 import { JellyfinClient, JellyfinError } from './jellyfin.ts';
 import { JellyfinSetup, type JellyfinSetupOptions } from './jellyfin-setup.ts';
 import { JellyfinSync } from './jellyfin-sync.ts';
-import { activityReader, coverageReader } from './operations.ts';
+import { activityReader, coverageReader, movieArtworkAudit } from './operations.ts';
 import { bulkGeneration, installActivity, paused, ProcessingBudget, retainJobHistory, setPaused, type ProcessingProfile } from './processing.ts';
 import { pruneDerivatives } from './cache-maintenance.ts';
 import { ShelfPreparation } from './shelf-preparation.ts';
@@ -28,6 +28,7 @@ import { GenerationService } from './generation-service.ts';
 import { PackagingAssets } from './packaging-assets.ts';
 import { fetchApprovedImage } from './url-import.ts';
 import { selectionSlot } from './artwork-policy.ts';
+import { nativeArtwork, nativeStylesheet } from './native-css.ts';
 import { templates, type TemplateId } from './generator.ts';
 import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
@@ -93,7 +94,7 @@ function releaseBarcode(value: unknown) {
 const importFormat = (format: ReturnType<typeof physicalFormat>) => format ? {
   release: { physicalFormat: format }, caseFormat: format === 'dvd' ? 'dvd' as const : 'bluray' as const
 } : {};
-const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
+const safeRecord = (record: ArtworkRecord) => ({ id: record.id, mediaItemId: record.mediaItemId, kind: record.kind, authenticity: record.authenticity, provider: record.provider, sourceUrl: record.sourceUrl, provenanceNote: record.provenanceNote, rightsNotes: record.rightsNotes, release: record.release, generation: record.generation, qualityWarnings: record.qualityWarnings, matchEvidence: record.matchEvidence, discMask: record.discMask, acquiredAt: record.acquiredAt, width: record.width, height: record.height, bytes: record.bytes, format: record.format, hash: record.hash, crop: record.crop, orientation: record.orientation, correctedWidth: record.correctedWidth, correctedHeight: record.correctedHeight, cropConfidence: record.cropConfidence, cropMethod: record.cropMethod, processingMs: record.processingMs, pinned: record.pinned,
   variants: Object.fromEntries(Object.entries(record.derivatives).map(([name, output]) => [name, { url: `/v1/artwork/${record.id}/file/${name}`, width: output.width, height: output.height, bytes: output.bytes, format: extname(output.path).slice(1), revision: textureRevision(output.path) }])) });
 
 export async function startCoverServer(options: { dataDirectory: string; port?: number; token?: string; catalog?: CoverCatalog; generationWorkers?: number; processingProfile?: ProcessingProfile; publicOrigin?: string; derivativeLimitMiB?: number; cacheRetentionHours?: number; container?: boolean; localDevelopment?: boolean; jellyfin?: JellyfinClient; jellyfinSetup?: JellyfinSetupOptions; artworkGrantSecret?: string; imageImportOrigins?: string[]; buildRevision?: string }) {
@@ -159,6 +160,16 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       throw new HttpError(400, 'Choose an available edition for this title');
     }
     return value;
+  };
+  const nativeRow = (mediaId: string, editionId?: string) => {
+    const entry = catalog.entries.get(mediaId);
+    if (!entry) throw new HttpError(404, 'Media item not found');
+    return nativeArtwork(entry, manifest(entry.metadata.identity, editionId, undefined, true, 'case'));
+  };
+  const nativeExport = (items: { mediaId: string; editionId?: string }[]) => {
+    const rows = items.map(({ mediaId, editionId }) => nativeRow(mediaId, editionId));
+    return { version: 1, selectors: 'integration-attributes-v1', authorization: 'viewer-gateway-required', items: rows,
+      css: { individual: nativeStylesheet(rows, false), grouped: nativeStylesheet(rows) } };
   };
   const deliverManifest = (media: typeof identities[string], editionId: string | undefined, size: ArtworkSize | undefined,
     delegated: boolean, profile?: DeliveryProfile, knownVersion?: number, catalogVersion = catalog.revision) => {
@@ -422,6 +433,28 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
             nextSync: selectedSync.nextSync, automatic: selectedSync.settings.automatic } : null,
           recent: activity.list(new URLSearchParams({ limit: '6' })).items });
       }
+      if (method === 'GET' && url.pathname === '/v1/admin/native-css/audit') return json(res, 200, movieArtworkAudit(store, catalog));
+      if (method === 'GET' && url.pathname === '/v1/admin/native-css/pilot') {
+        return json(res, 200, nativeExport(generation.redesignPilot()));
+      }
+      if (method === 'POST' && url.pathname === '/v1/admin/native-css/export') {
+        const input = await jsonBody(req, 8192);
+        if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 24) {
+          throw new HttpError(400, 'Choose 1–24 authorized titles for this export');
+        }
+        const seen = new Set<string>();
+        const items = input.items.map(value => {
+          if (!value || typeof value !== 'object' || typeof value.mediaId !== 'string' || !visible(value.mediaId)) {
+            throw new HttpError(400, 'Choose an authorized title');
+          }
+          const editionId = selectedEdition(value.mediaId, value.editionId);
+          const key = JSON.stringify([value.mediaId, editionId]);
+          if (seen.has(key)) throw new HttpError(400, 'A title and edition may appear only once');
+          seen.add(key);
+          return { mediaId: value.mediaId, editionId };
+        });
+        return json(res, 200, nativeExport(items));
+      }
       if (method === 'POST' && url.pathname === '/v1/admin/cache') {
         const input = await jsonBody(req);
         if (typeof input.remove !== 'boolean') throw new HttpError(400, 'Choose a cache operation');
@@ -556,7 +589,8 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const current = manifest(identities[mediaId]!, editionId);
           const selected = store.selectedRecords(mediaId, editionId).map(({ id, kind, pinned, release, crop, width, height, correctedWidth, correctedHeight }) =>
             ({ id, kind, pinned, release, crop, width, height, correctedWidth, correctedHeight }));
-          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current, selected, delivery: { grantsConfigured: Boolean(options.artworkGrantSecret) }, previewCase: identities[mediaId]!.physicalFormat ?? identities[mediaId]!.caseOverride,
+          return json(res, 200, { mediaId, title: identities[mediaId]!.title, year: identities[mediaId]!.year, records, current, selected, nativeCss: nativeRow(mediaId, editionId),
+            delivery: { grantsConfigured: Boolean(options.artworkGrantSecret) }, previewCase: identities[mediaId]!.physicalFormat ?? identities[mediaId]!.caseOverride,
             versions: catalog.entries.get(mediaId)?.jellyfin?.versions ?? [], history: store.history(mediaId, editionId),
             poster: current.presentation === 'basic' && catalog.entries.get(mediaId)?.jellyfin?.imageTags?.Primary ? `/v1/admin/posters/${mediaId}?load=1` : null });
         }
@@ -699,7 +733,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           return json(res, 201, safeRecord(record));
         }
       }
-      const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|release|confirm|reject|file\/([a-z0-9_]+)))?$/);
+      const artworkRoute = url.pathname.match(/^\/v1\/artwork\/([a-f0-9-]{36})(?:\/(crop|orientation|disc-mask|release|confirm|reject|file\/([a-z0-9_]+)))?$/);
       if (artworkRoute) {
         const artworkId = artworkRoute[1]!;
         const variant = artworkRoute[3];
@@ -742,7 +776,7 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         if (!row) throw new HttpError(404, 'Artwork not found');
         const record = JSON.parse(String(row.record)) as ArtworkRecord;
         if (!visible(record.mediaItemId)) throw new HttpError(403, 'Media access denied');
-        if (method === 'GET' && !artworkRoute[2]) return json(res, 200, safeRecord(record));
+        if (method === 'GET' && !artworkRoute[2]) return json(res, 200, { ...safeRecord(record), approved: store.isApproved(record.id) });
         if (method === 'PUT' && artworkRoute[2] === 'crop') {
           const input = await jsonBody(req);
           const rawTrim = input.trim as Record<string, unknown> | undefined;
@@ -757,6 +791,11 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           const input = await jsonBody(req);
           const updated = await serialize(() => correctOrientation(store, record.id, input.rotation, input.mirror));
           return json(res, 200, safeRecord(updated));
+        }
+        if (method === 'PUT' && artworkRoute[2] === 'disc-mask') {
+          const input = await jsonBody(req, 1024);
+          if (typeof input.enabled !== 'boolean') throw new HttpError(400, 'Choose whether to apply the centered disc mask');
+          return json(res, 200, safeRecord(await serialize(() => setDiscMask(store, record.id, input.enabled as boolean))));
         }
         if (method === 'PUT' && artworkRoute[2] === 'release') {
           const input = await jsonBody(req);

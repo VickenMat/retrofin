@@ -5,7 +5,7 @@ import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } 
 import { createHash, randomUUID } from 'node:crypto';
 import { ArtworkStore } from './store.ts';
 import { importArtwork } from './processor.ts';
-import { indexMedia, scoreCandidate } from './matching.ts';
+import { compareMatches, indexMedia, providerIdentity, scoreCandidate } from './matching.ts';
 import { defaultLimits } from './image.ts';
 import type { ArtworkKind, Authenticity, MediaIdentity, Crop } from './types.ts';
 
@@ -46,17 +46,21 @@ async function readStableFile(root: string, path: string, expected: Stats, limit
 export interface ImportDirectory { id: string; path: string; enabled: boolean; intervalMs: number; autoApply: boolean }
 export interface ProviderSettings { id: string; enabled: boolean; priority: number; artworkTypes: ArtworkKind[]; authenticationRequired: boolean; rateLimit?: string; availability: 'available' | 'disabled' | 'unconfigured'; lastSuccess?: string; error?: string; usageNotes: string; credentialRef?: string }
 export interface ImportJob { id: string; root_id: string; source: string; signature: string; status: 'pending' | 'validating' | 'matching' | 'processing' | 'needs_review' | 'completed' | 'failed' | 'cancelled' | 'duplicate' | 'superseded'; attempts: number; next_at: number; error: string | null; artwork_id: string | null; media_id: string | null; score: number | null; updated_at: number }
-interface Sidecar { version: 1; title?: string; originalTitle?: string; year?: number; mediaType?: typeof mediaKinds[number]; jellyfinItemId?: string; imdbId?: string; tmdbId?: string; tvdbId?: string; seasonNumber?: number; upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string; artwork?: Partial<Record<ArtworkKind, string>>; crop?: Crop; provenance?: string; rightsNotes?: string; authenticity?: Authenticity }
+interface Sidecar { version: 1; title?: string; originalTitle?: string; year?: number; mediaType?: typeof mediaKinds[number]; jellyfinItemId?: string; imdbId?: string; tmdbId?: string; tvdbId?: string; wikidataId?: string; seasonNumber?: number; upcEan?: string; physicalFormat?: 'dvd' | 'bluray' | 'uhd_bluray'; region?: string; language?: string; edition?: string; packageType?: string; artwork?: Partial<Record<ArtworkKind, string>>; crop?: Crop; provenance?: string; rightsNotes?: string; authenticity?: Authenticity }
 export interface WatchedOptions { concurrency?: number; retryLimit?: number; stableMs?: number; names?: Partial<Record<ArtworkKind, string[]>> }
 const defaultNames: Record<ArtworkKind, string[]> = { full_wrap: ['wrap', 'full_wrap', 'cover'], front: ['front', 'poster'], back: ['back'], spine: ['spine'], disc: ['disc', 'discart'], interior: ['interior', 'inside'] };
 const errorText = (error: unknown) => (error && typeof error === 'object' && 'code' in error ? `Filesystem error: ${String(error.code)}` : String(error instanceof Error ? error.message : error)).slice(0, 300);
 function parseSidecar(raw: unknown): Sidecar {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid artwork.json object');
   const v = raw as Record<string, unknown>;
-  const allowed = new Set(['version','title','originalTitle','year','mediaType','jellyfinItemId','imdbId','tmdbId','tvdbId','seasonNumber','upcEan','physicalFormat','region','language','edition','packageType','artwork','crop','provenance','rightsNotes','authenticity']);
+  const allowed = new Set(['version','title','originalTitle','year','mediaType','jellyfinItemId','imdbId','tmdbId','tvdbId','wikidataId','seasonNumber','upcEan','physicalFormat','region','language','edition','packageType','artwork','crop','provenance','rightsNotes','authenticity']);
   if (v.version !== 1 || Object.keys(v).some(k => !allowed.has(k))) throw new Error('Invalid artwork.json schema');
-  for (const key of ['title','originalTitle','jellyfinItemId','imdbId','tmdbId','tvdbId','upcEan','region','language','edition','packageType','provenance','rightsNotes'] as const) if (v[key] !== undefined && (typeof v[key] !== 'string' || v[key].length > 500)) throw new Error(`Invalid ${key}`);
+  for (const key of ['title','originalTitle','jellyfinItemId','imdbId','tmdbId','tvdbId','wikidataId','upcEan','region','language','edition','packageType','provenance','rightsNotes'] as const) if (v[key] !== undefined && (typeof v[key] !== 'string' || v[key].length > 500)) throw new Error(`Invalid ${key}`);
   for (const key of ['year','seasonNumber'] as const) if (v[key] !== undefined && (!Number.isInteger(v[key]) || (v[key] as number) < 0 || (v[key] as number) > 9999)) throw new Error(`Invalid ${key}`);
+  for (const key of ['tmdb','imdb','tvdb','wikidata'] as const) {
+    const value = v[`${key}Id`];
+    if (typeof value === 'string' && !providerIdentity(key, value)) throw new Error(`Invalid ${key} identifier`);
+  }
   if (v.mediaType !== undefined && !mediaKinds.includes(v.mediaType as typeof mediaKinds[number])) throw new Error('Invalid mediaType');
   if (v.authenticity !== undefined && !auth.includes(v.authenticity as Authenticity)) throw new Error('Invalid authenticity');
   if (v.physicalFormat !== undefined && !['dvd','bluray','uhd_bluray'].includes(String(v.physicalFormat))) throw new Error('Invalid physicalFormat');
@@ -255,17 +259,21 @@ export class WatchedArtwork {
     const kind = mapped ?? kinds.find(k => (this.options.names[k] ?? defaultNames[k]).some(n => n.toLowerCase() === stem));
     if (!kind) throw new Error('Unknown artwork filename');
     const guessed = infer(job.source, root.path);
-    const identity: MediaIdentity = { itemId: '', kind: sidecar?.mediaType ?? guessed.kind ?? 'movie', title: sidecar?.title ?? guessed.title, originalTitle: sidecar?.originalTitle, year: sidecar?.year ?? guessed.year, seasonNumber: sidecar?.seasonNumber ?? guessed.seasonNumber, ids: { imdb: sidecar?.imdbId, tmdb: sidecar?.tmdbId, tvdb: sidecar?.tvdbId }, upcEan: sidecar?.upcEan, physicalFormat: sidecar?.physicalFormat, region: sidecar?.region, language: sidecar?.language, edition: sidecar?.edition };
+    const identity: MediaIdentity = { itemId: '', kind: sidecar?.mediaType ?? guessed.kind ?? 'movie', title: sidecar?.title ?? guessed.title, originalTitle: sidecar?.originalTitle, year: sidecar?.year ?? guessed.year, seasonNumber: sidecar?.seasonNumber ?? guessed.seasonNumber, ids: { imdb: sidecar?.imdbId, tmdb: sidecar?.tmdbId, tvdb: sidecar?.tvdbId, wikidata: sidecar?.wikidataId }, upcEan: sidecar?.upcEan, physicalFormat: sidecar?.physicalFormat, region: sidecar?.region, language: sidecar?.language, edition: sidecar?.edition };
     this.setJob(job.id, 'matching');
     const explicitId = sidecar?.jellyfinItemId ?? guessed.stableId;
     const explicit = explicitId ? this.catalog[explicitId] : undefined;
     const pool = explicitId ? (explicit ? [explicit] : []) : (this.matchIndex ??= indexMedia(this.catalog))(identity);
-    const matches = pool.map(media => ({ media, result: scoreCandidate(media, { id: job.id, provider: 'watched_local', media: identity, kinds: [kind], authenticity: sidecar?.authenticity ?? 'user_supplied', format: sidecar?.physicalFormat }) })).filter(x => x.result.eligible).sort((a,b) => b.result.score-a.result.score);
+    const ranked = pool.map(media => ({ media, result: scoreCandidate(media, { id: job.id, provider: 'watched_local', mediaItemId: explicitId,
+      media: identity, kinds: [kind], authenticity: sidecar?.authenticity ?? 'user_supplied', format: sidecar?.physicalFormat }) }));
+    const matches = ranked.filter(match => match.result.eligible).sort((a, b) => compareMatches(a.result, b.result));
     const matched = explicitId ? explicit : matches[0]?.media;
     if (explicitId && !matched) throw new Error('Explicit media ID not found in catalog');
     if (!matched) throw new Error('No catalog match');
-    const competing = matches[1] && matches[0] && matches[0].result.score - matches[1].result.score < 0.1;
-    const score = matches.find(x => x.media.itemId === matched.itemId)?.result.score ?? 1;
+    const match = ranked.find(row => row.media.itemId === matched.itemId)!.result;
+    const competing = matches[1] && match.confidence === matches[1].result.confidence &&
+      match.release === matches[1].result.release && match.score - matches[1].result.score < 0.1;
+    const { confidence, release, score } = match;
     if (cancelled()) return this.setJob(job.id, 'cancelled');
     const data = await readStableFile(root.path, job.source, before, defaultLimits.maxBytes);
     if (await this.signature(job.source, before) !== job.signature) return this.setJob(job.id, 'superseded');
@@ -273,13 +281,17 @@ export class WatchedArtwork {
     const duplicate = this.store.findDuplicate(matched.itemId, hash, kind);
     if (duplicate) return this.setJob(job.id, 'duplicate', { artworkId: duplicate.id, mediaId: matched.itemId, score });
     this.setJob(job.id, 'processing', { mediaId: matched.itemId, score });
-    const record = await importArtwork(this.store, { mediaItemId: matched.itemId, data, kind, provider: 'watched_local', authenticity: sidecar?.authenticity ?? 'user_supplied', provenanceNote: sidecar?.provenance, rightsNotes: sidecar?.rightsNotes, release: sidecar ? { upcEan: sidecar.upcEan, physicalFormat: sidecar.physicalFormat, region: sidecar.region, language: sidecar.language, edition: sidecar.edition, packageType: sidecar.packageType } : undefined, crop: kind === 'full_wrap' ? sidecar?.crop : undefined, caseFormat: sidecar?.physicalFormat === 'dvd' ? 'dvd' : sidecar?.physicalFormat ? 'bluray' : undefined });
+    const record = await importArtwork(this.store, { mediaItemId: matched.itemId, data, kind, provider: 'watched_local', authenticity: sidecar?.authenticity ?? 'user_supplied', provenanceNote: sidecar?.provenance, rightsNotes: sidecar?.rightsNotes, matchEvidence: { confidence, release, score }, release: sidecar ? { upcEan: sidecar.upcEan, physicalFormat: sidecar.physicalFormat, region: sidecar.region, language: sidecar.language, edition: sidecar.edition, packageType: sidecar.packageType } : undefined, crop: kind === 'full_wrap' ? sidecar?.crop : undefined, caseFormat: sidecar?.physicalFormat === 'dvd' ? 'dvd' : sidecar?.physicalFormat ? 'bluray' : undefined });
     if (cancelled() || !this.catalog[matched.itemId]) return this.setJob(job.id, 'cancelled');
-    const exact = Boolean(explicitId && matched.itemId === explicitId) || matches[0]?.result.action === 'apply';
-    const editionConflict = Boolean((matched.upcEan && sidecar?.upcEan && matched.upcEan !== sidecar.upcEan) || (matched.physicalFormat && sidecar?.physicalFormat && matched.physicalFormat !== sidecar.physicalFormat) || (matched.region && sidecar?.region && normalized(matched.region) !== normalized(sidecar.region)) || (matched.edition && sidecar?.edition && normalized(matched.edition) !== normalized(sidecar.edition)));
-    const apply = root.autoApply && exact && (matched.versionCount ?? 0) <= 1 && !competing && !editionConflict && !this.store.surface(matched.itemId, kind);
+    const retail = record.authenticity === 'verified_retail' || record.authenticity === 'unverified_retail';
+    const exact = match.action === 'apply' || Boolean(explicitId && match.eligible && !retail && normalized(matched.title) === normalized(identity.title));
+    const cropUncertain = kind === 'full_wrap' && record.cropMethod !== 'manual' && (record.cropConfidence ?? 0) < .65;
+    const needsEdition = match.release === 'conflict' || (matched.versionCount ?? 0) > 1 || (retail && match.release !== 'exact');
+    const apply = root.autoApply && exact && !competing && !needsEdition && !cropUncertain && !this.store.surface(matched.itemId, kind);
     if (apply) this.store.select(matched.itemId, record.id);
-    this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score, error: editionConflict || (matched.versionCount ?? 0) > 1 ? 'Edition needs confirmation' : undefined });
+    const warning = needsEdition ? 'Edition needs confirmation' : !match.eligible || competing ? match.reason :
+      cropUncertain ? 'Confirm the wrap fold boundaries' : undefined;
+    this.setJob(job.id, apply ? 'completed' : 'needs_review', { artworkId: record.id, mediaId: matched.itemId, score, error: warning });
   }
   catalogUpdated() {
     this.matchIndex = undefined;
