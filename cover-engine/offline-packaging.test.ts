@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import sharp from 'sharp';
 import { fictionalMetadata } from './generation-metadata.ts';
@@ -18,9 +19,15 @@ test('offline drafts are distinct private textures with a transparent bore and a
       template: 'classic_dvd', styles: ['classic', 'cinematic', 'collector'],
       images: { poster: { file: 'source.png', provenance: 'Fictional test image' } },
       printFacts: { community: { score: 7.8, source: 'Fictional catalog' } } };
+    await writeFile(request, '{');
+    await assert.rejects(prepareOfflinePackage(request, output), /valid JSON/);
+    await writeFile(request, JSON.stringify({ ...spec, metadata: { ...spec.metadata, identity: { kind: 'movie', itemId: 3 } } }));
+    await assert.rejects(prepareOfflinePackage(request, output), /identifier or release year/);
     await writeFile(request, JSON.stringify({ ...spec, usageConfirmed: false }));
     await assert.rejects(prepareOfflinePackage(request, output), /confirmed permission/);
     await writeFile(request, JSON.stringify(spec));
+    const publicOutput = fileURLToPath(new URL('../assets/blocked-private-review-test', import.meta.url));
+    await assert.rejects(prepareOfflinePackage(request, publicOutput), /outside public assets/);
     const result = await prepareOfflinePackage(request, output);
     assert.equal(result.assets.length, 16);
     assert.equal(result.sources.poster?.provenance, 'Fictional test image');

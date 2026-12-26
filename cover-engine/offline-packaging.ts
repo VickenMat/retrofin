@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdir, open, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { constants } from 'node:fs';
+import { mkdir, open, realpath, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { preflightPackaging, preparePackagingDesign, renderSurface, templates, type GenerationArtwork, type TemplateId } from './generator.ts';
 import { draftStyles, printDraftBooklet, printDraftDisc, type DraftStyle, type VerifiedPrintFacts } from './offline-print.ts';
@@ -42,6 +43,14 @@ function validate(request: DraftRequest) {
     !request.images || typeof request.images !== 'object' || Array.isArray(request.images)) {
     throw new Error('Supply metadata, one to three styles, a case template and confirmed permission for the local images.');
   }
+  const identity = request.metadata?.identity;
+  if (typeof identity?.itemId !== 'string' || !identity.itemId.trim() || identity.itemId.length > 200 ||
+    (identity.year !== undefined && (!Number.isInteger(identity.year) || identity.year < 1 || identity.year > 9999))) {
+    throw new Error('Invalid offline movie identifier or release year');
+  }
+  for (const entries of [request.metadata.cast,request.metadata.crew]) {
+    if (Array.isArray(entries) && entries.some(person => !person || typeof person !== 'object')) throw new Error('Invalid offline movie credits');
+  }
   validateMetadata(request.metadata);
   if (request.metadata.identity.kind !== 'movie') throw new Error('Choose a movie for the offline package.');
   const text = (value: unknown, limit: number) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
@@ -51,6 +60,7 @@ function validate(request: DraftRequest) {
   }
   const facts = request.printFacts;
   if (facts !== undefined && (!facts || typeof facts !== 'object' || Array.isArray(facts))) throw new Error('Invalid print facts');
+  if (facts && Object.keys(facts).some(field => !['community','critics','franchise'].includes(field))) throw new Error('Unknown offline print fact');
   if (facts?.community && (!Number.isFinite(facts.community.score) || facts.community.score < 0 || facts.community.score > 10 ||
     !text(facts.community.source, 48))) throw new Error('Community score must be 0–10 with a source');
   if (facts?.critics && (!Number.isInteger(facts.critics.percent) || facts.critics.percent < 0 || facts.critics.percent > 100 ||
@@ -61,7 +71,7 @@ function validate(request: DraftRequest) {
 }
 
 async function readLocal(file: string, limit: number) {
-  const handle = await open(file, 'r');
+  const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
     if (!stat.isFile() || stat.size > limit || stat.size === 0) throw new Error('Invalid local file or file exceeds the limit');
@@ -72,12 +82,25 @@ async function readLocal(file: string, limit: number) {
       if (bytesRead === 0) throw new Error('Local file changed during the read');
       offset += bytesRead;
     }
+    const after = await handle.stat();
+    if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) throw new Error('Local file changed during the read');
     return data;
   } finally { await handle.close(); }
 }
 
 export async function prepareOfflinePackage(input: string, output: string) {
-  const spec = validate(JSON.parse((await readLocal(input, 128 * 1024)).toString('utf8')) as DraftRequest);
+  const request = await readLocal(input, 128 * 1024);
+  let parsed: unknown;
+  try { parsed = JSON.parse(request.toString('utf8')); }
+  catch { throw new Error('The offline input must be valid JSON'); }
+  const spec = validate(parsed as DraftRequest);
+  const requested = resolve(output);
+  const target = join(await realpath(dirname(requested)), basename(requested));
+  const project = await realpath(fileURLToPath(new URL('../',import.meta.url)));
+  const location = relative(project,target).split(sep)[0];
+  if (['assets','.cover-engine-data','.git'].includes(location ?? '')) {
+    throw new Error('Use a private output directory outside public assets and the live artwork store');
+  }
   const template = templates[spec.template];
   const artwork: GenerationArtwork = {};
   const sourceFacts: Partial<Record<AssetRole, { hash: string; provenance: string; verifiedRetail?: boolean }>> = {};
@@ -89,7 +112,6 @@ export async function prepareOfflinePackage(input: string, output: string) {
     artwork[role] = bytes;
     sourceFacts[role] = { hash: image.hash, provenance: info.provenance, verifiedRetail: info.verifiedRetail };
   }
-  const target = resolve(output);
   // One explicit title per run, with a new private directory and no connection to the artwork store.
   await mkdir(target, { mode: 0o700 });
   const assets: DraftTexture[] = [];
@@ -143,6 +165,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   if (!input || !output || process.argv.length !== 4) throw new Error('Usage: offline-packaging.ts INPUT.json NEW-PRIVATE-DIRECTORY');
   sharp.cache(false);
   sharp.concurrency(1);
-  const result = await prepareOfflinePackage(input, output);
-  console.log(`Prepared ${result.assets.length} static textures for review.`);
+  try {
+    const result = await prepareOfflinePackage(input, output);
+    console.log(`Prepared ${result.assets.length} static textures for review.`);
+  } catch (error) {
+    const cause = error as NodeJS.ErrnoException;
+    console.error(cause.code === 'EEXIST' ? 'Offline output already exists. Choose a new private directory.' : cause.message);
+    process.exitCode = 1;
+  }
 }

@@ -1,8 +1,8 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
+import { writeMaterialFile } from './material-file.ts';
 import { handCanvas, handColors, handPoses, handSvg, type HandLayer } from './hand-sources.ts';
 import { materialSvg, type MaterialSource } from './material-sources.ts';
 import { releaseMaterials } from './release-materials.ts';
@@ -15,17 +15,7 @@ const cpu = process.cpuUsage();
 sharp.cache(false);
 sharp.concurrency(1);
 
-async function save(relativePath: string, data: string | Buffer) {
-  const path = join(destination, relativePath);
-  const bytes = Buffer.from(data);
-  if (verify) {
-    if (!(await readFile(path)).equals(bytes)) throw new Error(`${relativePath} differs from the generated distribution`);
-  } else {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, bytes);
-  }
-  return bytes.length;
-}
+const save = (file: string, data: string | Buffer) => writeMaterialFile(destination,file,data,verify);
 
 function encodeReleaseTexture(source: MaterialSource, svg: string, edge: number) {
   const density = Math.ceil(72 * Math.max(1, edge / Math.max(source.width, source.height)));

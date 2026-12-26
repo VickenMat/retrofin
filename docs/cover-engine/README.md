@@ -4,6 +4,7 @@ RetroFin’s public theme is standalone Jellyfin Custom CSS. Cover Engine provid
 
 Run `npm install`, `npm test`, `npm run cover:check`, and `npm run build`. Node 24 provides the SQLite runtime. Run `npm run cover:dev` for automatic loopback access at [http://127.0.0.1:3210/admin](http://127.0.0.1:3210/admin). Run `npm run cover:demo` for fictional sample output in ignored `.cover-engine-data/`.
 
+- [CE-25 Live Psi handoff](CE-25-PSI-HANDOFF.md) and [production asset audit](CE-25-VALIDATION.md)
 - [CE-24 static handoff](CE-24-STATIC-HANDOFF.md), [CSS feasibility](CE-24-CSS-FEASIBILITY.md), and [performance audit](CE-24-VALIDATION.md)
 - [CE-23 static asset toolkit](CE-23-STATIC-ASSETS.md), [CSS-only feasibility](CE-23-CSS-FEASIBILITY.md), and [validation](CE-23-VALIDATION.md)
 - [CE-22 native delivery](CE-22-NATIVE-DELIVERY.md), [providers](CE-22-PROVIDERS.md), and [validation](CE-22-VALIDATION.md)

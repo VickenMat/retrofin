@@ -1,18 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { writeMaterialFile } from './material-file.ts';
 import { materials, materialSvg, type MaterialSource } from './material-sources.ts';
 
 const output = fileURLToPath(new URL('../assets/physical-media/', import.meta.url));
 const verify = process.argv.includes('--check');
 
-async function save(file: string, data: string | Buffer) {
-  const path = join(output, file);
-  if (verify) {
-    if (!(await readFile(path)).equals(Buffer.from(data))) throw new Error(`${file} differs from generated materials`);
-  } else await writeFile(path, data);
-}
+const save = (file: string, data: string | Buffer) => writeMaterialFile(output,file,data,verify);
 
 function render(source: MaterialSource, svg: string, edge: number) {
   // Set vector density before any enlargement so the high-resolution texture preserves shape edges.

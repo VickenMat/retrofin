@@ -20,3 +20,7 @@ cover-engine/benchmark-config.ts
 cover-engine/build-release-materials.ts
 cover-engine/release-materials.ts
 cover-engine/hand-sources.ts
+cover-engine/build-production-assets.ts
+cover-engine/production-hand.ts
+cover-engine/production-materials.ts
+cover-engine/material-file.ts

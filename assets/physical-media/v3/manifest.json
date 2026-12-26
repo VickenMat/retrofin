@@ -1,0 +1,1743 @@
+{
+  "version": 3,
+  "target": "RetroFin v1.0.0-rc.2",
+  "designs": [
+    {
+      "name": "dvd-shell",
+      "label": "Charcoal molded DVD plastic",
+      "group": "default",
+      "normal": "media/dvd-shell.webp",
+      "token": "--rf-media-dvd-shell",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "bluray-shell",
+      "label": "Cobalt Blu-ray plastic",
+      "group": "variants",
+      "normal": "media/bluray-shell.webp",
+      "token": "--rf-media-bluray-shell",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "uhd-shell",
+      "label": "Smoked UHD plastic",
+      "group": "variants",
+      "normal": "media/uhd-shell.webp",
+      "token": "--rf-media-uhd-shell",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "steelbook",
+      "label": "Brushed steel",
+      "group": "variants",
+      "normal": "media/steelbook.webp",
+      "token": "--rf-media-steelbook",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "vhs-shell",
+      "label": "Grained VHS shell",
+      "group": "variants",
+      "normal": "media/vhs-shell.webp",
+      "token": "--rf-media-vhs-shell",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "collector-board",
+      "label": "Cloth-bound collector board",
+      "group": "variants",
+      "normal": "media/collector-board.webp",
+      "token": "--rf-media-collector-board",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "shelf-oak",
+      "label": "Dark quarter-sawn shelf",
+      "group": "variants",
+      "normal": "media/shelf-oak.webp",
+      "token": "--rf-media-shelf-oak",
+      "audit": "Even matte baseline and quieter repeat grain. Keep opaque to avoid noisy shelf lighting."
+    },
+    {
+      "name": "molded-tray",
+      "label": "Molded keep-case tray",
+      "group": "default",
+      "normal": "media/molded-tray.webp",
+      "detail": "media/molded-tray-detail.webp",
+      "token": "--rf-media-molded-tray",
+      "audit": "Toned down tray speculars. Kept the rim, disc well and latch relief visible at Details scale."
+    },
+    {
+      "name": "case-hinge",
+      "label": "Molded hinge channel",
+      "group": "default",
+      "normal": "media/case-hinge.webp",
+      "detail": "media/case-hinge-detail.webp",
+      "token": "--rf-media-case-hinge",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "translucent-blue",
+      "label": "Translucent cobalt case",
+      "group": "variants",
+      "normal": "media/translucent-blue.svg",
+      "token": "--rf-media-translucent-blue",
+      "audit": "Preserve artwork through the shell. Softened edge reflections and clear center use one light direction."
+    },
+    {
+      "name": "transparent-shell",
+      "label": "Clear molded shell",
+      "group": "variants",
+      "normal": "media/transparent-shell.svg",
+      "token": "--rf-media-transparent-shell",
+      "audit": "Preserve artwork through the shell. Softened edge reflections and clear center use one light direction."
+    },
+    {
+      "name": "case-hub",
+      "label": "Molded spindle hub",
+      "group": "default",
+      "normal": "media/case-hub.svg",
+      "token": "--rf-media-case-hub",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "case-latch",
+      "label": "Snap latch and molded catch",
+      "group": "variants",
+      "normal": "media/case-latch.svg",
+      "token": "--rf-media-case-latch",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "rounded-corner",
+      "label": "Rounded corner and welded seam",
+      "group": "variants",
+      "normal": "media/rounded-corner.svg",
+      "token": "--rf-media-rounded-corner",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "case-edge",
+      "label": "Top or bottom exposed shell edge",
+      "group": "variants",
+      "normal": "media/case-edge.svg",
+      "token": "--rf-media-case-edge",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "booklet-clip",
+      "label": "Spring clip for paper inserts",
+      "group": "variants",
+      "normal": "media/booklet-clip.svg",
+      "token": "--rf-media-booklet-clip",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "paper-sleeve",
+      "label": "Folded matte paper sleeve",
+      "group": "variants",
+      "normal": "media/paper-sleeve.svg",
+      "token": "--rf-media-paper-sleeve",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "protective-film",
+      "label": "Clear protective sleeve film",
+      "group": "variants",
+      "normal": "media/protective-film.svg",
+      "token": "--rf-media-protective-film",
+      "audit": "Retained the molded geometry with restrained edge highlights. Place individually over the existing case."
+    },
+    {
+      "name": "disc-silver",
+      "label": "Reflective silver disc",
+      "group": "default",
+      "normal": "media/disc-silver.webp",
+      "detail": "media/disc-silver-detail.webp",
+      "token": "--rf-media-disc-silver",
+      "audit": "Shared 1:8 bore and light-transmitting hub. Reduced mirror band and fine ruled label to avoid glare."
+    },
+    {
+      "name": "disc-iridescent",
+      "label": "Subtle iridescent disc",
+      "group": "variants",
+      "normal": "media/disc-iridescent.webp",
+      "detail": "media/disc-iridescent-detail.webp",
+      "token": "--rf-media-disc-iridescent",
+      "audit": "Shared 1:8 bore and light-transmitting hub. Reduced mirror band and fine ruled label to avoid glare."
+    },
+    {
+      "name": "disc-rental",
+      "label": "Decorative rental-store disc",
+      "group": "variants",
+      "normal": "media/disc-rental.webp",
+      "detail": "media/disc-rental-detail.webp",
+      "token": "--rf-media-disc-rental",
+      "audit": "Shared 1:8 bore and light-transmitting hub. Reduced mirror band and fine ruled label to avoid glare."
+    },
+    {
+      "name": "disc-minimal",
+      "label": "Minimalist printed disc",
+      "group": "variants",
+      "normal": "media/disc-minimal.webp",
+      "detail": "media/disc-minimal-detail.webp",
+      "token": "--rf-media-disc-minimal",
+      "audit": "Shared 1:8 bore and light-transmitting hub. Reduced mirror band and fine ruled label to avoid glare."
+    },
+    {
+      "name": "disc-collector",
+      "label": "Premium collector disc",
+      "group": "variants",
+      "normal": "media/disc-collector.webp",
+      "detail": "media/disc-collector-detail.webp",
+      "token": "--rf-media-disc-collector",
+      "audit": "Shared 1:8 bore and light-transmitting hub. Reduced mirror band and fine ruled label to avoid glare."
+    },
+    {
+      "name": "booklet-classic",
+      "label": "Classic cream rental booklet",
+      "group": "default",
+      "normal": "media/booklet-classic.svg",
+      "detail": "media/booklet-classic-detail.webp",
+      "token": "--rf-media-booklet-classic",
+      "audit": "Trim-safe paper edge at original proportions. Large graphic first, quieter rules below, no readable film claims."
+    },
+    {
+      "name": "booklet-cinematic",
+      "label": "Cinematic booklet insert",
+      "group": "variants",
+      "normal": "media/booklet-cinematic.webp",
+      "detail": "media/booklet-cinematic-detail.webp",
+      "token": "--rf-media-booklet-cinematic",
+      "audit": "Trim-safe paper edge at original proportions. Large graphic first, quieter rules below, no readable film claims."
+    },
+    {
+      "name": "booklet-collector",
+      "label": "Collector booklet",
+      "group": "variants",
+      "normal": "media/booklet-collector.svg",
+      "detail": "media/booklet-collector-detail.webp",
+      "token": "--rf-media-booklet-collector",
+      "audit": "Trim-safe paper edge at original proportions. Large graphic first, quieter rules below, no readable film claims."
+    },
+    {
+      "name": "booklet-minimal",
+      "label": "Minimal printed liner",
+      "group": "variants",
+      "normal": "media/booklet-minimal.svg",
+      "detail": "media/booklet-minimal-detail.webp",
+      "token": "--rf-media-booklet-minimal",
+      "audit": "Trim-safe paper edge at original proportions. Large graphic first, quieter rules below, no readable film claims."
+    }
+  ],
+  "hand": {
+    "width": 448,
+    "height": 224,
+    "anchorX": 126,
+    "anchorY": 112,
+    "contact": {
+      "closedThumbY": 143,
+      "closedIndexY": 83
+    },
+    "poses": [
+      {
+        "name": "approach",
+        "layers": [
+          {
+            "layer": "whole",
+            "file": "hand/approach.svg",
+            "token": "--rf-hand-approach"
+          },
+          {
+            "layer": "front",
+            "file": "hand/approach-front.svg",
+            "token": "--rf-hand-approach-front"
+          },
+          {
+            "layer": "rear",
+            "file": "hand/approach-rear.svg",
+            "token": "--rf-hand-approach-rear"
+          }
+        ]
+      },
+      {
+        "name": "open",
+        "layers": [
+          {
+            "layer": "whole",
+            "file": "hand/open.svg",
+            "token": "--rf-hand-open"
+          },
+          {
+            "layer": "front",
+            "file": "hand/open-front.svg",
+            "token": "--rf-hand-open-front"
+          },
+          {
+            "layer": "rear",
+            "file": "hand/open-rear.svg",
+            "token": "--rf-hand-open-rear"
+          }
+        ]
+      },
+      {
+        "name": "closed",
+        "layers": [
+          {
+            "layer": "whole",
+            "file": "hand/closed.svg",
+            "token": "--rf-hand-closed"
+          },
+          {
+            "layer": "front",
+            "file": "hand/closed-front.svg",
+            "token": "--rf-hand-closed-front"
+          },
+          {
+            "layer": "rear",
+            "file": "hand/closed-rear.svg",
+            "token": "--rf-hand-closed-rear"
+          }
+        ]
+      },
+      {
+        "name": "lift",
+        "layers": [
+          {
+            "layer": "whole",
+            "file": "hand/lift.svg",
+            "token": "--rf-hand-lift"
+          },
+          {
+            "layer": "front",
+            "file": "hand/lift-front.svg",
+            "token": "--rf-hand-lift-front"
+          },
+          {
+            "layer": "rear",
+            "file": "hand/lift-rear.svg",
+            "token": "--rf-hand-lift-rear"
+          }
+        ]
+      },
+      {
+        "name": "retract",
+        "layers": [
+          {
+            "layer": "whole",
+            "file": "hand/retract.svg",
+            "token": "--rf-hand-retract"
+          },
+          {
+            "layer": "front",
+            "file": "hand/retract-front.svg",
+            "token": "--rf-hand-retract-front"
+          },
+          {
+            "layer": "rear",
+            "file": "hand/retract-rear.svg",
+            "token": "--rf-hand-retract-rear"
+          }
+        ]
+      }
+    ],
+    "guide": "hand/alignment.svg"
+  },
+  "files": [
+    {
+      "file": "LICENSE.md",
+      "sha256": "023a62377238db6bf934dfe7d84a2969627905673f0119bf7a86a8f627eef7d0",
+      "bytes": 900,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin release documentation or static visual example."
+    },
+    {
+      "file": "README.md",
+      "sha256": "3f06f5f4d5a8d0ef3eff8ecaecca9116e6a78d9b3ee70316218e93512d725086",
+      "bytes": 1321,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin release documentation or static visual example."
+    },
+    {
+      "file": "default.css",
+      "sha256": "4522a44a90f16d72ac40ba66c801fbdf3cb6b3790c7870baead9d8db451e21c1",
+      "bytes": 24609,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Generated presentation stylesheet for original RetroFin assets."
+    },
+    {
+      "file": "details.css",
+      "sha256": "36b64eb5b3512309acbcdb13ac2dc59891b757908c0edf14f700859eb2c4111a",
+      "bytes": 54964,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Generated presentation stylesheet for original RetroFin assets."
+    },
+    {
+      "file": "gallery.css",
+      "sha256": "d497ae71af58e77fcfcf10808ba807bfe5b204ddc40e01963ca82cff4fa9cd2c",
+      "bytes": 7064,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin release documentation or static visual example."
+    },
+    {
+      "file": "gallery.html",
+      "sha256": "efd180d9c10116f58de2433474678fe378f7bfa7195968bfbf3e651775fcc08c",
+      "bytes": 6772,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin release documentation or static visual example."
+    },
+    {
+      "file": "hand.css",
+      "sha256": "622188cf291bf4c90ce85b229befc398311be59f8e6842109133f602f23a7355",
+      "bytes": 22036,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Generated presentation stylesheet for original RetroFin assets."
+    },
+    {
+      "file": "hand/alignment.svg",
+      "sha256": "ded6587bd746d921542026e70eddc8e16746db784cd440c828ca5e22ff28203c",
+      "bytes": 352,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original grip coordinate guide.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          224,
+          112
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/approach-front.svg",
+      "sha256": "d90dcea412d275a07b567ee33efe3e7d59f2c6d429ee4219db9b9fb2508d1177",
+      "bytes": 2670,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/approach-rear.svg",
+      "sha256": "18b39e2fa80552bbb1f9e238e95507b077ea5613dc8f98305c7458fe5c6358bb",
+      "bytes": 633,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/approach.svg",
+      "sha256": "debda1d2f2947f33bd1708817108e8a807004d650e679d2a547b6bc2f73a739f",
+      "bytes": 3209,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/closed-front.svg",
+      "sha256": "54dc4f7cbba949e35d8a574160da2d7e5a7791bb2c2b66b7d834084d2653d775",
+      "bytes": 2677,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/closed-rear.svg",
+      "sha256": "fe0a9d8ad00a9761bc5240871e65f38cb3ed939b792ec9c7bf3e634ce618f0dc",
+      "bytes": 713,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/closed.svg",
+      "sha256": "483937e6ebb6f9fcad4b8ba9901e13015bbabcf5c9be020d35f47113e49944c4",
+      "bytes": 3296,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/lift-front.svg",
+      "sha256": "a99e64f05718c294de77d06d7bad2b16b2d5a8faee6945e2dc856d3f789cf7bb",
+      "bytes": 2677,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/lift-rear.svg",
+      "sha256": "fe0a9d8ad00a9761bc5240871e65f38cb3ed939b792ec9c7bf3e634ce618f0dc",
+      "bytes": 713,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/lift.svg",
+      "sha256": "12982dfec51223b754add8c907c04200abf03376453a478f00cead2d8c2f8147",
+      "bytes": 3296,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/open-front.svg",
+      "sha256": "d90dcea412d275a07b567ee33efe3e7d59f2c6d429ee4219db9b9fb2508d1177",
+      "bytes": 2670,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/open-rear.svg",
+      "sha256": "044db5d02ddba070af68c8a8b99e0426fb05cd6f59d3a2618e8cee809d7005f0",
+      "bytes": 690,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/open.svg",
+      "sha256": "5bcc08c011f5fbccfaf324df60435ac3b7dd6ffcfe60d8fa2d2a1051ac577305",
+      "bytes": 3266,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/retract-front.svg",
+      "sha256": "4c3ef5584d3caa13aa9c516e1b97ec4d9045457ef135bb0d5ce0a6f8fc384ec4",
+      "bytes": 2678,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/retract-rear.svg",
+      "sha256": "0f1687540408f2bbeaa439fdf47ffdc929fdd0480b506f7f4e1588aef26af2c4",
+      "bytes": 619,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "hand/retract.svg",
+      "sha256": "fce9a90d4adf39b9d32b6f49a2d18a2ff58d5d1d996a81d12525b1567a1fd2b9",
+      "bytes": 3203,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original RetroFin vector drawing. The owner-approved Live Chi cartoon hand served as a visual reference.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          448,
+          224
+        ],
+        "display": [
+          76,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 401408
+      }
+    },
+    {
+      "file": "media/bluray-shell.webp",
+      "sha256": "78dd7bfa55e78f999b5d918fb60f5e5aa98f2de6f311953ec92ef420b59e16ad",
+      "bytes": 1122,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/booklet-cinematic-detail.webp",
+      "sha256": "638ce4c1b1026c58d77bcf3fb8ba9b29b44009121d05b65f1f3ae7db7ab39464",
+      "bytes": 4852,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          481,
+          672
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1292928
+      }
+    },
+    {
+      "file": "media/booklet-cinematic.webp",
+      "sha256": "3127230adc09f909491c5e2a4db247618462c39c1f268e40245dad1bc663f629",
+      "bytes": 2380,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          251,
+          350
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 351400
+      }
+    },
+    {
+      "file": "media/booklet-classic-detail.webp",
+      "sha256": "0d0349be3b521097f1ac15ad6f9c7c045a8ac3368772e5d1b188a4af8bc3a0a4",
+      "bytes": 3614,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          481,
+          672
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1292928
+      }
+    },
+    {
+      "file": "media/booklet-classic.svg",
+      "sha256": "c40d7bbc41ef5b2d5366c2f5e538c68bcb819e1bc3ea10724e2783c7bd6a49dd",
+      "bytes": 1268,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          428,
+          598
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1023776
+      }
+    },
+    {
+      "file": "media/booklet-clip.svg",
+      "sha256": "6e6ad12ca647a9ed989cf4d8885d1d68b206455556c7ee26319d71b6b9d2c838",
+      "bytes": 703,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          96,
+          184
+        ],
+        "display": [
+          21,
+          40
+        ],
+        "alpha": true,
+        "rgbaBytes": 70656
+      }
+    },
+    {
+      "file": "media/booklet-collector-detail.webp",
+      "sha256": "8fef96261ce04065d8edb66726d27074791ef884a449552b07c38948942271ed",
+      "bytes": 5716,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          481,
+          672
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1292928
+      }
+    },
+    {
+      "file": "media/booklet-collector.svg",
+      "sha256": "63068488fcf824e8ee863b0bb2550e94a322f85cd235b3e165ec81989af0fbb0",
+      "bytes": 1227,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          428,
+          598
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1023776
+      }
+    },
+    {
+      "file": "media/booklet-minimal-detail.webp",
+      "sha256": "8d29f48a661dbae991468045d5f8f3ad02bf11738b43959f7da203e5d5511ff9",
+      "bytes": 4152,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          481,
+          672
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1292928
+      }
+    },
+    {
+      "file": "media/booklet-minimal.svg",
+      "sha256": "dfb8d5a421bfb8a40cb42bee2e164b6429ac79b2dc2c2f033ebd125ef4a54a3f",
+      "bytes": 1029,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          428,
+          598
+        ],
+        "display": [
+          188,
+          263
+        ],
+        "alpha": true,
+        "rgbaBytes": 1023776
+      }
+    },
+    {
+      "file": "media/case-edge.svg",
+      "sha256": "4fcc32929f150c07317b89a6c40074ef693142f7a7591a8db96805efb5ac9780",
+      "bytes": 763,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          432,
+          68
+        ],
+        "display": [
+          238,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 117504
+      }
+    },
+    {
+      "file": "media/case-hinge-detail.webp",
+      "sha256": "0c4cf5ce35abcee8250c3a83fabf642daf40723bebcfef045419c89fb775c51f",
+      "bytes": 1558,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          68,
+          676
+        ],
+        "display": [
+          23,
+          249
+        ],
+        "alpha": true,
+        "rgbaBytes": 183872
+      }
+    },
+    {
+      "file": "media/case-hinge.webp",
+      "sha256": "9cd0a5c114b60eb38a1b256414530a0b4a9e6db7c7d013a11bba1b4aac2e5b3e",
+      "bytes": 840,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          34,
+          338
+        ],
+        "display": [
+          23,
+          249
+        ],
+        "alpha": true,
+        "rgbaBytes": 45968
+      }
+    },
+    {
+      "file": "media/case-hub.svg",
+      "sha256": "19494955d25bf15e7bc50cc17ce60d7900f5dd7cc06bbed475e3593623b1c759",
+      "bytes": 865,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          176,
+          176
+        ],
+        "display": [
+          48,
+          48
+        ],
+        "alpha": true,
+        "rgbaBytes": 123904
+      }
+    },
+    {
+      "file": "media/case-latch.svg",
+      "sha256": "09c5960ce416c6888c25f3340260ab37e29f52b36b06b9bb197249071bc542d4",
+      "bytes": 737,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          192,
+          82
+        ],
+        "display": [
+          110,
+          47
+        ],
+        "alpha": true,
+        "rgbaBytes": 62976
+      }
+    },
+    {
+      "file": "media/collector-board.webp",
+      "sha256": "1b43d384a5f13671d9706db43e66449b5e4965425fb72348045fe31fd748cbb2",
+      "bytes": 1648,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/disc-collector-detail.webp",
+      "sha256": "421b4b8f4b0f2184aa411124f240761d6833f241b85b837b45737959e976e9bc",
+      "bytes": 28950,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          512,
+          512
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 1048576
+      }
+    },
+    {
+      "file": "media/disc-collector.webp",
+      "sha256": "367f48b0cd0b682b5492edd1bebb04522a38ee36d13edb4a7a091cfe43a07971",
+      "bytes": 14926,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          320,
+          320
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 409600
+      }
+    },
+    {
+      "file": "media/disc-iridescent-detail.webp",
+      "sha256": "bf86e14f52d3b01c1c3d6167c1924e673ebacab04931458392cd72e6c7d4cb48",
+      "bytes": 18392,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          512,
+          512
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 1048576
+      }
+    },
+    {
+      "file": "media/disc-iridescent.webp",
+      "sha256": "726b37702ee0f4ffd6ec93d937659e4838d36e34d659211933098e241ba57f61",
+      "bytes": 9454,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          320,
+          320
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 409600
+      }
+    },
+    {
+      "file": "media/disc-minimal-detail.webp",
+      "sha256": "20355581d6874af16cb53afb88608726902bb50753e39e1b84117036c8fb9026",
+      "bytes": 22632,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          512,
+          512
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 1048576
+      }
+    },
+    {
+      "file": "media/disc-minimal.webp",
+      "sha256": "ce8e3b278c5208d9fa5a14e5e953c25233386b15840b1f9b4b865f74bf9e512b",
+      "bytes": 12194,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          320,
+          320
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 409600
+      }
+    },
+    {
+      "file": "media/disc-rental-detail.webp",
+      "sha256": "b615775314dd0d0ea7e9e376e9da2d7a2be293aa0d69426001fd258eb391e4cf",
+      "bytes": 21034,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          512,
+          512
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 1048576
+      }
+    },
+    {
+      "file": "media/disc-rental.webp",
+      "sha256": "4c977a745ca2c4116e7c05bb4e850d6517537fc6a5f4750b91afbd5357714845",
+      "bytes": 11482,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          320,
+          320
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 409600
+      }
+    },
+    {
+      "file": "media/disc-silver-detail.webp",
+      "sha256": "e4aac97e94a01f6370a583c97d4ea87950f5704aaca1f766c0fae678d562617c",
+      "bytes": 27440,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          704,
+          704
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 1982464
+      }
+    },
+    {
+      "file": "media/disc-silver.webp",
+      "sha256": "cca36ef1dfaa7bfc64421428be6e1e7f0bafd79d337aad2bddfc673d6050a005",
+      "bytes": 10824,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          352,
+          352
+        ],
+        "display": [
+          215,
+          215
+        ],
+        "alpha": true,
+        "rgbaBytes": 495616
+      }
+    },
+    {
+      "file": "media/dvd-shell.webp",
+      "sha256": "d7d430904570424b4a0d457895b37c960e4296c66480361d09ff52faa7846685",
+      "bytes": 968,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/molded-tray-detail.webp",
+      "sha256": "24721480fda050f6a342ff09047ddbd2b9d5b65f6180fb4f066788a7d043df99",
+      "bytes": 8378,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          525,
+          740
+        ],
+        "display": [
+          240,
+          338
+        ],
+        "alpha": true,
+        "rgbaBytes": 1554000
+      }
+    },
+    {
+      "file": "media/molded-tray.webp",
+      "sha256": "b9da3b8ff2f695698d7ab499cb60aeb8a624ed3a528618294ace10b7a094ecbc",
+      "bytes": 3378,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          250,
+          352
+        ],
+        "display": [
+          240,
+          338
+        ],
+        "alpha": true,
+        "rgbaBytes": 352000
+      }
+    },
+    {
+      "file": "media/paper-sleeve.svg",
+      "sha256": "b42afd4d0abd5c7babe6fb622f16500b3c138f79f17e1d61078ea29e30e24fae",
+      "bytes": 789,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          428,
+          598
+        ],
+        "display": [
+          191,
+          267
+        ],
+        "alpha": true,
+        "rgbaBytes": 1023776
+      }
+    },
+    {
+      "file": "media/protective-film.svg",
+      "sha256": "b4d04fc4043c57035a5dc9645c43d4064dfa698c4f25c8a70257d8f96b080106",
+      "bytes": 914,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          480,
+          676
+        ],
+        "display": [
+          240,
+          338
+        ],
+        "alpha": true,
+        "rgbaBytes": 1297920
+      }
+    },
+    {
+      "file": "media/rounded-corner.svg",
+      "sha256": "f64abcf2a1956d7ccd3da9dc756f306996a54386ff0a934a9e47c99c2e96a202",
+      "bytes": 592,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          168,
+          168
+        ],
+        "display": [
+          38,
+          38
+        ],
+        "alpha": true,
+        "rgbaBytes": 112896
+      }
+    },
+    {
+      "file": "media/shelf-oak.webp",
+      "sha256": "11705b3a362407f28ee2d193dd42dac42c03d269dd3e6779323a6679dbb4411c",
+      "bytes": 3652,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/steelbook.webp",
+      "sha256": "3f5c7bd02429dd950ae519d62f8eac2a7381b3e6ca7ef55a40bff26e0e7b23bd",
+      "bytes": 1594,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/translucent-blue.svg",
+      "sha256": "c439541df1baa0f19680d618547c60e03bd74219487120e77ffc11bf31999a1e",
+      "bytes": 1578,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          480,
+          676
+        ],
+        "display": [
+          240,
+          338
+        ],
+        "alpha": true,
+        "rgbaBytes": 1297920
+      }
+    },
+    {
+      "file": "media/transparent-shell.svg",
+      "sha256": "3bfcbb4c141e0c831e361020b9836a144112d80f38a2b99204f2ab1b685e0a5a",
+      "bytes": 1578,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "svg",
+        "intrinsic": [
+          480,
+          676
+        ],
+        "display": [
+          240,
+          338
+        ],
+        "alpha": true,
+        "rgbaBytes": 1297920
+      }
+    },
+    {
+      "file": "media/uhd-shell.webp",
+      "sha256": "53462429df09a25d4802b097e6fc13faabfd98033a0659467823cc484ba427e5",
+      "bytes": 914,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "media/vhs-shell.webp",
+      "sha256": "92e6680adfa22afd4d805896e0e2083fec5066403b23edc9e0dd469e61f91cf3",
+      "bytes": 910,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Original procedural RetroFin design, refined from the CE-24 material recipes.",
+      "image": {
+        "format": "webp",
+        "intrinsic": [
+          96,
+          96
+        ],
+        "display": [
+          96,
+          96
+        ],
+        "alpha": true,
+        "rgbaBytes": 36864
+      }
+    },
+    {
+      "file": "urls.css",
+      "sha256": "e44116147b24635d09cd1b0df0751eaf8efe72da82b69b942aa7e8016df1f75c",
+      "bytes": 3194,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Generated presentation stylesheet for original RetroFin assets."
+    },
+    {
+      "file": "variants.css",
+      "sha256": "814c63fd6a9e0f16b33b5579e4905bc06c92122fd7b5f4a9b6dfa3e79fc1b7e9",
+      "bytes": 94956,
+      "creator": "RetroFin project contributors",
+      "license": "CC0-1.0",
+      "redistribution": "Permitted, including commercial redistribution",
+      "modification": "Permitted",
+      "attribution": "None required",
+      "origin": "Generated presentation stylesheet for original RetroFin assets."
+    }
+  ]
+}
