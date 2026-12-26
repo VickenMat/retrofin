@@ -72,6 +72,7 @@
 ) {
   --rf-rail-width: var(--rf-carousel-width,calc((100cqw - var(--rf-shelf-start) - var(--rf-shelf-end) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns)));
   --rf-rail-tail: max(.66rem,var(--rf-case-edge));
+  --rf-rail-headroom: calc(var(--rf-case-cap) + .65rem);
   --rf-rail-ratio: var(--rf-case-height);
   display: grid;
   grid-template-columns: minmax(0,1fr);
@@ -96,7 +97,7 @@
     content: "";
     grid-area: 2 / 1;
     align-self: start;
-    margin-block-start: calc(var(--rf-case-cap) + var(--rf-rail-width) * var(--rf-rail-ratio) - 1px);
+    margin-block-start: calc(var(--rf-rail-headroom) + var(--rf-rail-width) * var(--rf-rail-ratio) - 1px);
     z-index: -1;
     block-size: var(--rf-shelf-depth);
     box-sizing: border-box;
@@ -118,7 +119,7 @@
   & .scrollSlider {
     box-sizing: border-box;
     column-gap: var(--rf-case-gap);
-    padding: var(--rf-case-cap) var(--rf-shelf-end) 0 var(--rf-shelf-start);
+    padding: var(--rf-rail-headroom) var(--rf-shelf-end) 0 var(--rf-shelf-start);
   }
   /* A flex item puts the end clearance inside Jellyfin's measured scroll
      extent. Padding alone lets the last tilted edge reach the overflow mask. */

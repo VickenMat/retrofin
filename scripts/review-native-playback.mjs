@@ -201,11 +201,14 @@ try {
     report.movie.returned=true;
     await openTitle('Harbor Studio');
     if (mode === 'chi') {
-      // Native series Play creates the episode queue used by its next control.
+      // Play the first season's real episode queue. The fixture contains two
+      // clips in this season so Jellyfin can surface its next-track action.
       const series = page.locator('#itemDetailPage:visible');
       await series.locator('h1.itemName').filter({hasText:'Harbor Studio'}).waitFor();
-      await series.locator('.card[data-type="Season"]').first().waitFor();
-      await save('series-details');
+      const firstSeason = series.locator('.card[data-type="Season"]').filter({hasText:/Season (?:01|1)\b/}).first();
+      await firstSeason.locator('.cardText-first a').click();
+      await page.locator('#itemDetailPage:visible').getByText(/Harbor Lights After Dark|Harbor Studio S01E02/).first().waitFor();
+      await save('episode-details');
     } else {
       const seriesUrl=page.url();
       await page.locator('#itemDetailPage .nextUpItems .card[data-type="Episode"]').first().getByText(/A Room by the Water/).first().click();
@@ -221,10 +224,14 @@ try {
       await showControls();
       const next = controls.locator('.btnNextTrack:visible');
       await next.waitFor();
+      const previousSource = await video.evaluate(node => node.currentSrc);
       const queued = page.waitForResponse(response => /\/PlaybackInfo$/i.test(new URL(response.url()).pathname) && response.ok());
       await next.click();
       await queued;
-      await page.waitForFunction(() => document.querySelector('.videoPlayerContainer video')?.currentTime > .35);
+      await page.waitForFunction(previous => {
+        const player = document.querySelector('.videoPlayerContainer video');
+        return player?.currentSrc && player.currentSrc !== previous && player.currentTime > .35;
+      }, previousSource);
       const nextEpisode = await recordFrame('next-episode');
       assert.ok(nextEpisode.matchedPixels >= 4 && nextEpisode.osdBackground === 'transparent');
       report.episode.next = nextEpisode;
