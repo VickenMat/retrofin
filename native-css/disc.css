@@ -41,8 +41,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-case-shoulder: calc(clamp(.73rem,1.62vw,1.5rem) * var(--rf-hero-header-scale,1));
     --rf-case-frame: calc(clamp(.2rem,.49vw,.51rem) * var(--rf-hero-inset-scale,1));
     --rf-shell-depth: calc(var(--rf-hero-face) * var(--rf-case-thickness));
-    --rf-lid-depth: calc(var(--rf-shell-depth) * .46);
-    --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.46));
+    --rf-lid-depth: calc(var(--rf-shell-depth) * var(--rf-lid-fraction,.48));
+    --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.51));
     --rf-case-progress: var(--rf-case-open);
     --rf-turn-progress: var(--rf-case-turn,0);
     --rf-case-yaw: calc(-17deg - 360deg * var(--rf-turn-progress));
@@ -180,7 +180,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     place-items: center;
     z-index: 2;
     color: #eee9db;
-    background: linear-gradient(180deg,var(--rf-plastic-light),var(--rf-plastic) 45%,var(--rf-plastic-side));
+    background: var(--rf-case-header,linear-gradient(180deg,var(--rf-plastic-light),var(--rf-plastic) 45%,var(--rf-plastic-side)));
     font: 800 clamp(.38rem,.85vw,.69rem)/1 system-ui,sans-serif;
     letter-spacing: .22em;
     pointer-events: none;

@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.6.0';
+const version='0.7.0';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -16,16 +16,17 @@ async function store(name,type,bytes){
   await writeFile(new URL(file,assetFolder),bytes);
   assets.set(name,{file,inline:`data:${type};base64,${bytes.toString('base64')}`});
 }
-async function raster(name,source,{crop,width,quality=74}={}){
+async function raster(name,source,{crop,width,saturation,quality=74}={}){
   let image=sharp(await readFile(new URL(source,art)));
   if(crop)image=image.extract(crop);
   if(width)image=image.resize({width,withoutEnlargement:true});
+  if(saturation)image=image.modulate({saturation});
   await store(name,'image/webp',await image.webp({quality}).toBuffer());
 }
 const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
-  ...['booklet','tray'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
-  raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1536,quality:80}),
+  ...['booklet','tray','search-mark','sync-mark','cast-mark'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
+  raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1280,saturation:.8,quality:78}),
   raster('brick','studio/blue-brick.webp',{width:680,quality:77}),
   raster('carpet','materials/contract-carpet.webp',{width:420}),
   raster('light-ceiling','studio/modern.webp',{crop:crop(0,0,1254,70),width:1120}),

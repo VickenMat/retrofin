@@ -1,5 +1,7 @@
 /* A 170 mm premium case with a low-glare graphite lid and 13 mm body. */
 :root {
+  --rf-case-header: linear-gradient(180deg,#77778282,#222227 22%,#121216 72%,#2c2b31);
+  --rf-lid-fraction: .45;
   --rf-format-mark: "ULTRA HD";
   --rf-hero-header-scale: 1.32;
   --rf-hero-inset-scale: 0.86;

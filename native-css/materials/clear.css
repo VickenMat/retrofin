@@ -1,5 +1,7 @@
 /* The translucent highlights model a clear shell over its opaque print. */
 :root {
+  --rf-case-header: linear-gradient(180deg,#e0ffff6e,#9ac0cc32 24%,transparent 68%);
+  --rf-lid-fraction: .44;
   --rf-format-mark: "";
   --rf-case-height: 1.4074;
   --rf-case-thickness: .104;

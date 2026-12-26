@@ -40,3 +40,5 @@
   --rf-shelf-shadow: 0 .3rem .42rem -.16rem #3523189f;
   --rf-glare: .48;
 }
+
+:root { --rf-nav-active: #704315; --rf-nav-icon: #4a321c; }

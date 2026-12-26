@@ -27,7 +27,7 @@ html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
     background-position: left top;
-    background-size: min(100%,80rem) auto;
+    background-size: min(100%,var(--rf-backdrop-width,80rem)) auto;
     filter: none;
   }
 }
@@ -159,6 +159,10 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPageSecondaryContainer {
     padding-inline: var(--rf-detail-gutter);
     margin-inline: 0;
+    & #similarCollapsible {
+      margin-inline: calc(-1 * var(--rf-detail-gutter));
+      & > .sectionTitle-cards { padding-inline: var(--rf-detail-gutter); }
+    }
   }
 }
 
@@ -316,8 +320,8 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     letter-spacing: -.018em;
   }
   & :is(#castContent,#guestCastContent) {
-    --rf-person-width: clamp(6rem,10.6vw,11rem);
-    gap: clamp(.55rem,.9vw,.9rem);
+    --rf-person-width: clamp(6.6rem,10.25vw,10.75rem);
+    gap: clamp(.62rem,1.1vw,1.12rem);
     padding-block: .3rem .7rem;
     padding-inline: .18rem 1rem;
     & > .personCard {
@@ -328,7 +332,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     }
     & .cardBox { margin: 0; }
     & .cardScalable {
-      border-radius: .3rem;
+      border-radius: .34rem;
       background: #21252c;
       box-shadow: 0 .35rem .8rem #080c1177;
     }
@@ -339,7 +343,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     }
     & .cardText { text-align: start !important; }
     & .cardText-first { padding-block-start: .5rem; font-size: clamp(.82rem,.98vw,1rem); font-weight: 650; }
-    & .cardText-secondary { font-size: .79rem; color: var(--rf-detail-muted); }
+    & .cardText-secondary { font-size: .79rem; line-height: 1.45; color: var(--rf-detail-muted); }
   }
   & #similarCollapsible {
     padding-block-end: .6rem;

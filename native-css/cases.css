@@ -10,7 +10,7 @@
   contain: layout style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
-  --rf-case-transform: skewY(-.8deg) scaleX(.995);
+  --rf-case-transform: skewY(-.53deg) scaleX(.997);
 
   & .cardScalable {
     position: relative;
@@ -20,7 +20,7 @@
     border: 1px solid var(--rf-plastic-edge);
     border-radius: var(--rf-case-radius);
     background: var(--rf-material-foil),
-      linear-gradient(138deg,var(--rf-plastic-light),var(--rf-plastic) 12% 87%,var(--rf-plastic-side));
+      linear-gradient(145deg,var(--rf-plastic-light),var(--rf-plastic) 17% 89%,var(--rf-plastic-side));
     box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #080906aa,var(--rf-contact);
     transform: var(--rf-case-transform,none);
     transform-origin: 50% 77%;
@@ -37,11 +37,14 @@
     color: #f0ede7;
     font: 800 clamp(.31rem,.51vw,.49rem)/1 system-ui,sans-serif;
     letter-spacing: .16em;
+    border-radius: inherit;
+    background: var(--rf-case-header,none);
     pointer-events: none;
   }
   & .cardScalable > .cardPadder {
     box-sizing: border-box;
     height: 100%;
+    border-radius: inherit;
     padding-bottom: 0 !important;
     background-color: transparent;
   }
@@ -65,7 +68,8 @@
     pointer-events: none;
   }
   & .cardOverlayContainer {
-    background: linear-gradient(180deg,transparent 44%,#080c1640 75%,#080b15a8);
+    background: linear-gradient(180deg,transparent 60%,#080c1618 72%,#080b155c);
+    & :is(button,a.cardOverlayButton) { background-color: #0c1521c9; color: #fff1d5; }
   }
   & .cardScalable::before,
   & .cardScalable::after {
@@ -81,16 +85,17 @@
     width: var(--rf-side-width,var(--rf-case-edge));
     border-radius: 0 .42rem .46rem 0;
     background:
-      radial-gradient(ellipse 70% 9% at 77% 51%,var(--rf-case-seam) 31%,#0000 88%),
+      radial-gradient(ellipse 80% 8% at 83% 51%,var(--rf-case-seam) 32%,#0000 87%),
+      linear-gradient(180deg,var(--rf-case-seam) 7%,transparent 9% 91%,var(--rf-case-seam) 93%),
       var(--rf-material-foil),
       linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 24%,var(--rf-plastic-side) 43%,var(--rf-case-seam) 48% 54%,var(--rf-plastic-light) 61%,var(--rf-plastic-side));
     box-shadow: inset 0 1px var(--rf-case-bevel),inset -1px 0 #030507bd;
-    clip-path: var(--rf-side-clip,polygon(0 0,82% 2px,100% 5px,100% calc(100% - 4px),79% 100%,0 100%));
+    clip-path: var(--rf-side-clip,polygon(0 0,75% 1px,100% 3px,100% calc(100% - 3px),75% 100%,0 100%));
     transform: var(--rf-side-transform,none);
     transform-origin: left center;
   }
   & .cardScalable::after {
-    inset: auto max(2px,calc(var(--rf-case-radius) * .54)) calc(100% - .8px) max(2px,calc(var(--rf-case-radius) * .54));
+    inset: auto max(1px,calc(var(--rf-case-radius) * .48)) calc(100% - .8px) max(1px,calc(var(--rf-case-radius) * .48));
     height: var(--rf-cap-height,3px);
     border-radius: .25rem .25rem 0 0;
     background: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 51%,var(--rf-plastic-side) 74%,var(--rf-plastic-edge));
@@ -159,5 +164,6 @@
 
 :where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card:is([data-type="CollectionFolder"],[data-type="Series"],[data-type="BoxSet"],[data-type="MusicAlbum"]) {
   --rf-format-mark: "";
+  --rf-case-header: none;
   --rf-case-shoulder: var(--rf-case-frame);
 }

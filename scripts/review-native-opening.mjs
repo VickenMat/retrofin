@@ -5,7 +5,7 @@ import {chromium, firefox, webkit} from '@playwright/test';
 import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-rho/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-sigma/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const turning = process.env.RETROFIN_PHYSICAL_PROFILE === 'turn';
@@ -24,7 +24,7 @@ const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 assert.match(identity.Version ?? identity.version, /^12\.1\./);
 const sheet = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.ok(sheet.includes('RetroFin CSS v0.6.0'));
+assert.ok(sheet.includes('RetroFin CSS v0.7.0'));
 assert.equal(/--rf-inspection-turn:\s*1/.test(sheet), turning);
 assert.equal(/--rf-case-turn-delay:\s*(?:1390ms|1\.39s)/.test(sheet), menuTurning);
 await mkdir(output, {recursive: true, mode: 0o700});

@@ -32,6 +32,7 @@
   --rf-shelf-grain: repeating-linear-gradient(90deg,#657884 0 1px,#fff0 1px 22px) 0 0 / 100% 5px no-repeat;
   --rf-shelf-shadow: 0 .28rem .38rem -.16rem #071421bc;
   --rf-shelf-depth: .86rem;
+  --rf-shelf-inset: clamp(.8rem,1.62vw,1.65rem);
   --rf-gutter: clamp(.75rem, 5vw, 7rem);
   --rf-case-height: 1.4074;
   --rf-plastic: #191b17;
@@ -53,7 +54,6 @@
   --rf-caption-size: 2.9rem;
   --rf-caption-font: clamp(.7rem,.88vw,.86rem);
   --rf-caption-secondary: block;
-  --rf-carousel-width: clamp(7rem,11vw,11.5rem);
   --rf-category-width: clamp(8.25rem,13.2vw,15rem);
   --rf-rise: 11px;
   --rf-tilt: -12deg;

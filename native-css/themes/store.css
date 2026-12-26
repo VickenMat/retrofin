@@ -14,3 +14,12 @@
   --rf-floor: url("rf-asset:carpet");
   --rf-brand: url("rf-asset:logo");
 }
+
+:root {
+  --rf-nav-active: #ffd674;
+  --rf-nav-icon: #fff0c4;
+  --rf-ceiling-height: clamp(3.7rem,6.1vw,7.3rem);
+  --rf-ceiling-size: cover;
+  --rf-ceiling-wash: linear-gradient(0deg,#25201c31,transparent 29%);
+  --rf-wall-light: linear-gradient(180deg,#ffe1a51b,transparent 88%);
+}

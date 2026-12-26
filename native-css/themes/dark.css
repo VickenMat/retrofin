@@ -38,3 +38,5 @@
   --rf-shelf-hole: transparent;
   --rf-glare: .41;
 }
+
+:root { --rf-nav-active: #efc786; --rf-nav-icon: #f2dec0; }

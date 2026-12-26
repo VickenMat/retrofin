@@ -841,3 +841,32 @@ Scroll totals are sums from two separate 75-interval samples. Trace events may o
 Rho’s warm visible-poster p95 was 5.2 ms slower than matched Pi and 4.3 ms above Pi’s earlier 177.1 ms. Median JavaScript heap was 1.4 MB higher. The Video Store paste grew from 281,824 to 293,299 bytes including the new molded relief. Warm visible posters used Jellyfin’s existing image cache. No permanent `will-change` was added to the shelves. The measured desktop opening stayed at the display cadence, while shelf scrolling retains occasional missed refreshes.
 
 The isolated native test opened and closed the DVD 20 consecutive times each in Chrome, Firefox and WebKit. Interrupted motion began reversing within 22–41 ms, and four interrupted closings per engine resumed from their current pose. Two additional Chrome cycles exercised each of the 1000 px and 2560 px widths. Firefox opened the case without horizontal overflow at browser zoom levels of 80%, 90%, 100%, 110% and 125%. Native Chrome displayed the fictional movie and episode, with matching sampled video pixels, and passed seeking, fullscreen and a rendered subtitle cue. The fixture exposes one audio track.
+
+
+## Live Sigma native interface and media
+
+Chrome measured Stock, Rho and Sigma on the same isolated Jellyfin Web 12.1 catalog of 774 films with a 1600 × 900 viewport. Each version had three fresh browser contexts, one initial Home-to-Movies visit and eight warm visits per context. The order varied. The first Sigma Branding install was repeated after rebuilding the stylesheet. The third batch was added after the replay showed a much slower first visit. All completed runs are included. Jellyfin supplies the images and image cache. Timings measure the visible poster set of up to eight covers. The nearest-rank p95 of 24 warm samples is the second-slowest visit.
+
+| Version | Initial first poster (ms) | Initial all visible (ms) | Warm navigation p50 / p95 (ms) | Warm first poster p50 / p95 (ms) | Warm all visible p50 / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Stock | 258.3 / 258.7 / 290.3 | 275.5 / 275.6 / 323.5 | 121.2 / 147.6 | 128.9 / 148.1 | 128.9 / 148.1 |
+| Rho v0.6.0 | 281.8 / 291.1 / 306.1 | 293.7 / 302.6 / 338.1 | 163.1 / 206.2 | 174.5 / 220.0 | 174.5 / 220.0 |
+| Sigma v0.7.0 | 471.8 / 305.8 / 422.1 | 659.5 / 318.1 / 452.0 | 164.4 / 199.4 | 175.1 / 207.2 | 175.1 / 207.2 |
+
+| Version | Initial transfer, MB | Branding transfer, kB | Median JS heap, MB | Shelf scroll p95, ms | Slowest shelf frame, ms | Details p95, ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 2.37 / 2.27 / 2.27 | 0.7 / 0.7 / 0.7 | 71.9 | 16.7 / 16.8 / 16.8 | 33.3 / 33.4 / 33.3 | 16.7 / 16.7 / 16.8 |
+| Rho v0.6.0 | 2.61 / 2.61 / 2.61 | 338.0 / 338.0 / 338.0 | 60.3 | 33.4 / 33.4 / 33.4 | 50.0 / 33.4 / 50.1 | 16.7 / 16.8 / 16.8 |
+| Sigma v0.7.0 | 2.82 / 2.60 / 2.60 | 333.5 / 333.5 / 333.5 | 80.3 | 33.4 / 33.3 / 33.4 | 50.0 / 50.0 / 283.4 | 16.8 / 16.7 / 16.7 |
+
+| Version | Scroll style recalculation, ms | Layout, ms | Paint, ms | Raster, ms | Compositor commit, ms | Drawing layers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 15.7 / 14.4 / 13.5 | 1.2 / 0.9 / 1.2 | 35.9 / 28.8 / 28.4 | 4.3 / 3.8 / 3.4 | 19.2 / 17.5 / 12.9 | 7 / 7 / 7 |
+| Rho v0.6.0 | 108.2 / 98.9 / 101.4 | 1.9 / 1.7 / 2.0 | 116.3 / 101.3 / 109.9 | 12.5 / 10.0 / 12.4 | 26.1 / 24.8 / 27.5 | 21 / 21 / 21 |
+| Sigma v0.7.0 | 113.5 / 76.8 / 143.2 | 2.0 / 1.4 / 2.4 | 103.9 / 110.2 / 127.1 | 33.4 / 9.4 / 28.4 | 30.8 / 26.3 / 31.3 | 22 / 22 / 22 |
+
+Sigma’s warm visible-poster p95 was **207.2 ms**, 12.8 ms below matched Rho and 25.8 ms above the prior 181.4 ms result. The 1280-pixel ceiling raster decreased from 12,724 to 8,078 bytes. The Video Store paste increased from 293,299 to 304,838 bytes, including the control masks and layout rules. Compressed Branding transfer was 4.5 kB lower in the comparison. The JS heap snapshots varied across browser processes and exclude decoded images and GPU allocation.
+
+Each scroll trace contains 75 frame intervals. Each Details sample contains 132. Rho reproduced a roughly 50 ms scroll frame. The 50 ms sample from the first Rho run overlapped 38 recorded events and its longest named event was a 1.03 ms paint. In Sigma's second run, a 13.4 ms style recalculation overlapped its 50 ms frame. In the first Sigma run no named event in that frame reached 1 ms. Sigma’s third run also contained a 283.4 ms interval with nine overlapping trace events, the longest a 1.34 ms style update. That interval explains the large maximum without shifting the 33.4 ms scroll p95. These traces show more than one slow-frame pattern. They do not establish the complete cause of any missed refresh. Drawing-layer counts and commit/raster duration describe Chromium's observed compositor work. GPU utilization, GPU memory and physical TV performance were unavailable.
+
+Sigma’s largest measured Details interval rounded to 16.8 ms. Chrome, Firefox and WebKit each completed 20 consecutive case cycles with four interrupted closings and a reversible early exit. The first reversal began after 30.6 ms, 62.7 ms and 38.0 ms respectively. Installed Firefox opened the case with no horizontal overflow at 80%, 90%, 100%, 110% and 125% zoom. The isolated Chrome movie and episode matched 6 of 6 sampled video pixels, with the checks repeated after seeking and in fullscreen for the movie. The movie also displayed a native subtitle cue. The fixture provides one audio track.

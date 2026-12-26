@@ -15,21 +15,68 @@
   }
 }
 
+/* Shelf fronts span the room. Case clearance and the native alphabetical
+   directory reserve space within that width. */
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) {
+  --rf-shelf-start: calc(max(var(--rf-shelf-inset),env(safe-area-inset-left)) + var(--rf-directory-space,0px));
+  --rf-shelf-end: max(var(--rf-shelf-inset),env(safe-area-inset-right));
+}
+:where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right) {
+  --rf-directory-space: clamp(1.85rem,3.1vw,2.85rem);
+}
+:is(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) .alphaPicker-fixed-right {
+  inset-inline: max(.25rem,env(safe-area-inset-left)) auto;
+  inline-size: max-content;
+  pointer-events: none;
+  z-index: 5;
+  & > .MuiPaper-root {
+    box-sizing: border-box;
+    max-block-size: calc(100% - 1rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    pointer-events: auto;
+    padding-block: .22rem;
+    border: 1px solid var(--rf-counter-edge);
+    border-inline-start-color: var(--rf-counter-trim);
+    border-radius: .23rem;
+    background: linear-gradient(90deg,var(--rf-counter-top),var(--rf-counter-low));
+    color: var(--rf-nav-icon);
+    box-shadow: 1px 2px 6px #0005;
+  }
+  & :is(a,button,[role="button"]) {
+    box-sizing: border-box;
+    min-inline-size: clamp(1.25rem,2.05vw,1.85rem);
+    block-size: clamp(1.22rem,2.62dvh,1.58rem);
+    flex: none;
+    padding: 0 .13rem;
+    color: var(--rf-nav-icon);
+    font: 780 .71rem/1 var(--rf-counter-font);
+    &:is(:hover,:focus-visible,[aria-pressed="true"],[aria-selected="true"],.Mui-selected,.MuiButton-colorPrimary) {
+      color: var(--rf-counter-selected-ink);
+      background: var(--rf-counter-selected);
+    }
+    &:focus-visible { outline: 1px solid var(--rf-nav-active); outline-offset: -2px; }
+  }
+}
+
 /* Shelves have one deck per uniform rail. Native mixed rails keep their own
    dimensions. Landscape episodes and resume images never take the case shape. */
-:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#itemDetailPage) .emby-scroller-container:has(>.emby-scroller>.scrollSlider > .card):is(
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .emby-scroller-container:has(>.emby-scroller>.scrollSlider > .card):is(
   :has(.scrollSlider > .card:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])):not(:has(.scrollSlider > .card:not(:is(.overflowPortraitCard,.portraitCard):is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))),
   :has(.scrollSlider > .card[data-type="CollectionFolder"]):not(:has(.scrollSlider > .card:not([data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"])))),
   :has(.scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])):not(:has(.scrollSlider > .card:not(:is(.overflowBackdropCard,.overflowSmallBackdropCard):is([data-type="Movie"],[data-type="Series"],[data-type="Episode"])))),
   :has(.scrollSlider > .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard)):not(:has(.scrollSlider > .card:not([data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard))))
 ) {
-  --rf-rail-width: var(--rf-carousel-width);
+  --rf-rail-width: var(--rf-carousel-width,calc((100cqw - var(--rf-shelf-start) - (var(--rf-columns) - 1) * var(--rf-case-gap) - var(--rf-rail-tail)) / var(--rf-columns)));
+  --rf-rail-tail: max(.55rem,var(--rf-case-edge));
   --rf-rail-ratio: var(--rf-case-height);
   display: grid;
   grid-template-columns: minmax(0,1fr);
   isolation: isolate;
-  margin: 0 var(--rf-gutter) .63rem;
+  margin: 0 0 .75rem;
   overflow: clip;
+  container-type: inline-size;
 
   &:has(.scrollSlider > .card[data-type="CollectionFolder"]) {
     --rf-rail-width: var(--rf-category-width);
@@ -52,7 +99,7 @@
     block-size: var(--rf-shelf-depth);
     box-sizing: border-box;
     border-block-end: 2px solid var(--rf-shelf-under);
-    border-radius: 2px;
+    border-radius: 0;
     background: var(--rf-shelf-grain),var(--rf-shelf-pattern),
       linear-gradient(180deg,var(--rf-shelf-rim) 0 1px,var(--rf-shelf-top) 2px 41%,var(--rf-shelf-rim) 41% 49%,var(--rf-shelf-front) 52%);
     box-shadow: var(--rf-shelf-shadow);
@@ -61,19 +108,20 @@
   & > .emby-scroller {
     grid-area: 2 / 1;
     padding: 0 !important;
-    scroll-padding-inline: .72rem;
+    scroll-padding-inline: var(--rf-shelf-start) var(--rf-shelf-end);
+    scroll-snap-type: x proximity;
     max-inline-size: 100%;
   }
   & .scrollSlider {
     box-sizing: border-box;
     column-gap: var(--rf-case-gap);
-    padding: var(--rf-case-cap) .8rem 0 .72rem;
+    padding: var(--rf-case-cap) var(--rf-shelf-end) 0 var(--rf-shelf-start);
   }
   /* A flex item puts the end clearance inside Jellyfin's measured scroll
      extent. Padding alone lets the last tilted edge reach the overflow mask. */
   & .scrollSlider::after {
     content: "";
-    flex: 0 0 max(.55rem,var(--rf-case-edge));
+    flex: 0 0 var(--rf-rail-tail);
     pointer-events: none;
   }
   & .scrollSlider > .card {
@@ -83,6 +131,7 @@
     max-inline-size: var(--rf-rail-width) !important;
     margin: 0;
     padding: 0;
+    scroll-snap-align: start;
   }
   & .scrollSlider > .card > .cardBox {
     box-sizing: border-box;
@@ -129,13 +178,21 @@
   & .verticalSection { margin-block-end: .84rem; }
 }
 
+/* Native genre sections consist of a title link and one open-ended shelf. */
+:where(#moviesPage,#tvshowsPage) > .verticalSection.emby-scroller-container .sectionTitleContainer-cards {
+  min-block-size: 2.55rem;
+  padding-inline: var(--rf-shelf-start) var(--rf-shelf-end);
+  justify-content: flex-start;
+  text-align: start;
+}
+
 /* On wrapped portrait walls, the known column width and aspect ratio provide
    the exact row pitch. Do not apply this to episode, people or mixed lists. */
-:where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) {
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) {
   container-type: inline-size;
 }
-:where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .card.portraitCard):not(:has(> .card:not(.portraitCard:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))) {
-  --rf-column-width: calc((100cqw - 2 * var(--rf-gutter) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns));
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) .itemsContainer.vertical-wrap:not(.scrollSlider):has(> .card.portraitCard):not(:has(> .card:not(.portraitCard:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"])))) {
+  --rf-column-width: calc((100cqw - var(--rf-shelf-start) - var(--rf-shelf-end) - (var(--rf-columns) - 1) * var(--rf-case-gap)) / var(--rf-columns));
   --rf-deck: calc(var(--rf-case-cap) + var(--rf-column-width) * var(--rf-case-height));
   --rf-row-pitch: calc(var(--rf-deck) + var(--rf-caption-size) + .3rem);
   --rf-beam-start: calc(var(--rf-deck) - 1px);
@@ -144,7 +201,7 @@
   grid-template-columns: repeat(var(--rf-columns),minmax(0,1fr));
   grid-auto-rows: var(--rf-row-pitch);
   column-gap: var(--rf-case-gap);
-  padding: 0 var(--rf-gutter);
+  padding: 0 var(--rf-shelf-end) 0 var(--rf-shelf-start);
   background:
     radial-gradient(circle at 4px calc(var(--rf-deck) + .62rem),var(--rf-shelf-hole,#10171d) 1px,transparent 1.55px) 0 0 / 14px var(--rf-row-pitch) repeat,
     linear-gradient(180deg,transparent 0 var(--rf-beam-start),var(--rf-shelf-rim) var(--rf-beam-start) var(--rf-deck),
@@ -153,8 +210,8 @@
       var(--rf-shelf-front) calc(var(--rf-deck) + .36rem) calc(var(--rf-deck) + .75rem),
       var(--rf-shelf-under) calc(var(--rf-deck) + .75rem) calc(var(--rf-deck) + var(--rf-shelf-depth)),
       #0915205c calc(var(--rf-deck) + var(--rf-shelf-depth)),transparent calc(var(--rf-deck) + var(--rf-shelf-depth) + .17rem)) 0 0 / 100% var(--rf-row-pitch) repeat-y;
-  background-origin: content-box;
-  background-clip: content-box;
+  background-origin: padding-box;
+  background-clip: padding-box;
   & > .portraitCard {
     box-sizing: border-box;
     width: auto !important;

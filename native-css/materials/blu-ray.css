@@ -1,5 +1,8 @@
 /* The 170 mm face has a translucent molded header and a 12.5 mm shell. */
 :root {
+  --rf-case-header: linear-gradient(180deg,#9edcfaab,#2797ce82 16%,#09629d 55%,#073c67 100%);
+  --rf-lid-fraction: .44;
+  --rf-return-depth: .52;
   --rf-format-mark: "BLU-RAY";
   --rf-hero-header-scale: 1.5;
   --rf-hero-inset-scale: 0.9;

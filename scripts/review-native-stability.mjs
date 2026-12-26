@@ -4,18 +4,18 @@ import {join} from 'node:path';
 import {chromium, firefox, webkit} from '@playwright/test';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-rho/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-sigma/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
-const cycles = Number(process.env.RETROFIN_RHO_CYCLES ?? 20);
-const width = Number(process.env.RETROFIN_RHO_WIDTH ?? 1600);
+const cycles = Number(process.env.RETROFIN_NATIVE_CYCLES ?? 20);
+const width = Number(process.env.RETROFIN_NATIVE_WIDTH ?? 1600);
 const viewport = {width, height: 900};
 const fixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
 assert.ok(browserType && fixture && Number.isInteger(cycles) && cycles > 0);
 const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}).then(response => response.json());
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 const branding = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.match(branding, /RetroFin CSS v0\.6\.0/);
+assert.match(branding, /RetroFin CSS v0\.7\.0/);
 assert.doesNotMatch(branding, /--rf-inspection-turn:\s*1/);
 await mkdir(output, {recursive: true, mode: 0o700});
 
