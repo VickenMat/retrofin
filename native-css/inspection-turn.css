@@ -2,8 +2,7 @@
 :root {
   --rf-inspection-turn: rf-case-turn;
   --rf-inspection-rear: rf-case-rear;
-  --rf-inspection-hinge: 0deg;
-  --rf-inspection-interior: 0;
+  --rf-inspection-hinge: 0;
   --rf-inspection-disc-x: 0%;
   --rf-inspection-disc-y: 0%;
   --rf-inspection-disc-lift: 0px;

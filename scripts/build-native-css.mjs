@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='0.4.1';
+const version='0.5.0';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
@@ -24,6 +24,7 @@ async function raster(name,source,{crop,width,quality=74}={}){
 }
 const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
+  read('assets/booklet.svg').then(source=>store('booklet','image/svg+xml',Buffer.from(source))),
   raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1536,quality:80}),
   raster('brick','studio/blue-brick.webp',{width:680,quality:77}),
   raster('carpet','materials/contract-carpet.webp',{width:420}),
@@ -42,7 +43,7 @@ const base=await Promise.all(['tokens.css','interface.css','cases.css','shelves.
 const inputs=[
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
-  ...['eco','balanced','ultra','inspection-turn'].map(name=>[name,()=>read(name+'.css')]),
+  ...['eco','balanced','ultra','inspection-turn','inspection-menu-focus'].map(name=>[name,()=>read(name+'.css')]),
   ...['dvd','blu-ray','uhd','steelbook','clear','collector','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
 ];
 function embed(source,hosted){

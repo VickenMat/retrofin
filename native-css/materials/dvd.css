@@ -1,5 +1,6 @@
 /* 135 × 190 × 14 mm molded plastic. */
 :root {
+  --rf-format-mark: "DVD VIDEO";
   --rf-case-height: 1.4074;
   --rf-case-thickness: .104;
   --rf-plastic: #111517;

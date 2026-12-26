@@ -1,1 +1,2 @@
-:root { --rf-case-height: 1.53; --rf-plastic: #211e1a; --rf-plastic-light: #726e61; --rf-plastic-edge: #514737; --rf-plastic-side: #30291f; --rf-case-radius: .16rem; --rf-case-edge: .62rem; }
+:root {
+  --rf-format-mark: ""; --rf-case-height: 1.53; --rf-plastic: #211e1a; --rf-plastic-light: #726e61; --rf-plastic-edge: #514737; --rf-plastic-side: #30291f; --rf-case-radius: .16rem; --rf-case-edge: .62rem; }

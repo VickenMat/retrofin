@@ -97,9 +97,12 @@ for(let retry=0;retry<90;retry++){
     const view=await login('fixture-viewer','fixture-password');
     const data=await api('Items?'+new URLSearchParams({userId:view.User.Id,recursive:'true',searchTerm:'Orchard Signal',fields:'People,RemoteTrailers'}),{token:view.AccessToken});
     if(!data.Items.length)throw new Error('The complete featured movie did not appear.');
-    for(const [index,actor] of data.Items[0].People.filter(person=>person.Type==='Actor').entries()){
-      const bytes=await readFile(new URL(`fictional-cast-${index+1}.webp`,artRoot));
-      await api(`Items/${actor.Id}/Images/Primary`,{token,body:bytes.toString('base64'),contentType:'image/webp'});
+    const portraits=new Map([...actorNames,'Riley Vale','Morgan Vale'].map((name,index)=>[name,index+1]));
+    for(const person of data.Items[0].People){
+      const index=portraits.get(person.Name);
+      if(index===undefined)continue;
+      const bytes=await readFile(new URL(`fictional-cast-${index}.webp`,artRoot));
+      await api(`Items/${person.Id}/Images/Primary`,{token,body:bytes.toString('base64'),contentType:'image/webp'});
     }
     await api('Sessions/Logout',{token:view.AccessToken,method:'POST'});
     await api('Sessions/Logout',{token,method:'POST'});

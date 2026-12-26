@@ -10,6 +10,7 @@
   contain: layout style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
+  --rf-case-transform: skewY(-.8deg) scaleX(.995);
 
   & .cardScalable {
     position: relative;
@@ -27,6 +28,25 @@
     transform: var(--rf-case-transform,none);
     transform-origin: 50% 77%;
     transform-style: var(--rf-shell-mode,flat);
+  }
+  /* Keep the shelf silhouette in a single painted layer at rest. */
+  & .cardScalable {
+    --rf-case-edge: clamp(.31rem,.73vw,.74rem);
+    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #020406ad,
+      .13rem .15rem #0b0e11,.28rem .39rem .53rem -.18rem #030508d9;
+  }
+  & .cardScalable > .cardPadder::after {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    block-size: var(--rf-case-shoulder);
+    display: grid;
+    place-items: center;
+    content: var(--rf-format-mark);
+    color: #f0ede7;
+    font: 800 clamp(.31rem,.51vw,.49rem)/1 system-ui,sans-serif;
+    letter-spacing: .16em;
+    pointer-events: none;
   }
   & .cardScalable > .cardPadder {
     box-sizing: border-box;
@@ -145,4 +165,9 @@
   --rf-case-frame: .17rem;
   --rf-case-radius: .18rem;
   --rf-plastic: #333a3d;
+}
+
+:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card:is([data-type="CollectionFolder"],[data-type="Series"],[data-type="BoxSet"],[data-type="MusicAlbum"]) {
+  --rf-format-mark: "";
+  --rf-case-shoulder: var(--rf-case-frame);
 }

@@ -16,7 +16,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.4.1';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.5.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -88,6 +88,19 @@ async function visitMovies(page){
   },movieScope);
 }
 
+async function frameIntervals(page,count){
+  return page.evaluate(async length=>{
+    const frames=[];
+    let previous=await new Promise(requestAnimationFrame);
+    for(let i=0;i<length;i++){
+      const at=await new Promise(requestAnimationFrame);
+      frames.push(at-previous);
+      previous=at;
+    }
+    return frames;
+  },count);
+}
+
 async function scrollReview(page,cdp){
   const trace=[];
   let finished;
@@ -96,16 +109,7 @@ async function scrollReview(page,cdp){
     finished=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));
     await cdp.send('Tracing.start',{categories:'devtools.timeline,blink,cc,disabled-by-default-devtools.timeline',transferMode:'ReportEvents'});
   }
-  const active=page.evaluate(async()=>{
-    const frames=[];
-    let previous=performance.now();
-    for(let i=0;i<75;i++){
-      const at=await new Promise(requestAnimationFrame);
-      frames.push(at-previous);
-      previous=at;
-    }
-    return frames.slice(1);
-  });
+  const active=frameIntervals(page,75);
   await page.mouse.move(400,410);
   for(let step=0;step<7;step++){
     await page.mouse.wheel(0,175);
@@ -168,13 +172,14 @@ try{
     const focusCard=visibleCards.first();
     const focus=layout==='tv'?focusCard:focusCard.locator('a.itemAction,button.itemAction').filter({visible:true}).first();
     if(await focus.count()){
+      const idle=await focusCard.locator('.cardScalable').evaluate(node=>getComputedStyle(node).transform);
       await focus.focus();
       await page.waitForTimeout(225);
       snapshot.focus=await focusCard.locator('.cardScalable').evaluate(node=>({outline:getComputedStyle(node).outlineStyle,transform:getComputedStyle(node).transform,active:node.closest('.card').contains(document.activeElement)}));
       if(expected&&variant!=='lambda'&&variant!=='nu'){
         assert.ok(snapshot.focus.active);
         assert.equal(snapshot.focus.outline,'solid');
-        if(reducedMotion)assert.equal(snapshot.focus.transform,'none');
+        if(reducedMotion)assert.equal(snapshot.focus.transform,idle);
       }
       await take('focus');
       if(layout==='tv'){
@@ -204,6 +209,13 @@ try{
       assert.ok(bounds&&bounds.width>50,'The native Details title needs a readable width in narrow layouts.');
     }
     await state('details');await take('details');
+    if(layout==='desktop'&&engine==='chrome'){
+      const stage=page.locator('#itemDetailPage .detailImageContainer.hide-mobile .portraitCard:visible').first();
+      await stage.hover();
+      const frames=await frameIntervals(page,132);
+      snapshot.inspection={frames:stats(frames),lateFrames:frames.filter(value=>value>25).length};
+      await page.mouse.move(13,44);
+    }
     await page.getByText('1h 46m',{exact:false}).filter({visible:true}).first().waitFor();
     const menu=page.locator('.btnMoreCommands').filter({visible:true});
     if(await menu.count()){

@@ -795,3 +795,25 @@ The film case top moved 24.1 CSS pixels by the 225 ms hover sample with the 200 
 On the same isolated 12.1 Chrome desktop fixture, v0.4.1 increased the pasteable Video Store CSS from 258,177 to 267,837 bytes. In six warm Home-to-Movies visits per version, visible movie posters loaded at 144.7 ms median and 161.1 ms p95 on v0.4.0, and 159.3 ms median and 160.5 ms p95 on v0.4.1. The initial visit moved from 302.6 to 291.6 ms. Both warm runs transferred zero additional resource bytes. The sample is small and describes catalog navigation. GPU cost on physical TV devices remains unmeasured.
 
 The hinge, translation and disc rotation apply only to the active playable portrait Details case. Gradients and the center mask draw the materials without additional artwork requests. Chrome, Firefox and WebKit checks verified the rendered front, paper and disc. Native Chrome playback decoded and displayed both fixture videos, with matching pixels in all six samples at movie startup, after seeking, in fullscreen and at episode startup. Five targeted tests of the enhanced renderer passed.
+
+## Live Pi native shelves and Details
+
+Chrome measured the same 774-film fictional Jellyfin Web 12.1 fixture at 1600 × 900. Each variant ran twice with one initial visit and eight warm Home-to-Movies visits per browser session. The second batch reversed variant order. Poster latency measures the visible movie covers after the native library click. Scroll rows contain two 74-frame samples. Details rows contain two 132-frame samples after hovering the hero. Stock uses the same Details gesture and has no CSS case animation.
+
+| Native CSS | Initial posters, runs 1 / 2 (ms) | Warm posters p50 / p95 (ms) | Scroll p95, runs 1 / 2 (ms) | Largest scroll frame (ms) | Details p95, runs 1 / 2 (ms) | Median JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 309.8 / 275.6 | 128.5 / 147.2 | 16.8 / 16.8 | 33.4 | 16.7 / 16.7 | 71.8 |
+| Xi v0.3.0 | 308.5 / 307.0 | 144.2 / 180.2 | 16.8 / 16.7 | 33.3 | 16.7 / 16.7 | 72.8 |
+| Omicron v0.4.1 | 325.8 / 280.5 | 159.4 / 179.5 | 33.3 / 33.4 | 33.4 | 16.8 / 16.7 | 72.1 |
+| Pi v0.5.0 | 283.6 / 278.5 | 172.4 / 177.1 | 33.4 / 33.3 | 50.0 | 16.8 / 16.8 | 72.2 |
+
+| Native CSS | Scroll style recalculation time, runs 1 / 2 (ms) | Scroll paint time, runs 1 / 2 (ms) |
+| --- | ---: | ---: |
+| Stock | 13.4 / 12.6 | 8.2 / 7.9 |
+| Xi | 97.6 / 100.4 | 24.7 / 22.5 |
+| Omicron v0.4.1 | 105.2 / 95.9 | 26.2 / 25.6 |
+| Pi | 95.6 / 104.0 | 30.3 / 22.2 |
+
+Pi’s warm poster p95 was 2.4 ms lower than matched Omicron, with a 13.0 ms higher median. The earlier 160.5 ms Omicron p95 came from six warm samples on a different run. At 16 visits per variant the nearest-rank p95 here is the largest sample. Both Pi scrolling runs included a 50.0 ms frame. All 264 measured Details intervals were at or below 16.8 ms rounded to a tenth. The measurements use a desktop browser, with no physical TV, GPU memory or production-network measurement. The pasteable Video Store sheet grew from 267,837 to 281,824 bytes, including the embedded booklet. The browser reuses Jellyfin’s existing image URLs and cache.
+
+Chrome decoded the isolated Orchard Signal movie and Harbor Studio episode through the native player. All six sampled pixels matched decoded frames at movie startup, after seeking, in fullscreen and at episode startup. Native captions, mute, settings and Back passed. The fixture has four photographed fictional actors and two crew roles. Its single audio track does not exercise switching between audio tracks.

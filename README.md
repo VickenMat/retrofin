@@ -17,7 +17,7 @@ npm run dev
 
 Open the local URL printed by Vite. `npm run build` checks TypeScript and creates a production build; `npm test` runs the model tests. `npm run test:browser -- --workers=1` runs the Chrome browser suite when Chrome is installed.
 
-For Live Omicron, open native Jellyfin at http://127.0.0.1:5186/. Hover the case on movie Details or Tab to its native actions to open the DVD case and lift the rotating disc. Port 5175 is the enhanced visual reference and port 5176 is the earlier Lambda CSS fixture. [Custom CSS installation and local review](docs/NATIVE_CSS.md) · [Optional enhanced deployment](docs/JELLYFIN_INSTALLATION.md)
+For Live Pi, open native Jellyfin at http://127.0.0.1:5186/. Choose **Movies → Orchard Signal** to review the case, native movie metadata, cast and related shelf. Hover the case or Tab to a native Details action to open it. Port 5175 is the enhanced visual reference and port 5176 is the earlier Lambda CSS fixture. [Custom CSS installation and local review](docs/NATIVE_CSS.md) · [Optional enhanced deployment](docs/JELLYFIN_INSTALLATION.md)
 
 ## What is here
 

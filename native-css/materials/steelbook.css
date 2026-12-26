@@ -1,5 +1,6 @@
 /* Hard, rolled metal edges and a fine brushed finish under the wrap. */
 :root {
+  --rf-format-mark: "";
   --rf-hero-header-scale: 0.5;
   --rf-hero-inset-scale: 0.63;
   --rf-case-height: 1.28;

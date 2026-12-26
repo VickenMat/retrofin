@@ -17,10 +17,10 @@ const username='fixture-viewer', password='fixture-password';
 const repeats=Number(process.env.RETROFIN_MU_REPEATS??10);
 const isolated=await fetch(native+'/System/Info/Public').then(response=>response.json());
 assert.match(isolated.version??isolated.Version,/^12\.1\./);
-const css=await readFile('dist/retrofin-css/v0.1.0/video-store.min.css','utf8');
 await mkdir(output,{recursive:true,mode:0o700});
 const originSet=new Set([native,installed,reference]);
 const modes=process.env.RETROFIN_MU_VARIANT?.split(',')??['stock','lambda-css','enhanced','installed'];
+const css=modes.includes('lambda-css')?await readFile('dist/retrofin-css/v0.1.0/video-store.min.css','utf8'):'';
 const sampleStats=values=>{
   const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);
   return {n:sorted.length,p50:sorted[Math.max(0,Math.ceil(sorted.length*.50)-1)],p95:sorted[Math.max(0,Math.ceil(sorted.length*.95)-1)],max:sorted.at(-1)};
@@ -173,9 +173,13 @@ async function captureRich(page,mode){
   }
   if(await media.evaluate(el=>el.parentElement.open))await media.click();
   for(const text of ['Riley Vale','Morgan Vale','Rowan Vale'])await page.getByText(text,{exact:false}).first().scrollIntoViewIfNeeded();
+  const cast=page.locator('.detail-cast');
+  await cast.scrollIntoViewIfNeeded();
+  await picture(page,mode,'cast');
   const related=page.locator('[aria-label="Related titles"]');
   await page.locator('[data-catalog-supplement-content]').scrollIntoViewIfNeeded();
   await related.waitFor();
+  await picture(page,mode,'related');
   return {trailer:await page.getByRole('link',{name:'Trailer',exact:true}).first().isVisible(),related:await related.isVisible()};
 }
 

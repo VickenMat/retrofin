@@ -1,5 +1,6 @@
 /* A squared collector carton with a heavy tray and laminated paper edges. */
 :root {
+  --rf-format-mark: "";
   --rf-hero-header-scale: 0.85;
   --rf-hero-inset-scale: 1.25;
   --rf-case-height: 1.4074;

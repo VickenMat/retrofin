@@ -5,17 +5,18 @@ import {chromium, firefox, webkit} from '@playwright/test';
 import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-omicron-opening/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-pi/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const turning = process.env.RETROFIN_PHYSICAL_PROFILE === 'turn';
+const menuTurning = process.env.RETROFIN_PHYSICAL_PROFILE === 'menu-turn';
 const reduced = process.env.RETROFIN_PHYSICAL_REDUCED_MOTION === '1';
 const record = process.env.RETROFIN_PHYSICAL_RECORD === '1';
 const touch = process.env.RETROFIN_PHYSICAL_LAYOUT === 'touch';
 const viewport = touch || process.env.RETROFIN_PHYSICAL_LAYOUT === 'narrow'
   ? {width: 430, height: 900}
   : {width: 1600, height: 900};
-const name = [turning ? 'turn' : 'opening', engine, touch ? 'touch' : viewport.width, reduced ? 'reduced' : 'motion'].join('-');
+const name = [process.env.RETROFIN_PHYSICAL_THEME ?? 'store', turning ? 'turn' : menuTurning ? 'menu-turn' : 'opening', engine, touch ? 'touch' : viewport.width, reduced ? 'reduced' : 'motion'].join('-');
 
 const fixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
 assert.ok(fixture && browserType, 'Supply the isolated fixture identity and a supported browser.');
@@ -23,8 +24,9 @@ const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 assert.match(identity.Version ?? identity.version, /^12\.1\./);
 const sheet = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.ok(sheet.includes('RetroFin CSS v0.4.1'));
+assert.ok(sheet.includes('RetroFin CSS v0.5.0'));
 assert.equal(/--rf-inspection-turn:\s*rf-case-turn/.test(sheet), turning);
+assert.equal(/--rf-case-turn-delay:\s*(?:1230ms|1\.23s)/.test(sheet), menuTurning);
 await mkdir(output, {recursive: true, mode: 0o700});
 
 const browser = await browserType.launch(engine === 'chrome' ? {channel: 'chrome', args: [
@@ -55,7 +57,7 @@ async function stats() {
   return hero.evaluate(card => {
     const box = card.querySelector('.cardBox');
     const lid = box.querySelector('.cardScalable');
-    const inside = getComputedStyle(lid.querySelector('.cardPadder'));
+    const inside = getComputedStyle(lid.querySelector('.cardPadder'), '::before');
     const disc = getComputedStyle(box, '::before');
     const tray = getComputedStyle(box, '::after');
     const matrix = new DOMMatrixReadOnly(getComputedStyle(lid).transform);
@@ -71,6 +73,8 @@ async function stats() {
       discMask: disc.maskImage,
       trayMaterial: tray.backgroundImage.includes('radial-gradient'),
       inside: inside.backfaceVisibility,
+      liner: Number(inside.opacity),
+      foilTime: disc.animationDuration,
       mediaRight: bounds.right,
       metadataLeft: card.closest('#itemDetailPage').querySelector('.detailRibbon').getBoundingClientRect().left,
     };
@@ -88,6 +92,14 @@ try {
   await page.locator('.homeSectionsContainer .card:visible').first().waitFor();
   await page.getByText('Movies', {exact: true}).filter({visible: true}).first().click();
   const item = page.locator('#moviesPage:visible .itemsContainer .card[data-type="Movie"]').getByText('Orchard Signal', {exact: true});
+  await page.waitForTimeout(460);
+  await save('movies');
+  const shelf = page.locator('#moviesPage:visible .card[data-type="Movie"]').filter({hasText: 'Orchard Signal'}).first().locator('.cardScalable');
+  if (!touch) {
+    await shelf.hover();
+    await page.waitForTimeout(240);
+    await save('shelf-hover');
+  }
   await item.click();
   await page.getByText('Listen after midnight.', {exact: true}).waitFor();
   if (record) {
@@ -109,9 +121,9 @@ try {
     const image = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardImageContainer');
     return image && getComputedStyle(image).backgroundImage !== 'none';
   });
-  await page.waitForTimeout(950);
+  await page.waitForTimeout(1380);
   report.closed = await stats();
-  assert.ok(Math.abs(report.closed.hinge) < 1);
+  assert.ok(Math.abs(report.closed.hinge) < 1, JSON.stringify(report.closed));
   assert.ok(report.closed.discMask.includes('radial-gradient'));
   assert.ok(report.closed.trayMaterial && report.closed.inside === 'hidden');
   assert.ok(report.closed.mediaRight <= report.closed.metadataLeft + 1);
@@ -128,6 +140,8 @@ try {
     await save('touch');
   } else {
     await inspect();
+    if (menuTurning) await inspectionWithMenuFocus();
+    else if (!turning && !reduced) await sections();
   }
   await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({name, ...report}));
@@ -159,10 +173,34 @@ async function inspect() {
 
   // Hold the pointer over the original cover location, even as the lid moves.
   await page.mouse.move(cover.x + cover.width * .55, cover.y + cover.height * .29);
-  await page.waitForTimeout(335);
-  report.lift = await stats();
-  await save(turning ? 'turn-start' : 'hinge');
-  await page.waitForTimeout(930);
+  if (turning) {
+    await page.waitForTimeout(275);
+    report.lift = await stats();
+    await save('turn-start');
+    await page.waitForTimeout(925);
+  } else {
+    if (!reduced) {
+      await page.waitForFunction(() => {
+        const lid = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardScalable');
+        const hinge = Number(getComputedStyle(lid).getPropertyValue('--rf-lid-y'));
+        return hinge > 95 && hinge < 138;
+      });
+    }
+    report.lift = await stats();
+    report.seated = report.lift;
+    if (!reduced) assert.equal(report.seated.translate, report.closed.translate);
+    const seated = await save('hinge');
+    await writeFile(join(output, `${name}-seated.png`), seated);
+    if (!reduced) {
+      await page.waitForFunction(() => {
+        const box = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardBox');
+        return parseFloat(getComputedStyle(box,'::before').translate) > .18;
+      });
+      report.releasing = await stats();
+      await save('lifting');
+      await page.waitForTimeout(740);
+    }
+  }
   report.open = await stats();
   const rendered = await save(turning ? 'turn-side' : 'open');
 
@@ -183,9 +221,10 @@ async function inspect() {
     if (!reduced) assert.ok(Math.abs(report.reverse.yaw - report.closed.yaw) > 120);
   } else {
     assert.ok(report.open.hinge < -140, 'The lid must expose its inside and the tray.');
-    report.open.paperPixels = await fraction(rendered, [-.58,.26,.25,.47],
+    cover = await hero.boundingBox();
+    report.open.paperPixels = await fraction(rendered, [-.65,.28,.32,.44],
       (red, green, blue) => red > 144 && red >= green && green - blue > 11);
-    report.open.foilPixels = await fraction(rendered, [.5,.24,.36,.43],
+    report.open.foilPixels = await fraction(rendered, [.43,.28,.37,.35],
       (red, green, blue) => Math.min(red, green, blue) > 118);
     assert.ok(report.open.paperPixels > .26, 'The inner paper must face the viewer.');
     assert.ok(report.open.foilPixels > .45, 'The disc must be drawn in front of the tray.');
@@ -207,13 +246,27 @@ async function inspect() {
   }
 
   await page.mouse.move(15, 13);
-  await page.waitForTimeout(325);
-  report.returning = await stats();
-  await save('closing');
-  if (!reduced && !turning) {
-    assert.ok(report.returning.hinge > -145 && report.returning.hinge < -10);
-    assert.equal(report.returning.spin, 'paused');
+  await page.waitForTimeout(430);
+  report.reseated = await stats();
+  // WebKit's full-page raster can last as long as the hinge transition.
+  // Capture the intermediate close first there. Chrome supplies both stills.
+  if (engine !== 'webkit' || turning || reduced) await save('reseated');
+  if (!turning && !reduced) {
+    assert.equal(report.reseated.translate, report.closed.translate);
+    assert.ok(report.reseated.hinge < -128);
   }
+  if (!reduced && !turning) {
+    const closing = await page.waitForFunction(() => {
+      const lid = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardScalable');
+      const angle = Number(getComputedStyle(lid).getPropertyValue('--rf-lid-y'));
+      return angle < 120 && angle > 1 ? angle : false;
+    });
+    report.returning = {hinge: -(await closing.jsonValue())};
+    await closing.dispose();
+  } else {
+    report.returning = await stats();
+  }
+  await save('closing');
   await page.waitForTimeout(720);
   report.returned = await stats();
   assert.ok(Math.abs(report.returned.hinge) < 1);
@@ -225,7 +278,7 @@ async function inspect() {
     await page.keyboard.press('Tab');
     await play.focus();
     assert.ok(await play.evaluate(button => button.matches(':focus-visible')));
-    await page.waitForTimeout(1250);
+    await page.waitForTimeout(1660);
     report.keyboard = await stats();
     assert.ok(report.keyboard.hinge < -140);
     assert.ok(await play.isEnabled());
@@ -234,9 +287,63 @@ async function inspect() {
       if (!(await details.locator('.mainDetailButtons :focus-visible').count())) break;
       await page.keyboard.press('Tab');
     }
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(1320);
     report.keyboardReturned = await stats();
     assert.ok(Math.abs(report.keyboardReturned.hinge) < 1);
     await save('keyboard-returned');
   }
+}
+
+
+async function sections() {
+  const cast = details.locator('#castContent');
+  const first = cast.locator('.personCard').first();
+  await first.waitFor();
+  await cast.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll('#castContent [data-type="Actor"] .cardImageContainer')].slice(0,4)
+    .filter(image => getComputedStyle(image).backgroundImage.includes('/Images/Primary')).length >= 4);
+  report.cast = await cast.locator('.personCard').evaluateAll(people => people.map(person => ({
+    role: person.dataset.type,
+    description: person.textContent.trim().replace(/\s+/g,' '),
+    portrait: getComputedStyle(person.querySelector('.cardImageContainer')).backgroundImage.includes('/Images/Primary'),
+  })));
+  assert.ok(report.cast.some(person => person.role === 'Director'));
+  assert.ok(report.cast.some(person => person.role === 'Writer'));
+  await save('cast');
+  const related = details.locator('#similarCollapsible:not(.hide)');
+  await related.scrollIntoViewIfNeeded();
+  await related.locator('.card[data-type="Movie"]').first().waitFor();
+  await page.waitForTimeout(420);
+  await save('related');
+  const rail = related.locator('.emby-scroller');
+  const scrolled = () => rail.evaluate(node=>node.getScrollPosition?.() ?? node.scrollLeft);
+  const initial = await scrolled();
+  const next = related.locator('.emby-scrollbuttons-button[data-direction=right]');
+  if (await next.isVisible()) {
+    await next.click();
+    await page.waitForFunction(start=>{
+      const scroller=document.querySelector('#similarCollapsible .emby-scroller');
+      return Math.abs((scroller.getScrollPosition?.() ?? scroller.scrollLeft)-start)>10;
+    },initial);
+    report.relatedScroll = await scrolled();
+  }
+  const movieDetails = page.url();
+  await first.getByText('Rowan Vale', {exact:true}).click();
+  await page.waitForURL(url=>url.href!==movieDetails);
+  report.personNavigation = true;
+}
+
+async function inspectionWithMenuFocus() {
+  const more = details.locator('.mainDetailButtons .btnMoreCommands:visible');
+  await page.keyboard.press('Tab');
+  await more.focus();
+  assert.ok(await more.evaluate(node=>node.matches(':focus-visible')));
+  await page.waitForTimeout(2480);
+  report.menuTurn = await stats();
+  assert.ok(Math.abs(report.menuTurn.yaw - report.closed.yaw) > 25);
+  assert.ok(Math.abs(report.menuTurn.hinge) < 1);
+  await save('menu-turn');
+  await more.press('Enter');
+  await page.locator('.actionSheet:visible,.dialog:visible,[role="menu"]:visible').first().waitFor();
+  report.nativeMenu = true;
 }

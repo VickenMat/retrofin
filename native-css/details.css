@@ -3,7 +3,9 @@
 html .itemDetailPage {
   --rf-detail-ink: #fff1dc;
   --rf-detail-muted: #ddcfc1;
-  --rf-detail-base: #16191e;
+  --rf-detail-base: #121419;
+  --rf-detail-column: .44;
+  --rf-title-gap: clamp(.75rem,2.25vw,2.5rem);
   color: var(--rf-detail-ink);
   background: var(--rf-detail-base);
   overflow-x: clip;
@@ -11,23 +13,25 @@ html .itemDetailPage {
 /* The fixed backdrop stays behind the native page across its whole scroll
    range. Keep the existing image source and light it only under the copy. */
 html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
-  --rf-detail-stage: clamp(23rem, 44vw, 44rem);
-  & .backgroundContainer { background: #16191e; }
+  --rf-detail-stage: clamp(25rem, 48vw, 52rem);
+  & .backgroundContainer { background: #121419; }
   &:has(.backdropContainer .displayingBackdropImage) #itemDetailPage { background: transparent; }
   & .backgroundContainer.withBackdrop {
     opacity: 1;
-    background: linear-gradient(180deg,#16191e00 5rem,#16191e22 18rem,#16191e var(--rf-detail-stage));
+    background:
+      linear-gradient(180deg,transparent 49%,#121419aa 83%,#121419 var(--rf-detail-stage)),
+      linear-gradient(90deg,#12141904 10%,#12141913 31%,#121419b8 53%,#121419f2 88%);
   }
   & .backdropContainer .displayingBackdropImage {
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
-    background-position: center 38%;
-    background-size: min(100%,108rem) auto;
+    background-position: left top;
+    background-size: min(100%,85rem) auto;
     filter: none;
   }
 }
 html:has(.backdropContainer .displayingBackdropImage) #itemDetailPage > .itemBackdrop:not([style*="background-image"])::after { content: none; }
-#itemDetailPage .detailPageSecondaryContainer { background: linear-gradient(180deg,#16191e1f,#16191e 7rem); }
+#itemDetailPage .detailPageSecondaryContainer { background: linear-gradient(180deg,#12141922,#121419 15rem); }
 #itemDetailPage > .itemBackdrop {
   background-attachment: scroll;
   background-position: center 36%;
@@ -50,8 +54,8 @@ html .itemDetailPage .detailPageWrapperContainer { background: transparent; }
 html .itemDetailPage .detailRibbon { color: var(--rf-detail-ink); background-color: transparent; }
 html .itemDetailPage :is(.itemName,.itemMiscInfo,.mediaInfoItem,.trackSelections,.detailSectionContent,.detailSection,.peopleHeader) { color: var(--rf-detail-ink); }
 html .itemDetailPage :is(.tagline,.peopleNameSecondary,.cardText-secondary,.detailSectionContent small) { color: var(--rf-detail-muted); }
-html .itemDetailPage .overview { max-inline-size: 76ch; line-height: 1.55; margin-block: .55rem 1.2rem; }
-html .itemDetailPage .tagline { margin-block: .55rem; }
+html .itemDetailPage .overview { max-inline-size: 73ch; line-height: 1.55; font-size: clamp(.94rem,1.1vw,1.1rem); margin-block: .55rem 1.1rem; }
+html .itemDetailPage .tagline { margin-block: .2rem .65rem; font-style: italic; font-weight: 500; }
 html .itemDetailPage .mainDetailButtons { flex-wrap: wrap; gap: .4rem; }
 html .itemDetailPage .mainDetailButtons .detailButton {
   box-sizing: border-box;
@@ -61,13 +65,27 @@ html .itemDetailPage .mainDetailButtons .detailButton {
   border: 1px solid #ffffff39;
   border-radius: .38rem;
   color: var(--rf-detail-ink);
-  background: #161b23d6;
+  background: #20232bd9;
 }
 html .itemDetailPage .mainDetailButtons .btnPlay {
   color: var(--rf-accent-ink);
   background: var(--rf-accent);
   border-color: var(--rf-accent);
+  padding-inline: .85rem;
 }
+html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay .detailButton-content {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: .26rem;
+}
+html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay::after {
+  content: attr(title);
+  font-weight: 700;
+  font-size: .92rem;
+}
+html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay { display: inline-flex; flex-direction: row; align-items: center; gap: .32rem; }
+html.layout-desktop #itemDetailPage .mainDetailButtons .btnPlay.hide { display: none; }
 html .itemDetailPage .mainDetailButtons .detailButton:is(:hover,:focus-visible) { border-color: var(--rf-accent); }
 html .itemDetailPage .detailLogo { background-size: contain; }
 html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink); }
@@ -77,7 +95,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 @media (min-width: 58rem) {
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) {
     --rf-detail-width: clamp(11rem,20vw,20rem);
-    --rf-detail-gap: clamp(1.15rem,3.2vw,4.3rem);
+    --rf-detail-gap: var(--rf-title-gap);
   }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .backdropCard) {
     --rf-detail-width: clamp(13rem,27vw,27rem);
@@ -96,6 +114,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     display: grid;
     grid-template-columns: var(--rf-detail-width) minmax(0,1fr);
     grid-template-rows: auto 1fr;
+    position: relative;
     column-gap: var(--rf-detail-gap);
     padding: clamp(1.7rem,3.4vw,3.7rem) var(--rf-detail-gutter) 1rem;
   }
@@ -117,25 +136,24 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: .48rem;
+    gap: .68rem;
     height: auto;
     margin: 0;
-    padding: .9rem 0 0;
+    padding: clamp(2.25rem,4.6vw,5rem) 0 0;
   }
-  html.layout-desktop #itemDetailPage:has(>.detailLogo[style*="background-image"]:not(.hide)):has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailRibbon { padding-block-start: clamp(6.3rem,8.8vw,8.8rem); }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) > .detailLogo {
     z-index: 3;
-    inset: clamp(1.9rem,3.1vw,3.4rem) auto auto calc(var(--rf-detail-gutter) + var(--rf-detail-width) + var(--rf-detail-gap));
-    width: min(26vw,23rem);
-    height: clamp(4.5rem,7vw,7.2rem);
-    background-position: left center;
+    inset: clamp(.75rem,2vw,1.9rem) var(--rf-detail-gutter) auto auto;
+    width: clamp(7rem,13vw,14rem);
+    height: clamp(2.15rem,4.6vw,4.9rem);
+    background-position: right center;
     pointer-events: none;
   }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .itemMiscInfo { margin-block-end: .3rem !important; }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPagePrimaryContent {
     grid-area: 2 / 2;
     min-width: 0;
-    padding: .8rem 0 0;
+    padding: .65rem 0 0;
   }
   html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile :is(.portraitCard,.backdropCard)) .detailPageSecondaryContainer {
     padding-inline: var(--rf-detail-gutter);
@@ -202,7 +220,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     content: "";
     position: absolute;
     inset: 0;
-    background: radial-gradient(ellipse at 46% 42%,#10151bc2 4%,#10151b63 32%,transparent 69%);
+    background: radial-gradient(ellipse at 78% 36%,#0f111789 4%,#10131a2c 45%,transparent 76%);
     pointer-events: none;
   }
   & .detailRibbon, & .detailPagePrimaryContent { position: relative; }
@@ -225,4 +243,105 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
   }
   & :is(.nextUpItems,#listChildrenCollapsible) .cardText-first { padding-block-start: .4rem; }
   & :is(.nextUpItems,#listChildrenCollapsible) .card > .cardBox { margin-block: .3rem; }
+}
+
+
+/* Jellyfin builds the Genre metadata as the sixth renderer slot in 12.1.
+   Lift those existing links as a group. Their DOM and tab order stay intact. */
+@media (min-width: 58rem) {
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.btnPlay:not(.hide)):not(:has(.btnShuffle:not(.hide))) {
+    --rf-detail-width: calc(var(--rf-detail-column) * 100%);
+    & .detailPagePrimaryContent { position: static; }
+    & .detailSection { display: flex; flex-direction: column; }
+    & .detailSection > .trackSelections { order: 2; margin-block: .5rem .3rem; font-size: .83rem; }
+    & .detailRibbon .mainDetailButtons { margin: .1rem 0 .4rem; }
+    & .detailRibbon .itemName {
+      white-space: normal;
+      overflow: visible;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      font-size: clamp(2.55rem,4.8vw,5.5rem);
+      font-weight: 800;
+      line-height: .98;
+      letter-spacing: -.058em;
+      margin: 0 0 .4rem;
+    }
+    & .itemMiscInfo { font-size: clamp(.8rem,.96vw,.98rem); opacity: .95; }
+    & .itemDetailsGroup {
+      display: flex;
+      gap: .7rem clamp(.65rem,2vw,1.75rem);
+      flex-wrap: wrap;
+      margin-block: .2rem .65rem;
+    }
+    & .itemDetailsGroup > div:empty { display: none; }
+    & .itemDetailsGroup .detailsGroupItem {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: .12rem;
+      margin: 0;
+      font-size: .92rem;
+    }
+    & .itemDetailsGroup .detailsGroupItem > .label {
+      width: auto;
+      flex-basis: auto;
+      color: var(--rf-detail-muted);
+      font-size: .76rem;
+    }
+    & .itemDetailsGroup .detailsGroupItem .button-link { font-weight: 500; }
+    & .itemDetailsGroup > :nth-child(6):has(.button-link) {
+      position: absolute;
+      z-index: 1;
+      inset-block-start: clamp(2.4rem,5.4vw,5.7rem);
+      inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
+      color: var(--rf-accent);
+      max-inline-size: 43%;
+      & .detailsGroupItem { font-size: .87rem; font-weight: 750; letter-spacing: .035em; }
+      & .detailsGroupItem .button-link { font-weight: 750; }
+      & .detailsGroupItem > .label { position: absolute; clip-path: inset(50%); }
+    }
+  }
+}
+
+/* People retain native portraits and their own scroller, with a dedicated
+   caption space for the person and role. Related titles share the film rails. */
+#itemDetailPage {
+  & :is(#castCollapsible,#guestCastCollapsible,#similarCollapsible) {
+    margin: .55rem 0 1.45rem;
+  }
+  & :is(#peopleHeader,#guestCastHeader,#similarCollapsible > .sectionTitle-cards) {
+    font-size: clamp(1.15rem,1.55vw,1.45rem);
+    font-weight: 750;
+    letter-spacing: -.018em;
+  }
+  & :is(#castContent,#guestCastContent) {
+    --rf-person-width: clamp(6rem,10.6vw,11rem);
+    gap: clamp(.55rem,.9vw,.9rem);
+    padding-block: .3rem .7rem;
+    padding-inline: .18rem 1rem;
+    & > .personCard {
+      box-sizing: border-box;
+      flex: 0 0 var(--rf-person-width);
+      width: var(--rf-person-width) !important;
+      padding: 0;
+    }
+    & .cardBox { margin: 0; }
+    & .cardScalable {
+      border-radius: .3rem;
+      background: #21252c;
+      box-shadow: 0 .35rem .8rem #080c1177;
+    }
+    & .cardPadder { padding-block-end: 126%; }
+    & .cardImageContainer { background-position: center 30%; }
+    & .cardScalable:not(:has(.cardImageContainer[style*="background-image"])) :is(.cardPadder,.cardImageContainer) {
+      background-color: #20242c !important;
+    }
+    & .cardText { text-align: start !important; }
+    & .cardText-first { padding-block-start: .5rem; font-size: clamp(.82rem,.98vw,1rem); font-weight: 650; }
+    & .cardText-secondary { font-size: .79rem; color: var(--rf-detail-muted); }
+  }
+  & #similarCollapsible {
+    padding-block-end: .6rem;
+    & .scrollSlider { column-gap: var(--rf-case-gap); }
+  }
 }
