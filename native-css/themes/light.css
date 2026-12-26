@@ -1,4 +1,13 @@
 :root {
+  --rf-counter-top: #fffaf1;
+  --rf-counter-low: #e5dac9;
+  --rf-counter-tab: #f6eddf;
+  --rf-counter-edge: #ac9c87;
+  --rf-counter-trim: #ac8052;
+  --rf-counter-selected: #d9bc90;
+  --rf-counter-selected-light: #f1ddba;
+  --rf-counter-selected-ink: #36261a;
+  --rf-counter-shadow: #fff9ee;
   --rf-theme: home-cinema-light;
   --rf-wall: url("rf-asset:light-wall");
   --rf-wall-size: 100% 1.5rem;

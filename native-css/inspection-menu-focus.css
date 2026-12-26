@@ -3,8 +3,7 @@
 html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .btnPlay:not(.hide)):not(:has(.mainDetailButtons .btnShuffle:not(.hide))):has(.detailImageContainer.hide-mobile .portraitCard):has(.mainDetailButtons .btnMoreCommands:focus-visible) .detailImageContainer.hide-mobile {
   --rf-case-open: 0;
   --rf-spin-state: paused;
-  --rf-case-turn: rf-case-turn;
-  --rf-case-rear: rf-case-rear;
-  --rf-case-turn-delay: 1230ms;
+  --rf-case-turn: 1;
+  --rf-case-turn-delay: 1390ms;
   --rf-return-depth: 1;
 }

@@ -1,4 +1,14 @@
 :root {
+  --rf-counter-top: #214c84;
+  --rf-counter-low: #102037;
+  --rf-counter-tab: #22416b;
+  --rf-counter-edge: #5176a5;
+  --rf-counter-trim: #d7ab53;
+  --rf-counter-selected: #e9b755;
+  --rf-counter-selected-light: #ffe09a;
+  --rf-counter-selected-ink: #252015;
+  --rf-counter-shadow: #0e162b;
+  --rf-counter-font: "Avenir Next Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif;
   --rf-wall: url("rf-asset:brick");
   --rf-ceiling-image: url("rf-asset:store-ceiling");
   --rf-floor: url("rf-asset:carpet");

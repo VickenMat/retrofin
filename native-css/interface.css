@@ -41,72 +41,139 @@ html.layout-tv :where(#indexPage,#searchPage) { --rf-room-top: 5rem; }
   }
 }
 
-/* Themes belong to the browse and Details navigation, never the video OSD,
-   login, administration or an unrelated route's dialogs. */
-html:has(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage,#itemDetailPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
+/* Modern and legacy Jellyfin toolbars share the palette, while their native
+   links, dialogs, responsive layout and playback routes keep their own roles. */
+html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage,#itemDetailPage,#myPreferencesMenuPage),.page.userPreferencesPage):not(.hide,[hidden],[aria-hidden="true"])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer)) {
   & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root) {
     color: var(--rf-header-ink);
-    background: var(--rf-header);
-    border-block-end: 1px solid color-mix(in srgb,var(--rf-line) 60%,transparent);
+    background: linear-gradient(180deg,var(--rf-counter-top),var(--rf-header) 73%,var(--rf-counter-low));
+    border-block-end: 1px solid var(--rf-counter-trim);
+    box-shadow: inset 0 1px #ffffff1a,0 2px 5px #0004;
   }
-  & .skinHeader:not(.osdHeader) .headerTabs { background: var(--rf-header); }
-  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root) :is(.selected,.Mui-selected,.emby-tab-button-active,[aria-current="page"]) {
-    color: var(--rf-header-ink);
-    box-shadow: inset 0 -2px var(--rf-accent);
+  & .skinHeader:not(.osdHeader) .headerTabs,
+  & header.MuiAppBar-root > .MuiToolbar-root + .MuiToolbar-root {
+    background: linear-gradient(180deg,var(--rf-counter-low),var(--rf-header));
+    box-shadow: inset 0 1px var(--rf-counter-edge);
   }
-  & header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img) {
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child a.MuiButton-root:has(> .MuiButton-startIcon > img) {
     flex: none;
     inline-size: clamp(7.3rem,12vw,10rem);
-    min-block-size: 2.45rem;
-    margin-inline-end: .4rem;
+    min-block-size: 2.12rem;
+    margin-inline-end: .52rem;
     overflow: hidden;
     white-space: nowrap;
     color: transparent;
-    background: var(--rf-brand) center / min(100%,9rem) auto no-repeat;
+    border: 1px solid var(--rf-counter-edge);
+    border-radius: .18rem;
+    background: var(--rf-brand) center / min(90%,8.9rem) auto no-repeat,var(--rf-counter-low);
+    box-shadow: inset 0 1px #ffffff17,inset 0 -1px #0004;
   }
   & header.MuiAppBar-root a.MuiButton-root:has(> .MuiButton-startIcon > img):hover {
-    background-color: color-mix(in srgb,var(--rf-header-ink) 9%,transparent);
+    background-color: var(--rf-counter-top);
   }
   & header.MuiAppBar-root a.MuiButton-root > .MuiButton-startIcon > img { opacity: 0; }
+  @media (max-width:56.22rem) {
+    /* The mobile toolbar moves its home link into Jellyfin’s drawer. Fill
+       the otherwise empty gap with the existing wordmark as decoration. */
+    & header.MuiAppBar-root:not(:has(a.MuiButton-root > .MuiButton-startIcon > img)) > .MuiToolbar-root:first-child::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 clamp(3.5rem,14vw,5rem);
+      width: clamp(4.75rem,23vw,8rem);
+      background: var(--rf-brand) center / contain no-repeat;
+      pointer-events: none;
+    }
+  }
   & .skinHeader:not(.osdHeader) .pageTitleWithDefaultLogo {
     background-image: var(--rf-brand);
     background-size: contain;
     min-inline-size: 7rem;
   }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child :is(a.MuiButton-text:not(:has(img)),button.MuiButton-text[aria-controls="user-view-overflow-menu"]),
+  & .skinHeader:not(.osdHeader) .emby-tab-button {
+    min-block-size: 2rem;
+    padding-inline: clamp(.47rem,.78vw,.82rem);
+    color: var(--rf-header-ink);
+    border: 1px solid var(--rf-counter-edge);
+    border-radius: .19rem;
+    background: linear-gradient(180deg,var(--rf-counter-tab),var(--rf-counter-low));
+    font-family: var(--rf-counter-font);
+    font-size: .87rem;
+    font-weight: 760;
+    letter-spacing: .037em;
+    text-transform: uppercase;
+    text-shadow: 0 1px var(--rf-counter-shadow);
+    box-shadow: inset 0 1px #ffffff1c,inset 0 -1px #0004;
+    white-space: nowrap;
+  }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child :is(a.MuiButton-text:not(.MuiButton-colorPrimary,:has(img)),button.MuiButton-text[aria-controls="user-view-overflow-menu"]):hover,
+  & .skinHeader:not(.osdHeader) .emby-tab-button:not(.emby-tab-button-active,[aria-current="page"]):hover {
+    border-color: var(--rf-counter-trim);
+    background: linear-gradient(180deg,var(--rf-counter-top),var(--rf-counter-tab));
+  }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child a.MuiButton-text.MuiButton-colorPrimary:not(:has(img)),
+  & .skinHeader:not(.osdHeader) :is(.emby-tab-button-active,.emby-tab-button[aria-current="page"]) {
+    color: var(--rf-counter-selected-ink);
+    background: linear-gradient(180deg,var(--rf-counter-selected-light),var(--rf-counter-selected));
+    border-color: var(--rf-counter-trim);
+    box-shadow: inset 0 1px #ffffff80,inset 0 -2px #33241443,0 1px 4px #0004;
+    text-shadow: none;
+  }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child :is(a.MuiButton-text,button.MuiButton-text[aria-controls="user-view-overflow-menu"]) { align-self: center; }
+  & header.MuiAppBar-root .MuiButton-startIcon { margin-inline-end: .35rem; }
+  & header.MuiAppBar-root .MuiButton-startIcon :is(.MuiSvgIcon-root,.MuiIcon-root) { font-size: 1.05rem; }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child .MuiIconButton-root {
+    color: var(--rf-header-ink);
+    border-radius: .22rem;
+  }
+  & header.MuiAppBar-root > .MuiToolbar-root:first-child .MuiIconButton-root:hover {
+    background-color: var(--rf-counter-tab);
+    box-shadow: inset 0 0 0 1px var(--rf-counter-edge);
+  }
   & :is(header.MuiAppBar-root,.skinHeader:not(.osdHeader)) :is(.MuiChip-root,.viewSettings,.btnFilter,.btnSort) {
     color: var(--rf-header-ink);
-    background-color: color-mix(in srgb,var(--rf-header-ink) 13%,transparent);
+    background-color: var(--rf-counter-low);
+    border: 1px solid var(--rf-counter-edge);
+    border-radius: .25rem;
   }
+  & header.MuiAppBar-root > .MuiToolbar-root + .MuiToolbar-root :is(.MuiButton-root,.MuiIconButton-root) { border-radius: .18rem; }
   & header.MuiAppBar-root :is(.MuiButton-containedPrimary,.MuiButtonGroup-groupedContainedPrimary) {
-    color: var(--rf-accent-ink);
-    background-color: var(--rf-accent);
+    background: linear-gradient(180deg,var(--rf-counter-selected-light),var(--rf-counter-selected));
+    color: var(--rf-counter-selected-ink);
+    box-shadow: inset 0 1px #ffffff58;
   }
-  & header.MuiAppBar-root :is(a.MuiButton-colorPrimary,.emby-tab-button-active) {
-    color: var(--rf-header-ink);
-    box-shadow: inset 0 -2px var(--rf-accent);
-  }
-  & :is(.actionSheet,.filterDialog):not(:is(.videoPlayerContainer *,#videoOsdPage *)) {
+  & :is(.MuiMenu-paper,.MuiPopover-paper,.MuiDialog-paper,.actionSheet,.filterDialog):not(:is(.videoPlayerContainer *,#videoOsdPage *)) {
     color: var(--rf-ink);
     background: var(--rf-panel);
+    border: 1px solid var(--rf-counter-edge);
+    border-block-start-color: var(--rf-counter-trim);
+    border-radius: .25rem;
   }
-  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root,.actionSheet,.filterDialog) :is(a,button,input,select,textarea):focus-visible {
+  & :is(.MuiMenu-paper,.actionSheet) :is(.MuiMenuItem-root,.listItem):is(:hover,:focus-visible) {
+    background-color: color-mix(in srgb,var(--rf-panel),var(--rf-accent) 16%);
+  }
+  & :is(.skinHeader:not(.osdHeader),header.MuiAppBar-root,.actionSheet,.filterDialog,.MuiMenu-paper,.MuiPopover-paper,.MuiDialog-paper,.userPreferencesPage) :is(a,button,input,select,textarea):focus-visible {
     outline: 2px solid var(--rf-accent);
     outline-offset: 2px;
   }
+  & .userPreferencesPage:not(.hide) :is(.selectContainer,.inputContainer) { max-inline-size: 52rem; }
+  & .userPreferencesPage:not(.hide) :is(.emby-input,.emby-select) { border-radius: .22rem; }
 }
 #searchPage .searchFields {
-  padding: .45rem var(--rf-gutter);
-  background-color: var(--rf-header);
+  padding: .48rem var(--rf-gutter);
+  background: linear-gradient(180deg,var(--rf-counter-low),var(--rf-header));
+  box-shadow: inset 0 -1px var(--rf-counter-trim);
   color: var(--rf-header-ink);
 }
 #searchPage .searchFieldsInner { margin-inline: auto; max-inline-size: 45rem; }
 #searchPage :is(.searchfields-txtSearch,input[type="search"]) {
   color: var(--rf-header-ink);
-  background-color: color-mix(in srgb,var(--rf-header-ink) 8%,var(--rf-header));
-  border-color: var(--rf-line);
+  background-color: var(--rf-counter-low);
+  border-color: var(--rf-counter-edge);
+  border-radius: .2rem;
 }
 #searchPage :is(.searchfields-txtSearch,input[type="search"]):focus {
-  border-color: var(--rf-accent);
+  border-color: var(--rf-counter-trim);
   outline-color: var(--rf-accent);
 }
 @media (max-width:42rem) {

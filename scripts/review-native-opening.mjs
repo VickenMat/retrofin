@@ -5,7 +5,7 @@ import {chromium, firefox, webkit} from '@playwright/test';
 import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-pi/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-rho/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const turning = process.env.RETROFIN_PHYSICAL_PROFILE === 'turn';
@@ -24,9 +24,9 @@ const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 assert.match(identity.Version ?? identity.version, /^12\.1\./);
 const sheet = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.ok(sheet.includes('RetroFin CSS v0.5.0'));
-assert.equal(/--rf-inspection-turn:\s*rf-case-turn/.test(sheet), turning);
-assert.equal(/--rf-case-turn-delay:\s*(?:1230ms|1\.23s)/.test(sheet), menuTurning);
+assert.ok(sheet.includes('RetroFin CSS v0.6.0'));
+assert.equal(/--rf-inspection-turn:\s*1/.test(sheet), turning);
+assert.equal(/--rf-case-turn-delay:\s*(?:1390ms|1\.39s)/.test(sheet), menuTurning);
 await mkdir(output, {recursive: true, mode: 0o700});
 
 const browser = await browserType.launch(engine === 'chrome' ? {channel: 'chrome', args: [
@@ -133,7 +133,7 @@ try {
     (red, green, blue) => red > 90 && red > green * 1.17 && red > blue * 1.15);
   assert.ok(report.closed.frontPixels > .12, 'The native front artwork must be visible over the closed tray.');
   if (touch) {
-    await hero.tap();
+    await page.touchscreen.tap(cover.x + cover.width / 2, cover.y + cover.height / 2);
     await page.waitForTimeout(1250);
     report.touch = await stats();
     assert.equal(report.touch.hinge, report.closed.hinge);
@@ -182,7 +182,8 @@ async function inspect() {
     if (!reduced) {
       await page.waitForFunction(() => {
         const lid = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardScalable');
-        const hinge = Number(getComputedStyle(lid).getPropertyValue('--rf-lid-y'));
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(lid).transform);
+        const hinge = -Math.atan2(matrix.m31,matrix.m11) * 180 / Math.PI;
         return hinge > 95 && hinge < 138;
       });
     }
@@ -246,7 +247,15 @@ async function inspect() {
   }
 
   await page.mouse.move(15, 13);
-  await page.waitForTimeout(430);
+  if (!turning && !reduced) {
+    await page.waitForFunction(() => {
+      const hero = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .portraitCard');
+      const style = getComputedStyle(hero);
+      return Number(style.getPropertyValue('--rf-case-progress')) <= .659;
+    });
+  } else {
+    await page.waitForTimeout(470);
+  }
   report.reseated = await stats();
   // WebKit's full-page raster can last as long as the hinge transition.
   // Capture the intermediate close first there. Chrome supplies both stills.
@@ -258,7 +267,8 @@ async function inspect() {
   if (!reduced && !turning) {
     const closing = await page.waitForFunction(() => {
       const lid = document.querySelector('#itemDetailPage .detailImageContainer.hide-mobile .cardScalable');
-      const angle = Number(getComputedStyle(lid).getPropertyValue('--rf-lid-y'));
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(lid).transform);
+      const angle = -Math.atan2(matrix.m31,matrix.m11) * 180 / Math.PI;
       return angle < 120 && angle > 1 ? angle : false;
     });
     report.returning = {hinge: -(await closing.jsonValue())};
@@ -287,7 +297,7 @@ async function inspect() {
       if (!(await details.locator('.mainDetailButtons :focus-visible').count())) break;
       await page.keyboard.press('Tab');
     }
-    await page.waitForTimeout(1320);
+    await page.waitForTimeout(1500);
     report.keyboardReturned = await stats();
     assert.ok(Math.abs(report.keyboardReturned.hinge) < 1);
     await save('keyboard-returned');
@@ -338,7 +348,7 @@ async function inspectionWithMenuFocus() {
   await page.keyboard.press('Tab');
   await more.focus();
   assert.ok(await more.evaluate(node=>node.matches(':focus-visible')));
-  await page.waitForTimeout(2480);
+  await page.waitForTimeout(2680);
   report.menuTurn = await stats();
   assert.ok(Math.abs(report.menuTurn.yaw - report.closed.yaw) > 25);
   assert.ok(Math.abs(report.menuTurn.hinge) < 1);

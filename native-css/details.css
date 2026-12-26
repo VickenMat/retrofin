@@ -3,6 +3,7 @@
 html .itemDetailPage {
   --rf-detail-ink: #fff1dc;
   --rf-detail-muted: #ddcfc1;
+  --rf-detail-label: #f3d18b;
   --rf-detail-base: #121419;
   --rf-detail-column: .44;
   --rf-title-gap: clamp(.75rem,2.25vw,2.5rem);
@@ -20,13 +21,13 @@ html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[
     opacity: 1;
     background:
       linear-gradient(180deg,transparent 49%,#121419aa 83%,#121419 var(--rf-detail-stage)),
-      linear-gradient(90deg,#12141904 10%,#12141913 31%,#121419b8 53%,#121419f2 88%);
+      linear-gradient(90deg,#12141904 10%,#12141913 32%,#121419b3 54%,#121419 87%);
   }
   & .backdropContainer .displayingBackdropImage {
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
     background-position: left top;
-    background-size: min(100%,85rem) auto;
+    background-size: min(100%,80rem) auto;
     filter: none;
   }
 }
@@ -254,7 +255,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     & .detailPagePrimaryContent { position: static; }
     & .detailSection { display: flex; flex-direction: column; }
     & .detailSection > .trackSelections { order: 2; margin-block: .5rem .3rem; font-size: .83rem; }
-    & .detailRibbon .mainDetailButtons { margin: .1rem 0 .4rem; }
+    & .detailRibbon .mainDetailButtons { margin: .05rem 0 .2rem; }
     & .detailRibbon .itemName {
       white-space: normal;
       overflow: visible;
@@ -294,7 +295,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       z-index: 1;
       inset-block-start: clamp(2.4rem,5.4vw,5.7rem);
       inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
-      color: var(--rf-accent);
+      color: var(--rf-detail-label);
       max-inline-size: 43%;
       & .detailsGroupItem { font-size: .87rem; font-weight: 750; letter-spacing: .035em; }
       & .detailsGroupItem .button-link { font-weight: 750; }

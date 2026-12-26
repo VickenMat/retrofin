@@ -817,3 +817,27 @@ Chrome measured the same 774-film fictional Jellyfin Web 12.1 fixture at 1600 ×
 Pi’s warm poster p95 was 2.4 ms lower than matched Omicron, with a 13.0 ms higher median. The earlier 160.5 ms Omicron p95 came from six warm samples on a different run. At 16 visits per variant the nearest-rank p95 here is the largest sample. Both Pi scrolling runs included a 50.0 ms frame. All 264 measured Details intervals were at or below 16.8 ms rounded to a tenth. The measurements use a desktop browser, with no physical TV, GPU memory or production-network measurement. The pasteable Video Store sheet grew from 267,837 to 281,824 bytes, including the embedded booklet. The browser reuses Jellyfin’s existing image URLs and cache.
 
 Chrome decoded the isolated Orchard Signal movie and Harbor Studio episode through the native player. All six sampled pixels matched decoded frames at movie startup, after seeking, in fullscreen and at episode startup. Native captions, mute, settings and Back passed. The fixture has four photographed fictional actors and two crew roles. Its single audio track does not exercise switching between audio tracks.
+
+## Live Rho native cases and navigation
+
+Chrome measured the same 774-film Jellyfin Web 12.1 fixture at 1600 × 900. Each version used one fresh browser context and eight warm Home-to-Movies visits in each of two batches. The second batch reversed the variant order. Stock's first attempt was discarded and repeated at the end because stock Details lacks the styled case stage. The tester moved the pointer to the stock artwork region for its Details frame sample. The poster result is measured from the native library click to the visible covers being ready. With 16 visits per version, nearest-rank p95 is the longest visit.
+
+| Native CSS | First visit, runs 1 / 2 (ms) | Warm visible posters p50 / p95 (ms) | Scroll p95, runs 1 / 2 (ms) | Largest scroll frame, runs 1 / 2 (ms) | Details p95, runs 1 / 2 (ms) | Median JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 291.4 / 292.7 | 127.8 / 146.8 | 16.8 / 16.8 | 33.2 / 33.4 | 16.8 / 16.8 | 66.7 |
+| Omicron v0.4.1 | 315.9 / 300.8 | 160.1 / 180.1 | 33.3 / 33.3 | 33.4 / 33.4 | 16.8 / 16.7 | 72.1 |
+| Pi v0.5.0 | 279.1 / 293.1 | 159.5 / 176.2 | 33.4 / 33.4 | 50.0 / 50.1 | 16.7 / 16.7 | 72.2 |
+| Rho v0.6.0 | 274.1 / 310.1 | 172.1 / 181.4 | 33.4 / 33.4 | 33.4 / 49.9 | 16.8 / 16.7 | 73.6 |
+
+| Native CSS | Style recalculation (ms) | Layout (ms) | Paint (ms) | Raster (ms) | Compositor commits (ms) | Drawing layers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 13.2 / 12.8 | 1.1 / 1.2 | 31.8 / 32.4 | 4.0 / 3.8 | 14.9 / 12.4 | 7 / 7 |
+| Omicron v0.4.1 | 107.2 / 103.6 | 2.4 / 2.4 | 82.7 / 76.5 | 10.7 / 10.8 | 20.5 / 20.2 | 21 / 21 |
+| Pi v0.5.0 | 94.4 / 95.9 | 1.5 / 1.5 | 95.0 / 89.7 | 12.4 / 11.5 | 22.9 / 22.1 | 21 / 21 |
+| Rho v0.6.0 | 94.5 / 83.9 | 1.5 / 1.4 | 97.9 / 83.8 | 11.0 / 9.8 | 25.8 / 22.3 | 21 / 21 |
+
+Scroll totals are sums from two separate 75-interval samples. Trace events may overlap on different threads. Each Details sample includes 132 measured intervals and Rho’s largest measured interval rounded to 16.8 ms. Style recalculation was the largest named event in many missed-refresh frames. The three Pi intervals around 50 ms each overlapped 38–40 recorded events. The largest named paint in any of those intervals was under 1 ms. Rho had one 49.9 ms interval with 39 events and the same small-event pattern. The trace does not establish which browser subsystem caused the full delay. Layer counts and commit/raster durations describe Chromium’s observed compositor work. GPU utilization, GPU and decoded-image memory, and physical TV performance remain unmeasured.
+
+Rho’s warm visible-poster p95 was 5.2 ms slower than matched Pi and 4.3 ms above Pi’s earlier 177.1 ms. Median JavaScript heap was 1.4 MB higher. The Video Store paste grew from 281,824 to 293,299 bytes including the new molded relief. Warm visible posters used Jellyfin’s existing image cache. No permanent `will-change` was added to the shelves. The measured desktop opening stayed at the display cadence, while shelf scrolling retains occasional missed refreshes.
+
+The isolated native test opened and closed the DVD 20 consecutive times each in Chrome, Firefox and WebKit. Interrupted motion began reversing within 22–41 ms, and four interrupted closings per engine resumed from their current pose. Two additional Chrome cycles exercised each of the 1000 px and 2560 px widths. Firefox opened the case without horizontal overflow at browser zoom levels of 80%, 90%, 100%, 110% and 125%. Native Chrome displayed the fictional movie and episode, with matching sampled video pixels, and passed seeking, fullscreen and a rendered subtitle cue. The fixture exposes one audio track.

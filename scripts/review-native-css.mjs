@@ -16,7 +16,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.5.0';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v0.6.0';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 
@@ -88,37 +88,56 @@ async function visitMovies(page){
   },movieScope);
 }
 
-async function frameIntervals(page,count){
-  return page.evaluate(async length=>{
+async function frameIntervals(page,count,markSlow=false){
+  return page.evaluate(async ({length,markSlow})=>{
     const frames=[];
     let previous=await new Promise(requestAnimationFrame);
     for(let i=0;i<length;i++){
       const at=await new Promise(requestAnimationFrame);
-      frames.push(at-previous);
+      const duration=at-previous;
+      frames.push(duration);
+      if(markSlow&&duration>25)performance.mark(`retrofin-scroll-late-${Math.round(duration*10)}`);
       previous=at;
     }
     return frames;
-  },count);
+  },{length:count,markSlow});
 }
 
 async function scrollReview(page,cdp){
   const trace=[];
   let finished;
+  let layerTree;
   if(cdp){
+    cdp.on('LayerTree.layerTreeDidChange',event=>{ layerTree=event.layers; });
+    await cdp.send('LayerTree.enable');
     cdp.on('Tracing.dataCollected',event=>trace.push(...event.value));
     finished=new Promise(resolve=>cdp.once('Tracing.tracingComplete',resolve));
-    await cdp.send('Tracing.start',{categories:'devtools.timeline,blink,cc,disabled-by-default-devtools.timeline',transferMode:'ReportEvents'});
+    await cdp.send('Tracing.start',{categories:'devtools.timeline,blink,blink.user_timing,cc,disabled-by-default-devtools.timeline',transferMode:'ReportEvents'});
   }
-  const active=frameIntervals(page,75);
+  const active=frameIntervals(page,75,Boolean(cdp));
   await page.mouse.move(400,410);
   for(let step=0;step<7;step++){
     await page.mouse.wheel(0,175);
     await page.waitForTimeout(64);
   }
   const frames=await active;
-  if(cdp){await cdp.send('Tracing.end');await finished;}
-  const sums=Object.fromEntries(['Layout','UpdateLayoutTree','Paint','CompositeLayers','RasterTask'].map(name=>[name,trace.filter(e=>e.name===name&&e.ph==='X').reduce((sum,e)=>sum+(e.dur??0)/1000,0)]));
-  return {frames:stats(frames),traceEvents:trace.length,traceMilliseconds:sums};
+  if(cdp){await cdp.send('Tracing.end');await finished;await cdp.send('LayerTree.disable');}
+  const sums=Object.fromEntries(['Layout','UpdateLayoutTree','Paint','CompositeLayers','RasterTask','Commit'].map(name=>[name,trace.filter(e=>e.name===name&&e.ph==='X').reduce((sum,e)=>sum+(e.dur??0)/1000,0)]));
+  const work = trace.filter(event=>event.ph==='X' && ['Layout','UpdateLayoutTree','Paint','RasterTask','Commit'].includes(event.name));
+  const longest = work.slice()
+    .sort((first,second)=>(second.dur ?? 0)-(first.dur ?? 0)).slice(0,6)
+    .map(event=>({event:event.name,milliseconds:(event.dur ?? 0)/1000}));
+  const lateFrames=trace.filter(event=>/^retrofin-scroll-late-\d+$/.test(event.name)).map(mark=>{
+    const duration=Number(mark.name.split('-').at(-1))/10;
+    const overlapping=work.filter(event=>event.ts+event.dur>=mark.ts-duration*1000&&event.ts<=mark.ts);
+    return {duration,events:overlapping.length,longest:overlapping
+      .sort((first,second)=>second.dur-first.dur).slice(0,3)
+      .map(event=>({event:event.name,milliseconds:event.dur/1000}))};
+  });
+  return {
+    frames:stats(frames),traceEvents:trace.length,traceMilliseconds:sums,longest,lateFrames,
+    compositorLayers:layerTree?.filter(layer=>layer.drawsContent).length??null,
+  };
 }
 
 try{
@@ -210,8 +229,9 @@ try{
     }
     await state('details');await take('details');
     if(layout==='desktop'&&engine==='chrome'){
-      const stage=page.locator('#itemDetailPage .detailImageContainer.hide-mobile .portraitCard:visible').first();
-      await stage.hover();
+      const stage=page.locator('#itemDetailPage .detailImageContainer.hide-mobile:visible').first();
+      if(await stage.count())await stage.hover();
+      else await page.mouse.move(width*.25,height*.5);
       const frames=await frameIntervals(page,132);
       snapshot.inspection={frames:stats(frames),lateFrames:frames.filter(value=>value>25).length};
       await page.mouse.move(13,44);

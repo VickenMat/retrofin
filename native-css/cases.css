@@ -19,21 +19,12 @@
     overflow: visible;
     border: 1px solid var(--rf-plastic-edge);
     border-radius: var(--rf-case-radius);
-    background:
-      var(--rf-material-foil),
-      linear-gradient(180deg,#e4eef03b,transparent 2.4% 97.8%,var(--rf-plastic-light) 99%,var(--rf-plastic-edge)),
-      linear-gradient(92deg,#ffffff2c,transparent 2.9% 95%,#010305b7),
-      linear-gradient(168deg,var(--rf-plastic-light),var(--rf-plastic) 14% 93%,var(--rf-plastic-edge));
-    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #020406ad,var(--rf-contact);
+    background: var(--rf-material-foil),
+      linear-gradient(138deg,var(--rf-plastic-light),var(--rf-plastic) 12% 87%,var(--rf-plastic-side));
+    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #080906aa,var(--rf-contact);
     transform: var(--rf-case-transform,none);
     transform-origin: 50% 77%;
     transform-style: var(--rf-shell-mode,flat);
-  }
-  /* Keep the shelf silhouette in a single painted layer at rest. */
-  & .cardScalable {
-    --rf-case-edge: clamp(.31rem,.73vw,.74rem);
-    box-shadow: inset 1px 1px var(--rf-case-bevel),inset -1px -1px #020406ad,
-      .13rem .15rem #0b0e11,.28rem .39rem .53rem -.18rem #030508d9;
   }
   & .cardScalable > .cardPadder::after {
     position: absolute;
@@ -59,7 +50,7 @@
     inset: var(--rf-case-shoulder) var(--rf-case-frame) var(--rf-case-frame) calc(var(--rf-case-frame) + 1px);
     width: auto;
     height: auto;
-    border-radius: max(1px,calc(var(--rf-case-radius) - var(--rf-case-shoulder)));
+    border-radius: max(2px,calc(var(--rf-case-radius) - var(--rf-case-frame)));
     overflow: hidden;
   }
   & .cardScalable > .cardContent {
@@ -69,7 +60,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(112deg,var(--rf-sleeve-light),transparent 26%,transparent 90%,#eaf5ff38);
+    background: linear-gradient(112deg,var(--rf-sleeve-light),transparent 24%,transparent 92%,#efe7cc29);
     opacity: var(--rf-glare);
     pointer-events: none;
   }
@@ -92,8 +83,7 @@
     background:
       radial-gradient(ellipse 70% 9% at 77% 51%,var(--rf-case-seam) 31%,#0000 88%),
       var(--rf-material-foil),
-      linear-gradient(175deg,#dceeff38,transparent 21% 75%,#0005),
-      linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 21%,var(--rf-plastic-side) 40%,var(--rf-case-seam) 46% 51%,var(--rf-plastic-light) 56%,var(--rf-plastic-edge) 83%,var(--rf-plastic-side));
+      linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 24%,var(--rf-plastic-side) 43%,var(--rf-case-seam) 48% 54%,var(--rf-plastic-light) 61%,var(--rf-plastic-side));
     box-shadow: inset 0 1px var(--rf-case-bevel),inset -1px 0 #030507bd;
     clip-path: var(--rf-side-clip,polygon(0 0,82% 2px,100% 5px,100% calc(100% - 4px),79% 100%,0 100%));
     transform: var(--rf-side-transform,none);

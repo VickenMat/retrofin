@@ -1,4 +1,13 @@
 :root {
+  --rf-counter-top: #42352b;
+  --rf-counter-low: #231d18;
+  --rf-counter-tab: #413025;
+  --rf-counter-edge: #785b44;
+  --rf-counter-trim: #a3734a;
+  --rf-counter-selected: #ab744c;
+  --rf-counter-selected-light: #dca77b;
+  --rf-counter-selected-ink: #24150e;
+  --rf-counter-shadow: #211711;
   --rf-theme: home-cinema-dark;
   --rf-brand: url("rf-asset:logo");
   --rf-wall: url("rf-asset:dark-wall");

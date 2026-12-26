@@ -1,32 +1,30 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 254">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 250">
   <defs>
-    <linearGradient id="paper" x2="1" y2="1">
-      <stop stop-color="#f2e6cd"/><stop offset=".6" stop-color="#e2d1b3"/><stop offset="1" stop-color="#b6a287"/>
+    <linearGradient id="paper" x2="1" y2=".9">
+      <stop stop-color="#f1e6cd"/><stop offset=".72" stop-color="#e1d4b7"/><stop offset="1" stop-color="#c6b595"/>
     </linearGradient>
-    <linearGradient id="print" x2="1" y2="1">
-      <stop stop-color="#384149"/><stop offset=".64" stop-color="#67716d"/><stop offset="1" stop-color="#9b8979"/>
-    </linearGradient>
-    <pattern id="fiber" width="8" height="6" patternUnits="userSpaceOnUse">
-      <path d="M1 2h2m3 3h1m-6 1h1" stroke="#584434" stroke-opacity=".14" stroke-width=".35"/>
-    </pattern>
-    <pattern id="rules" width="60" height="16" patternUnits="userSpaceOnUse">
-      <path d="M0 2h52M0 6h57M0 10h46M0 14h55" stroke="#5a4d3c" stroke-opacity=".55" stroke-width=".7"/>
-    </pattern>
     <linearGradient id="clip" x2="0" y2="1">
-      <stop stop-color="#637077"/><stop offset=".22" stop-color="#3b454a"/><stop offset=".76" stop-color="#20282c"/><stop offset="1" stop-color="#11171a"/>
+      <stop stop-color="#62635d"/><stop offset=".23" stop-color="#40423d"/><stop offset="1" stop-color="#21231f"/>
     </linearGradient>
+    <pattern id="grain" width="13" height="9" patternUnits="userSpaceOnUse">
+      <path d="M1 3h2m6 2h2m-5 4h2m5-7h1" stroke="#433a29" stroke-opacity=".2" stroke-width=".3"/>
+    </pattern>
+    <pattern id="rules" width="52" height="15" patternUnits="userSpaceOnUse">
+      <path d="M0 2h42M0 6h47M0 10h37M0 14h44" stroke="#5b5143" stroke-opacity=".48" stroke-width=".65"/>
+    </pattern>
   </defs>
-  <path fill="#0a0d0e" d="M19 15 166 19 161 242 22 239Z"/>
-  <path fill="#b8a68a" stroke="#776751" stroke-width="1" d="M19 11 163 15 159 239 18 235Z"/>
-  <path fill="url(#paper)" d="M16 8 160 12 156 234 15 231Z"/>
-  <path fill="url(#fiber)" d="M16 8 160 12 156 234 15 231Z"/>
-  <path fill="#d1bea0" d="M15 14 19 13 19 228 15 231Z"/>
-  <path fill="#615347" d="M33 30h96v2H33zm0 7h64v2H33z"/>
-  <rect x="32" y="47" width="110" height="69" rx="1" fill="url(#print)"/>
-  <path d="M32 105 66 80 87 94 112 64 142 88v28H32Z" fill="#292f33" opacity=".47"/>
-  <path d="M33 133h45v3H33zm62 0h35v3H95z" fill="#756352"/>
-  <path d="M33 144h47v52H33zm62 0h47v62H95z" fill="url(#rules)"/>
-  <path d="M33 215h109" stroke="#8d7960" stroke-width="1"/>
-  <path d="M0 49h27l7 6v13H0zm0 142h26l8 6v12H0z" fill="#101315" opacity=".62"/>
-  <path d="M0 46h27l7 5v12H0zm0 143h26l8 5v11H0z" fill="url(#clip)" stroke="#526066" stroke-width=".7"/>
+  <path fill="#151513" d="M14 15 168 18 163 239 15 240Z"/>
+  <path fill="#9e8f72" d="M15 12 165 15 161 237 13 237Z"/>
+  <path fill="#d5c6a5" d="M16 9 162 13 160 234 14 234Z"/>
+  <path fill="url(#paper)" d="M12 10 159 9 157 231 12 234Z"/>
+  <path fill="url(#grain)" d="M12 10 159 9 157 231 12 234Z"/>
+  <path fill="#a09578" opacity=".38" d="M12 11 17 10 17 232 12 234Z"/>
+  <path fill="#574a38" d="M32 34h96v2H32zm0 8h60v1.7H32z"/>
+  <path d="M33 58h108" stroke="#93866b"/>
+  <path d="M33 72h39v2H33zm61 0h36v2H94z" fill="#746551"/>
+  <path fill="url(#rules)" d="M33 81h44v98H33zm61 0h45v98H94z"/>
+  <path d="M85 73v106M33 194h106" stroke="#8f8167" stroke-width=".7" opacity=".62"/>
+  <path fill="#796a53" opacity=".62" d="M33 206h47v1H33zm0 5h32v1H33zm89 0h16v1h-16z"/>
+  <path d="M0 53h20l5 5v11H0zm0 134h21l5 5v10H0z" fill="#1b1a16" opacity=".45"/>
+  <path d="M0 50h23l4 5v9H0zm0 134h24l4 5v9H0z" fill="url(#clip)" stroke="#52544b" stroke-width=".6"/>
 </svg>
