@@ -7,10 +7,10 @@ import sharp from 'sharp';
 
 const origin = process.env.RETROFIN_NATIVE_ORIGIN ?? 'http://127.0.0.1:5186';
 assert.ok(['http://127.0.0.1:5186','http://127.0.0.1:5188'].includes(origin));
-const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'chi';
-const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='chi'?'chi':mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
+const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'psi';
+const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='psi'?'psi':mode==='chi'?'chi':mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
-const marker = {chi:'v1.0.0-rc.1',phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
+const marker = {psi:'v1.0.0-rc.2',chi:'v1.0.0-rc.1',phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
 const browserType = {chrome:chromium,firefox,webkit}[engine];
 assert.ok(marker !== undefined && browserType);
 const expectedFixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -132,7 +132,7 @@ try {
     await mute.click();
     const volume = controls.locator('.osdVolumeSlider:visible');
     let volumeChanged = false;
-    if (mode === 'chi') {
+    if (['stock','chi','psi'].includes(mode)) {
       const beforeVolume = await video.evaluate(node => node.volume);
       const bounds = await volume.boundingBox();
       assert.ok(bounds, 'Jellyfin must expose the volume slider in this desktop fixture.');
@@ -155,16 +155,6 @@ try {
       await dialog.getByRole('button',{name:/English/i}).first().click();
       await dialog.waitFor({state:'hidden'});
     }
-    const audio = controls.locator('.btnAudio:visible');
-    const audioMenu = Boolean(await audio.count());
-    if(audioMenu) {
-      await showControls();
-      await audio.click();
-      await dialog.waitFor();
-      assert.match(await dialog.innerText(),/English|Spanish/i);
-      await save('audio');
-      await closeDialog();
-    }
     await showControls();
     await controls.locator('.btnVideoOsdSettings').click();
     await dialog.waitFor();
@@ -175,16 +165,95 @@ try {
     await controls.locator('.btnPause').click();
     await page.waitForFunction(()=>{ const node=document.querySelector('.videoPlayerContainer video');return node && !node.paused; });
     if(subtitleMenu){
+      report.check='displayed subtitle cue';
       await page.waitForFunction(()=>{
         const player=document.querySelector('.videoPlayerContainer video');
         return [...player.textTracks].some(track=>[...track.activeCues??[]].some(cue=>cue.text.includes('radio is silent'))) ||
           document.querySelector('.videoSubtitlesInner')?.textContent.includes('radio is silent');
       });
       await save('subtitle-cue');
+      await showControls();
+      await subtitles.click();
+      await dialog.waitFor();
+      await dialog.getByRole('button',{name:/^Off$/i}).first().click();
+      report.check='subtitles disabled';
+      await dialog.waitFor({state:'hidden'});
+      await page.waitForFunction(()=>{
+        const player=document.querySelector('.videoPlayerContainer video');
+        const overlay=document.querySelector('.videoSubtitlesInner');
+        return ![...player.textTracks].some(track=>track.mode==='showing') &&
+          (!overlay?.textContent.trim() || !overlay.getClientRects().length);
+      });
+      report.subtitleDisabled = true;
     }
+    report.check='audio stream selection';
+    const audio = controls.locator('.btnAudio:visible');
+    const audioMenu = Boolean(await audio.count());
+    let audioSwitched = false;
+    if(audioMenu) {
+      await showControls();
+      await audio.click();
+      await dialog.waitFor();
+      assert.match(await dialog.innerText(),/English|Spanish/i);
+      await save('audio');
+      if (['stock','psi'].includes(mode)) {
+        const track = name => dialog.getByRole('button',{name,exact:false}).first();
+        const trackState = name => track(name).evaluate(node => ({
+          selected:node.getAttribute('aria-selected'),
+          className:node.className,
+          icon:[...node.querySelectorAll('.material-icons')].map(icon=>({
+            className:icon.className,visibility:getComputedStyle(icon).visibility,
+            opacity:getComputedStyle(icon).opacity,display:getComputedStyle(icon).display,
+          })),
+        }));
+        const mediaUpdates = [];
+        const observeAudio = request => {
+          const url = new URL(request.url());
+          if (url.origin !== origin) return;
+          const selectedIndex = url.searchParams.get('AudioStreamIndex') ?? url.searchParams.get('audioStreamIndex');
+          if (selectedIndex !== null) mediaUpdates.push({stream:Number(selectedIndex)});
+          if (!/\/Sessions\/Playing(?:\/Progress)?$/i.test(url.pathname)) return;
+          const payload = request.postDataJSON();
+          const index = payload?.AudioStreamIndex ?? payload?.audioStreamIndex;
+          if (Number.isInteger(index)) mediaUpdates.push({event:payload.EventName??payload.eventName,stream:index});
+        };
+        page.on('request',observeAudio);
+        await page.waitForTimeout(260);
+        const before = {english:await trackState(/English/i),spanish:await trackState(/Spanish/i)};
+        const isChecked = value => value.selected === 'true' ||
+          value.icon.some(icon=>icon.className.includes('check')&&icon.opacity==='1'&&icon.visibility==='visible');
+        const englishBefore = isChecked(before.english);
+        const language = englishBefore ? /Spanish/i : /English/i;
+        const prior = englishBefore ? /English/i : /Spanish/i;
+        await track(language).click();
+        await dialog.waitFor({state:'hidden'});
+        await page.waitForTimeout(1000);
+        await showControls();
+        await audio.click();
+        await dialog.waitFor();
+        await page.waitForTimeout(260);
+        const after = {english:await trackState(/English/i),spanish:await trackState(/Spanish/i)};
+        report.audioChange = {before,after,mediaUpdates};
+        page.off('request',observeAudio);
+        await save('audio-switched');
+        assert.ok(isChecked(after.spanish)!==isChecked(before.spanish)||
+          isChecked(after.english)!==isChecked(before.english), JSON.stringify(report.audioChange));
+        await track(prior).click();
+        await dialog.waitFor({state:'hidden'});
+        audioSwitched = true;
+      } else {
+        await closeDialog();
+      }
+    }
+    await page.waitForFunction(()=>document.querySelector('.videoPlayerContainer video')?.readyState>=2);
     await showControls();
+    report.check='seek after track changes';
     await controls.locator('.btnFastForward').click();
-    await page.waitForFunction(time=>document.querySelector('.videoPlayerContainer video')?.currentTime > time+8,paused.time);
+    await page.waitForFunction(time=>{
+      const player = document.querySelector('.videoPlayerContainer video');
+      return player?.currentTime > time+8 && !player.seeking && player.readyState >= 2 &&
+        player.getVideoPlaybackQuality().totalVideoFrames > 0;
+    },paused.time,{timeout:20000});
     const seek = await recordFrame('movie-seek');
     assert.ok(seek.matchedPixels >= 4);
     await showControls();
@@ -195,12 +264,13 @@ try {
     await showControls();
     await controls.locator('.btnFullscreen').click();
     await page.waitForFunction(()=>!document.fullscreenElement&&!document.webkitFullscreenElement);
+    delete report.check;
     Object.assign(report.movie,{paused:paused.time,seek,fullscreen,mute:true,subtitles:subtitleMenu,
-      audioSelection:audioMenu,settings:true,volumeChanged});
+      audioSelection:audioMenu,audioSwitched,settings:true,volumeChanged});
     await backToDetails();
     report.movie.returned=true;
     await openTitle('Harbor Studio');
-    if (mode === 'chi') {
+    if (['stock','chi','psi'].includes(mode)) {
       // Play the first season's real episode queue. The fixture contains two
       // clips in this season so Jellyfin can surface its next-track action.
       const series = page.locator('#itemDetailPage:visible');
@@ -220,7 +290,7 @@ try {
     const episode = await recordFrame('episode-playing');
     assert.ok(episode.matchedPixels >= 4 && episode.osdBackground === 'transparent');
     report.episode = {firstDecoded:episodeFirstDecoded,active:episode};
-    if (mode === 'chi') {
+    if (['stock','chi','psi'].includes(mode)) {
       await showControls();
       const next = controls.locator('.btnNextTrack:visible');
       await next.waitFor();

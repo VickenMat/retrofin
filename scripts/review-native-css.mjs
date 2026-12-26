@@ -18,7 +18,7 @@ const browserType={chrome:chromium,firefox,webkit}[engine];
 assert.ok(browserType&&layouts.every(name=>name in screens));
 await mkdir(output,{recursive:true,mode:0o700});
 const branding=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',upsilon:'RetroFin CSS v0.9.0',phi:'RetroFin CSS v0.10.0',chi:'RetroFin CSS v1.0.0-rc.1',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v1.0.0-rc.1';
+const expected={stock:'',lambda:'RetroFin CSS v0.1.0',nu:'RetroFin CSS v0.2.0',xi:'RetroFin CSS v0.3.0',pi:'RetroFin CSS v0.5.0',rho:'RetroFin CSS v0.6.0',sigma:'RetroFin CSS v0.7.0',tau:'RetroFin CSS v0.8.0',upsilon:'RetroFin CSS v0.9.0',phi:'RetroFin CSS v0.10.0',chi:'RetroFin CSS v1.0.0-rc.1',psi:'RetroFin CSS v1.0.0-rc.2',omicron:'RetroFin CSS v0.4.1','omicron-original':'RetroFin CSS v0.4.0'}[variant]??'RetroFin CSS v1.0.0-rc.1';
 if(expected)assert.ok(branding.includes(expected),'The current Jellyfin Branding stylesheet does not match the requested variant.');
 else assert.equal(branding.trim(),'','Stock comparison requires empty Jellyfin Branding CSS.');
 

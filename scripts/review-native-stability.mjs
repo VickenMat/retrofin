@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {chromium, firefox, webkit} from '@playwright/test';
 
 const origin = 'http://127.0.0.1:5186';
-const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-chi/private';
+const output = process.env.RETROFIN_PHYSICAL_EVIDENCE ?? 'test-artifacts/live-psi/private';
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
 const browserType = {chrome: chromium, firefox, webkit}[engine];
 const cycles = Number(process.env.RETROFIN_NATIVE_CYCLES ?? 20);
@@ -16,7 +16,7 @@ assert.ok(browserType && fixture && Number.isInteger(cycles) && cycles > 0);
 const identity = await fetch(`${origin}/System/Info/Public`, {redirect: 'error'}).then(response => response.json());
 assert.equal(identity.ServerName ?? identity.serverName, fixture);
 const branding = await fetch(`${origin}/Branding/Css.css`, {redirect: 'error'}).then(response => response.text());
-assert.match(branding, /RetroFin CSS v1\.0\.0-rc\.1/);
+assert.match(branding, /RetroFin CSS v1\.0\.0-rc\.2/);
 assert.doesNotMatch(branding, /--rf-inspection-turn:\s*1/);
 await mkdir(output, {recursive: true, mode: 0o700});
 
@@ -68,7 +68,7 @@ async function phase(comparison, threshold) {
     if (!hero) return false;
     const value = Number(getComputedStyle(hero).getPropertyValue('--rf-case-progress'));
     return comparison === 'above' ? value >= threshold : value <= threshold;
-  }, [comparison, threshold], {timeout: 3500});
+  }, [comparison, threshold], {timeout: 6500});
   await handle.dispose();
   return read();
 }

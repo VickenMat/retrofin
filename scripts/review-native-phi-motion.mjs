@@ -8,13 +8,13 @@ const origin='http://127.0.0.1:5186';
 const marker=process.env.RETROFIN_XI_FIXTURE_SERVER;
 const engine=process.env.RETROFIN_BROWSER??'chrome';
 const kind={chrome:chromium,firefox,webkit}[engine];
-const output=process.env.RETROFIN_PHYSICAL_EVIDENCE??'test-artifacts/live-chi/private';
-const cycles=Number(process.env.RETROFIN_NATIVE_CYCLES??30);
+const output=process.env.RETROFIN_PHYSICAL_EVIDENCE??'test-artifacts/live-psi/private';
+const cycles=Number(process.env.RETROFIN_NATIVE_CYCLES??100);
 assert.ok(kind&&marker&&Number.isInteger(cycles)&&cycles>0);
 const system=await fetch(origin+'/System/Info/Public',{redirect:'error'}).then(response=>response.json());
 assert.equal(system.ServerName??system.serverName,marker);
 const stylesheet=await fetch(origin+'/Branding/Css.css').then(response=>response.text());
-assert.match(stylesheet,/RetroFin CSS v1\.0\.0-rc\.1/);
+assert.match(stylesheet,/RetroFin CSS v1\.0\.0-rc\.2/);
 await mkdir(output,{recursive:true,mode:0o700});
 const browser=await kind.launch(engine==='chrome'?{channel:'chrome'}:{});
 const context=await browser.newContext({viewport:{width:1600,height:900}});
@@ -59,7 +59,7 @@ async function armFrames(direction){
     const shell=node.querySelector('.portraitCard');
     const lid=shell.querySelector('.cardScalable');
     const box=shell.querySelector('.cardBox');
-    window.retrofinPhiFrames=new Promise(resolve=>{
+    window.retrofinPsiFrames=new Promise(resolve=>{
       const frames=[];
       const started=performance.now();
       function sample(now){
@@ -78,7 +78,7 @@ async function armFrames(direction){
     });
   },direction);
 }
-const frames=()=>page.evaluate(()=>window.retrofinPhiFrames);
+const frames=()=>page.evaluate(()=>window.retrofinPsiFrames);
 const samples=[];
 try{
   await loginNativeFixture(page,origin);
@@ -128,7 +128,28 @@ try{
   await openMovie();
   const afterNavigation=await pose(0,.007);
   assert.ok(afterNavigation.hinge<1);
-  const report={engine,cycles,interruptedRotation:true,interruptedOpening:true,rapidPointer:true,navigationDuringTurn:true,samples};
-  await writeFile(join(output,`chi-motion-${engine}.json`),JSON.stringify(report,null,2));
+  await stage.hover();
+  await pose(.27,.46);
+  await page.setViewportSize({width:1366,height:768});
+  const resized=await pose(.995,1.001);
+  assert.ok(resized.fits&&resized.hinge>140);
+  await pointerOff();
+  await pose(0,.007);
+  await page.setViewportSize({width:1600,height:900});
+  await stage.hover();
+  await pose(.87,.96);
+  await pointerOff();
+  const interruptedLift=await pose(.65,.80);
+  assert.ok(interruptedLift.lift===0);
+  await pose(0,.007);
+  await stage.hover();
+  await pose(.21,.48);
+  await pointerOff();
+  await page.reload();
+  await details.getByRole('heading',{name:'Orchard Signal',exact:true}).first().waitFor();
+  await pose(0,.007);
+  const report={engine,cycles,interruptedRotation:true,interruptedOpening:true,interruptedLift:true,
+    rapidPointer:true,resizeWithoutOverlap:true,reloadWhileMoving:true,navigationDuringTurn:true,samples};
+  await writeFile(join(output,`psi-motion-${engine}.json`),JSON.stringify(report,null,2));
   console.log(JSON.stringify({...report,samples:undefined}));
 }finally{await browser.close();}
