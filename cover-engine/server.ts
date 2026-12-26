@@ -5,9 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { readArtworkGrant } from './artwork-grant.ts';
+import { readArtworkGrant, readNativeArtworkGrant } from './artwork-grant.ts';
 import { ArtworkStore } from './store.ts';
-import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
+import { artworkManifest, artworkSizes, deliveryProfiles, textureRevision, type ArtworkManifest, type ArtworkSize, type DeliveryProfile } from './manifest.ts';
 import { manifestResponse, ViewerManifests } from './manifest-delivery.ts';
 import { importArtwork, correctCrop, correctOrientation, setDiscMask } from './processor.ts';
 import { catalogView, emptyCatalog, fixtureCatalog, hasBasicArtwork, type CoverCatalog } from './catalog.ts';
@@ -27,8 +27,9 @@ import { WatchedArtwork } from './watched.ts';
 import { GenerationService } from './generation-service.ts';
 import { PackagingAssets } from './packaging-assets.ts';
 import { fetchApprovedImage } from './url-import.ts';
-import { selectionSlot } from './artwork-policy.ts';
+import { selectionSlot, type Surface } from './artwork-policy.ts';
 import { nativeArtwork, nativeStylesheet } from './native-css.ts';
+import { checkNativeBindings, tauNativeRule, type NativeBinding } from './native-viewer.ts';
 import { templates, type TemplateId } from './generator.ts';
 import { AdminSessions, isDirectLoopback, tokenMatches } from './admin-session.ts';
 import type { GeneratedKind } from './generation-service.ts';
@@ -146,6 +147,34 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
     const result = read().finally(() => smallReads.delete(key));
     smallReads.set(key, result);
     return result;
+  };
+  const sendTexture = async (req: IncomingMessage, res: ServerResponse, path: string, bytes: number, cacheControl: string, allowed: () => boolean) => {
+    const etag = `"${textureRevision(path)}"`;
+    const unchanged = matchesEtag(req, etag);
+    const headers = { 'content-type': textureMime[extname(path)] ?? 'application/octet-stream', 'content-length': bytes,
+      etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' };
+    if (!unchanged && bytes <= 64 * 1024) {
+      const data = await readSmall(path, bytes);
+      if (!allowed()) throw new HttpError(403, 'Media access denied');
+      res.writeHead(200, headers);
+      return res.end(data);
+    }
+    const file = await store.openFile(path);
+    try {
+      if (file.size !== bytes) throw new HttpError(409, 'Stored texture size does not match its artwork record');
+      if (!unchanged && !allowed()) throw new HttpError(403, 'Media access denied');
+    } catch (error) {
+      await file.handle.close();
+      throw error;
+    }
+    if (unchanged) {
+      await file.handle.close();
+      if (!allowed()) throw new HttpError(403, 'Media access denied');
+      res.writeHead(304, { etag, 'cache-control': cacheControl });
+      return res.end();
+    }
+    res.writeHead(200, headers);
+    return pipeline(file.handle.createReadStream(), res);
   };
   const foreground = (res: ServerResponse) => {
     const release = budget.beginDelivery();
@@ -310,6 +339,31 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       const url = new URL(target, requestOrigin);
       const method = req.method ?? 'GET';
       if (method === 'GET' && url.pathname === '/health') return json(res, 200, { status: 'ok', revision: options.buildRevision });
+      const native = url.pathname.match(/^\/v1\/native-artwork\/([a-z0-9_-]{1,200})\/(?:manifest|texture\/(front|spine|back|disc|interior))$/);
+      if (native && method === 'GET') {
+        const secret = options.artworkGrantSecret;
+        const authorization = req.headers.authorization;
+        const claims = secret && readNativeArtworkGrant(secret, authorization);
+        if (!claims) throw new HttpError(401, 'Native artwork authorization required');
+        if (req.headers.origin !== undefined || claims.mediaId !== native[1] || claims.editionId !== (url.searchParams.get('edition') ?? undefined) ||
+          !visible(claims.mediaId)) throw new HttpError(403, 'Media access denied');
+        const editionId = selectedEdition(claims.mediaId, claims.editionId);
+        foreground(res);
+        const version = store.deliveryRevision(claims.mediaId);
+        const epoch = catalog.revision;
+        const selection = deliverManifest(identities[claims.mediaId]!, editionId, undefined, true, 'case', version, epoch);
+        if (!native[2]) return manifestJson(req, res, selection);
+        const projected = JSON.parse(selection.body) as ArtworkManifest;
+        if (url.searchParams.get('rev') !== projected.revision) throw new HttpError(404, 'Artwork selection changed');
+        const surface = projected.textures[native[2] as Surface];
+        if (!surface) throw new HttpError(404, 'Approved surface unavailable');
+        const variant = surface.url.split('/').at(-1)!;
+        const asset = store.texturePath(surface.artworkId, variant, claims.mediaId);
+        if (typeof asset?.path !== 'string' || typeof asset.bytes !== 'number') throw new HttpError(404, 'Approved surface unavailable');
+        return await sendTexture(req, res, asset.path, asset.bytes, 'private, no-store', () =>
+          Boolean(secret && readNativeArtworkGrant(secret, authorization) && visible(claims.mediaId) &&
+            store.deliveryRevision(claims.mediaId) === version && catalog.revision === epoch));
+      }
       if (method === 'GET' && (url.pathname === '/admin' || url.pathname === '/admin/')) {
         res.writeHead(200, {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
@@ -436,6 +490,22 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
       if (method === 'GET' && url.pathname === '/v1/admin/native-css/audit') return json(res, 200, movieArtworkAudit(store, catalog));
       if (method === 'GET' && url.pathname === '/v1/admin/native-css/pilot') {
         return json(res, 200, nativeExport(generation.redesignPilot()));
+      }
+      if (method === 'POST' && url.pathname === '/v1/admin/native-css/mirror') {
+        const { bindings } = await jsonBody(req, 16 * 1024);
+        if (!Array.isArray(bindings) || !bindings.length) throw new HttpError(400, 'Choose at least one verified source and mirror pair');
+        const pairs = bindings as NativeBinding[];
+        try { checkNativeBindings(pairs); }
+        catch (error) { throw new HttpError(400, (error as Error).message); }
+        const items = pairs.map(({ source }) => {
+          const identity = identities[source.id];
+          if (!identity) throw new HttpError(404, 'Source title is unavailable');
+          const edition = selectedEdition(source.id, source.edition);
+          return manifest(identity, edition, undefined, true, 'case');
+        });
+        const css = pairs.map((pair, index) => tauNativeRule(pair, items[index]!)).filter(Boolean).join('\n');
+        return json(res, 200, { selectors: 'jellyfin-tau-details-v1', authorization: 'viewer-gateway-required', css,
+          mapped: items.filter(item => Object.values(item.textures).some(Boolean)).length });
       }
       if (method === 'POST' && url.pathname === '/v1/admin/native-css/export') {
         const input = await jsonBody(req, 8192);
@@ -578,6 +648,13 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
         }));
         return json(res, 200, { revision: projected.revision, checks });
       }
+      const reviewSources = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})\/sources$/);
+      if (method === 'GET' && reviewSources) {
+        const id = reviewSources[1]!;
+        if (!visible(id)) throw new HttpError(404, 'Media item not found');
+        const advertised = (['Primary', 'Logo', 'Disc', 'Backdrop'] as const).filter(kind => sync?.artworkTag(id, kind, 0));
+        return json(res, 200, { advertised, readiness: sync?.catalogIdle ? 'ready' : 'offline' });
+      }
       const reviewRoute = url.pathname.match(/^\/v1\/admin\/review\/([a-z0-9_-]{1,200})$/);
       if (reviewRoute) {
         const mediaId = reviewRoute[1]!;
@@ -621,6 +698,27 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           } catch (error) { store.db.exec('ROLLBACK TO review_selection; RELEASE review_selection'); throw error; }
           return json(res, 200, { updated: selected.length });
         }
+      }
+      if (method === 'POST' && url.pathname === '/v1/admin/artwork/import-jellyfin') {
+        const { mediaId, kind, authorized, physicalFormat: format } = await jsonBody(req);
+        if (typeof mediaId !== 'string' || !visible(mediaId) || authorized !== true || (kind !== 'front' && kind !== 'disc')) {
+          throw new HttpError(400, 'Choose a visible title, a Jellyfin poster or disc, and confirm usage rights.');
+        }
+        if (!sync?.catalogIdle) throw new HttpError(409, 'Restore the authorized Jellyfin catalog before importing artwork.');
+        const source = kind === 'front' ? 'Primary' : 'Disc';
+        const tag = sync.artworkTag(mediaId, source, 0);
+        if (!tag) throw new HttpError(404, 'Jellyfin does not advertise this artwork surface.');
+        const release = importFormat(physicalFormat(format));
+        const asset = await serialize(async () => {
+          const data = await sync.artwork(mediaId, source, tag, 1200, AbortSignal.timeout(12000), 0);
+          if (!data || !visible(mediaId) || sync.artworkTag(mediaId, source, 0) !== tag) {
+            throw new HttpError(409, 'The authorized artwork changed or is temporarily unavailable.');
+          }
+          return importArtwork(store, { mediaItemId: mediaId, kind, data, provider: 'jellyfin', authenticity: 'user_supplied', ...release,
+            provenanceNote: `Jellyfin ${source} image. Physical release unverified.`,
+            rightsNotes: 'Administrator confirmed permission to use the configured Jellyfin artwork.' });
+        });
+        return json(res, 201, safeRecord(asset));
       }
       if (method === 'POST' && url.pathname === '/v1/admin/artwork/import-url') {
         const input = await jsonBody(req, 8192);
@@ -743,34 +841,9 @@ export async function startCoverServer(options: { dataDirectory: string; port?: 
           if (!texture) throw new HttpError(grant ? 403 : 404, grant ? 'Media access denied' : 'Artwork not found');
           const mediaId = String(texture.media_id);
           if (!visible(mediaId)) throw new HttpError(403, 'Media access denied');
-          if (typeof texture.path !== 'string') throw new HttpError(404, 'Variant not found');
-          const cacheControl = grant ? 'private, no-store' : 'private, no-cache';
-          const etag = `"${textureRevision(texture.path)}"`;
-          const unchanged = matchesEtag(req, etag);
-          // Only overlap identical in-flight reads. Authorization and validators remain request-scoped.
-          if (!unchanged && typeof texture.bytes === 'number' && texture.bytes <= 64 * 1024) {
-            const data = await readSmall(texture.path, texture.bytes);
-            if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) throw new HttpError(403, 'Media access denied');
-            res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream',
-              'content-length': data.length, etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
-            return res.end(data);
-          }
-          const file = await store.openFile(texture.path);
-          try {
-            if (file.size !== texture.bytes) throw new HttpError(409, 'Stored texture size does not match its artwork record');
-            if (grant && (!visible(mediaId) || !store.isApproved(artworkId))) throw new HttpError(403, 'Media access denied');
-          } catch (error) {
-            await file.handle.close();
-            throw error;
-          }
-          if (unchanged) {
-            await file.handle.close();
-            res.writeHead(304, { etag, 'cache-control': cacheControl });
-            return res.end();
-          }
-          res.writeHead(200, { 'content-type': textureMime[extname(texture.path)] ?? 'application/octet-stream', 'content-length': file.size,
-            etag, 'cache-control': cacheControl, 'x-content-type-options': 'nosniff' });
-          return await pipeline(file.handle.createReadStream(), res);
+          if (typeof texture.path !== 'string' || typeof texture.bytes !== 'number') throw new HttpError(404, 'Variant not found');
+          return await sendTexture(req, res, texture.path, texture.bytes, grant ? 'private, no-store' : 'private, no-cache',
+            () => !grant || (visible(mediaId) && store.isApproved(artworkId)));
         }
         const row = store.db.prepare('SELECT record FROM artwork WHERE id=?').get(artworkId);
         if (!row) throw new HttpError(404, 'Artwork not found');

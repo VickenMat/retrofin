@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import sharp from 'sharp';
 import { issueArtworkGrant } from './artwork-grant.ts';
-import { inspectWrapLayout } from './image.ts';
+import { detectCrop, estimateCrop, inspectWrapLayout } from './image.ts';
 import { nativeStylesheet, type NativeArtwork } from './native-css.ts';
 import { importArtwork } from './processor.ts';
 import { startCoverServer } from './server.ts';
@@ -60,6 +60,11 @@ test('wrap preflight reports border and layout anomalies and disc masking keeps 
   const warnings = await inspectWrapLayout(source, { backEnd: 140, spineEnd: 160 }, { width: 376, height: 260 });
   assert.match(warnings.join(' '), /scanner border/);
   assert.match(warnings.join(' '), /print widths differ/);
+  const wide = await sharp({ create: { width: 825, height: 500, channels: 3, background: '#314f68' } }).png().toBuffer();
+  const inferred = await detectCrop(wide);
+  assert.equal(inferred.method, 'proportional_estimate');
+  assert.deepEqual(inferred.crop, estimateCrop(825, 500, 'bluray').crop);
+  assert.notDeepEqual(inferred.crop, (await detectCrop(wide, 'dvd')).crop);
   const root = await mkdtemp(join(tmpdir(), 'ce21-disc-mask-'));
   const engine = await startCoverServer({ dataDirectory: root, token });
   try {

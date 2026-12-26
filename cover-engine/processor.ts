@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import sharp from 'sharp';
 import { ArtworkStore } from './store.ts';
-import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, inspectWrapLayout, maskedDisc, printedWrap, wrapPart, validateCrop, type ImageLimits } from './image.ts';
+import { defaultLimits, derivativeInfo, derivativePyramid, detectCrop, inspectImage, inspectWrapLayout, likelyWrapFormat, maskedDisc, printedWrap, wrapPart, validateCrop, type ImageLimits } from './image.ts';
 import type { ArtworkKind, ArtworkRecord, Authenticity, Crop } from './types.ts';
 
 export interface ImportRequest {
@@ -31,7 +31,7 @@ function wrapWarnings(width: number, height: number, crop: Crop, confidence: num
   if (confidence < .65) warnings.push('Spine seams are uncertain. Check the guides and apply manual crop boundaries before approval.');
   const print = printedWrap(crop, width, height);
   const heights = [print.backEnd / print.height, (print.width - print.spineEnd) / print.height];
-  const target = format === 'bluray' ? 135 / 171 : 129 / 184;
+  const target = (format ?? likelyWrapFormat(print.width, print.height)) === 'bluray' ? 135 / 171 : 129 / 184;
   if (heights.some(ratio => Math.abs(ratio - target) > (format ? .135 : .18))) warnings.push('Front or back proportions differ from the selected case. Check rotation, format and seams.');
   const spine = (print.spineEnd - print.backEnd) / print.height;
   if (spine < .025 || spine > .18) warnings.push('Spine width is unusual for a single case. Check the printed folds.');
@@ -148,9 +148,11 @@ async function correctedImage(original: Buffer, record: ArtworkRecord, orientati
 
 async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, orientation?: Orientation, crop?: Crop, mask = Boolean(record.discMask), draftOnly = false) {
   const image = await correctedImage(await store.readFile(record.derivatives.original.path), record, orientation);
+  const physicalFormat = record.release?.physicalFormat;
+  const format = physicalFormat && (physicalFormat === 'dvd' ? 'dvd' : 'bluray');
   const detection = record.kind !== 'full_wrap' ? undefined : crop
     ? { crop: validateCrop(crop, image.width, image.height), confidence: 1, method: 'manual' as const }
-    : await detectCrop(image.data, record.release?.physicalFormat && record.release.physicalFormat !== 'dvd' ? 'bluray' : 'dvd', image);
+    : await detectCrop(image.data, format, image);
   const outputHash = createHash('sha256').update(JSON.stringify([derivativeVersion, record.hash, record.kind, orientation, detection?.crop,
     ...(mask ? ['centered-disc-v1'] : [])])).digest('hex');
   // Preserve original metadata and references for rollback and independent rights review.
@@ -183,8 +185,7 @@ async function updateDerivatives(store: ArtworkStore, record: ArtworkRecord, ori
   Object.assign(latest, { derivatives: outputs, orientation, correctedWidth: image.width, correctedHeight: image.height,
     discMask: mask ? true : undefined,
     crop: detection?.crop, cropConfidence: detection?.confidence, cropMethod: detection?.method,
-    qualityWarnings: detection ? [...wrapWarnings(image.width, image.height, detection.crop, detection.confidence,
-      record.release?.physicalFormat ? record.release.physicalFormat === 'dvd' ? 'dvd' : 'bluray' : undefined), ...preflight] : undefined });
+    qualityWarnings: detection ? [...wrapWarnings(image.width, image.height, detection.crop, detection.confidence, format), ...preflight] : undefined });
   store.db.prepare('UPDATE artwork SET record=? WHERE id=?').run(JSON.stringify(latest), record.id);
   return latest;
 }

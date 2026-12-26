@@ -672,7 +672,7 @@ const textureFacts = texture => texture
   ? [`${texture.width} × ${texture.height}`, texture.format?.toUpperCase(), `${(texture.bytes / 1024).toFixed(1)} KiB`, texture.revision?.slice(0, 10)].filter(Boolean).join(' · ')
   : '';
 const reviewCandidateLabel = record => record.generation
-  ? `${record.generation.templateVersion >= 14 ? 'CE-21' : record.generation.templateVersion >= 12 ? 'CE-20' : record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
+  ? `${record.generation.templateVersion >= 15 ? 'CE-22' : record.generation.templateVersion >= 14 ? 'CE-21' : record.generation.templateVersion >= 12 ? 'CE-20' : record.generation.templateVersion >= 11 ? 'CE-19' : record.generation.templateVersion >= 10 ? 'CE-18' : record.generation.templateVersion >= 9 ? 'CE-17' : record.generation.templateVersion >= 8 ? 'CE-16' : record.generation.templateVersion >= 6 ? 'CE-15' : record.generation.templateVersion === 5 ? 'CE-14' : 'CE-13'}${record.generation.composition ? ` · ${label(record.generation.composition)}` : ''}`
   : record.authenticity === 'verified_retail' ? 'Verified retail' : label(record.authenticity);
 
 function reviewImage(url, alt, kind = '', lazy = false) {
@@ -743,6 +743,12 @@ function packagingStage(data, proposed) {
     const cases = element('div', undefined, 'packaging-cases');
     cases.append(view('Closed case', 'packaging-closed', ['spine','front'], source), view('Open case', 'packaging-open', ['interior','disc'], source));
     containers.append(wrap, cases);
+  }
+  const currentRelease = active?.release;
+  const proposedRelease = imported?.release;
+  if (proposedRelease && currentRelease && ['physicalFormat', 'upcEan', 'region', 'edition'].some(key =>
+    currentRelease[key] && proposedRelease[key] && currentRelease[key] !== proposedRelease[key])) {
+    containers.prepend(element('p', 'The imported wrap differs from the current release. Verify the physical edition before approval.', 'muted'));
   }
   $('packaging-stage').replaceChildren(containers);
 }
@@ -827,6 +833,7 @@ function packagingCards(data, changedKind) {
     if (pick) {
       const provenance = element('p', [label(pick.provider), `${pick.width} × ${pick.height}`, ...new Set((pick.generation?.sources ?? []).map(source => `${label(source.provider)} ${source.role}`))].join(' · '), 'muted');
       article.append(provenance);
+      if (pick.provenanceNote) article.append(element('p', pick.provenanceNote, 'muted'));
       if (pick.generation?.warnings?.length) {
         const details = element('details');
         details.append(element('summary', `Preflight warnings (${pick.generation.warnings.length})`));
@@ -873,6 +880,7 @@ async function packagingLoad() {
   const route = `/v1/admin/review/${encodeURIComponent(mediaId)}`;
   const data = await get(reviewEdition ? `${route}?editionId=${encodeURIComponent(reviewEdition)}` : route);
   if (version !== reviewLoad) return;
+  const previousMapping = reviewModel?.nativeCss;
   reviewModel = data;
   const deliveryCheck = $('packaging-delivery-check');
   deliveryCheck.hidden = false;
@@ -903,6 +911,14 @@ async function packagingLoad() {
     ['Referenced texture data', size(nativeStored.reduce((total, surface) => total + surface.texture.bytes, 0))]
   ].filter(([, value]) => value).flatMap(([name,value]) => [element('dt', name),element('dd', value)]));
   $('export-current-css').disabled = !nativeStored.length;
+  $('export-mirror-css').disabled = !nativeStored.length;
+  if (previousMapping?.mediaId !== native.mediaId || previousMapping?.editionId !== native.editionId) {
+    $('mirror-item').value = '';
+    $('mirror-edition').value = '';
+    $('mirror-result').textContent = '';
+    $('review-source-result').textContent = '';
+  }
+  $('mirror-edition').disabled = !native.editionId;
   $('packaging-title').textContent = data.title;
   $('packaging-summary').textContent = [data.year, data.current.displayCase && label(data.current.displayCase), `${data.records.filter(record => !record.approved).length} candidates`].filter(Boolean).join(' · ');
   editionOptions($('packaging-edition'), data.versions, reviewEdition);
@@ -1476,6 +1492,29 @@ $('export-current-css').addEventListener('click', action(async () => {
   downloadMapping(exported.css.grouped);
 }));
 
+$('review-sources').addEventListener('click', action(async () => {
+  const native = reviewModel?.nativeCss;
+  if (!native) return;
+  const { advertised, readiness } = await get(`/v1/admin/review/${encodeURIComponent(native.mediaId)}/sources`);
+  if (reviewModel?.nativeCss !== native) return;
+  $('review-source-result').textContent = readiness === 'offline' ? 'Restore the Jellyfin catalog to check image availability.'
+    : advertised.length ? `Jellyfin advertises ${advertised.join(', ')}. Physical release unverified.`
+      : 'Jellyfin advertises no artwork for this title.';
+}));
+$('export-mirror-css').addEventListener('click', action(async () => {
+  const native = reviewModel?.nativeCss;
+  if (!native?.mediaId) return;
+  const id = $('mirror-item').value.trim();
+  const edition = $('mirror-edition').value.trim() || undefined;
+  const exported = await (await post('/v1/admin/native-css/mirror', { bindings: [
+    { source: { id: native.mediaId, edition: native.editionId }, target: { id, edition } }
+  ] })).json();
+  $('mirror-result').textContent = exported.mapped
+    ? 'Mapping ready. The native host must install a viewer-authorized gateway to serve artwork.'
+    : 'This title and edition have no approved textures to export.';
+  downloadMapping(exported.css);
+}));
+
 async function renderBulkPolicy() {
   const { bulk } = await get('/v1/admin/generation/policy');
   $('bulk-policy').checked = bulk;
@@ -1665,6 +1704,19 @@ $('import').addEventListener('click', action(async () => {
   $('image-rights').checked = false;
   const record = await uploaded.json();
   await inspect(record.id, currentCase?.mediaId === media ? currentCase.editionId : undefined);
+}));
+$('import-jellyfin').addEventListener('click', action(async () => {
+  const mediaId = $('media').value;
+  const kind = $('import-kind').value;
+  if (!mediaId || !['front', 'disc'].includes(kind) || !$('image-rights').checked) {
+    throw new Error('Choose a title and a front or disc surface, and confirm your artwork rights.');
+  }
+  const uploaded = await post('/v1/admin/artwork/import-jellyfin', {
+    mediaId, kind, physicalFormat: $('import-format').value, authorized: true
+  });
+  $('image-rights').checked = false;
+  await inspect((await uploaded.json()).id);
+  status('Jellyfin candidate imported. Review the physical release and approve only the intended surface.');
 }));
 $('load').addEventListener('click', action(async () => {
   const id = $('media').value;

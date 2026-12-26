@@ -137,3 +137,44 @@ test('title review applies selections atomically, restores their history and exc
     assert.equal((await delegated.json() as { version: number }).version, 1);
   } finally { await engine.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test('authorized Jellyfin import stages an image without changing an approved surface', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'ce22-jellyfin-import-'));
+  const upstream = await startJellyfinFixture();
+  upstream.state.poster = await image(100, 150, '#713f61');
+  const token = 'fictional-ce22-administrator';
+  const engine = await startCoverServer({
+    dataDirectory: root, token,
+    jellyfin: new JellyfinClient({ url: upstream.url, token: 'fixture-user-token', deviceId: 'fictional-ce22' })
+  });
+  try {
+    await engine.sync!.testConnection();
+    engine.sync!.configure({ selected: [movieLibrary], automatic: false, intervalMinutes: 30 });
+    await engine.sync!.sync();
+    const headers = { Origin: engine.url, 'content-type': 'application/json', 'x-cover-admin': '1' };
+    const login = await fetch(engine.url + '/v1/session', { method: 'POST', headers, body: JSON.stringify({ token }) });
+    const Cookie = login.headers.get('set-cookie')!.split(';')[0]!;
+    const get = (path: string) => fetch(engine.url + path, { headers: { Cookie } });
+    const response = await get('/v1/admin/review/' + movieId + '/sources');
+    assert.deepEqual(await response.json(), { advertised: ['Primary', 'Logo', 'Backdrop'], readiness: 'ready' });
+    const approved = await importArtwork(engine.store, { mediaItemId: movieId, kind: 'front',
+      authenticity: 'verified_retail', data: await image(100, 150, '#2e4a51') });
+    engine.store.select(movieId, approved.id, true);
+    const post = (mediaId: string, kind: string, authorized: boolean) => fetch(engine.url + '/v1/admin/artwork/import-jellyfin',
+      { method: 'POST', headers: { ...headers, Cookie }, body: JSON.stringify({ mediaId, kind, authorized }) });
+    assert.equal((await post(movieId, 'front', false)).status, 400);
+    assert.equal((await post(hiddenId, 'front', true)).status, 400);
+    assert.equal((await post(movieId, 'disc', true)).status, 404);
+    assert.equal(upstream.state.imageRequests, 0);
+    const result = await post(movieId, 'front', true);
+    assert.equal(result.status, 201);
+    const record = await result.json() as { id: string; provider: string; authenticity: string; provenanceNote: string };
+    assert.equal(record.provider, 'jellyfin');
+    assert.equal(record.authenticity, 'user_supplied');
+    assert.match(record.provenanceNote, /Physical release unverified/);
+    assert.equal(engine.store.isApproved(record.id), false);
+    assert.equal(engine.store.selected(movieId, 'front')?.id, approved.id);
+    assert.equal(engine.store.selected(movieId, 'front')?.pinned, true);
+    assert.equal(upstream.state.imageRequests, 1);
+  } finally { await engine.close(); await upstream.close(); await rm(root, { recursive: true, force: true }); }
+});

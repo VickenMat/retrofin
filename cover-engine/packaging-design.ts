@@ -256,21 +256,9 @@ function credits(meta: NormalizedMediaMetadata) {
   return [cast, [director, writers.length ? `Written by ${writers.join(' and ')}` : ''].filter(Boolean).join('   •   '), (meta.studios ?? []).slice(0, 3).join('   •   ')].filter(Boolean);
 }
 
-function technical(meta: NormalizedMediaMetadata) {
-  const titleFacts = [meta.identity.year?.toString(), meta.runtimeMinutes ? `${meta.runtimeMinutes} min` : undefined,
+function titleFacts(meta: NormalizedMediaMetadata) {
+  return [meta.identity.year?.toString(), meta.runtimeMinutes ? `${meta.runtimeMinutes} min` : undefined,
     meta.contentRating].filter(Boolean).join('  •  ');
-  const resolution = meta.resolution;
-  const language = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
-  const names = (codes: string[]) => [...new Set(codes)].slice(0, 4).map(code => {
-    try { return /^[a-z]{2,3}$/i.test(code) ? language.of(code.toLowerCase()) ?? code : code; } catch { return code; }
-  });
-  const audio = names((meta.audioTracks ?? []).flatMap(track => track.language ?? []));
-  const subtitles = names(meta.subtitleLanguages ?? []);
-  const channels = [...new Set((meta.audioTracks ?? []).flatMap(track => track.channels && /^\d{1,2}(\.\d)?$/.test(track.channels) ? [track.channels] : []))];
-  const specs = (meta.identity.versionCount ?? 1) > 1 ? [] : [resolution ? `${(resolution.width / resolution.height).toFixed(2)}:1 picture` : '',
-    audio.length ? `${audio.join(', ')} audio${channels.length === 1 ? ` (${channels[0]} channels)` : ''}` : '',
-    subtitles.length ? `Subtitles: ${subtitles.join(', ')}` : ''].filter(Boolean);
-  return { titleFacts, specs };
 }
 
 const layouts = {
@@ -348,15 +336,10 @@ export async function printBack(meta: NormalizedMediaMetadata, art: GenerationAr
   for (const [index, line] of creditsList.entries()) {
     lettering += type(line, margin, creditTop + 25 + index * 31, displaySize(line, width, index ? 27 : 32), fg, condensed, index ? '' : bold);
   }
-  const facts = technical(meta);
-  if (facts.titleFacts || facts.specs.length) {
+  const facts = titleFacts(meta);
+  if (facts) {
     lettering += rule(margin, footerTop - 13, width, accent, 2);
-    if (facts.titleFacts) lettering += type(facts.titleFacts, margin, footerTop + 20, displaySize(facts.titleFacts, width, 28), fg, condensed, bold);
-    if (facts.specs.length) {
-      const details = footerTop + (facts.titleFacts ? 56 : 20);
-      lettering += type('DIGITAL SOURCE', margin, details, 20, accent, condensed, bold);
-      lettering += paragraph(facts.specs.join('  •  '), margin + 192, details, width - 197, 23, 2, fg, condensed, 1.12).svg;
-    }
+    lettering += type(facts, margin, footerTop + 20, displaySize(facts, width, 28), fg, condensed, bold);
   }
   return compose(w, h, bg, layers, lettering, marks);
 }
@@ -390,6 +373,7 @@ export async function printInsert(meta: NormalizedMediaMetadata, art: Generation
   let lettering = paperTexture(w, h, d.title);
   lettering += rect(32, 32, w - 64, h - 64, 'none', `stroke="${d.muted}" stroke-width="3"`);
   lettering += rect(43, 43, w - 86, h - 86, 'none', `stroke="${d.muted}" stroke-width="1" opacity=".6"`);
+  if (heroH) lettering += rect(margin - 8, stripY - 8, width + 16, heroH + 16, 'none', `stroke="${d.muted}" stroke-width="2"`);
   if (d.logoLight && d.wordmark) lettering += rect(margin, 71, width, 137, d.dark);
   const logo = await wordmarkLayer(d, margin + 35, 82, width - 70, 108);
   if (!logo) lettering += nameplate(d, width - 28, 139, margin + 14, 67, ink, 'collector');

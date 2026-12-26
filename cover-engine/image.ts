@@ -45,9 +45,14 @@ export function estimateCrop(width: number, height: number, format: 'dvd' | 'blu
   return { crop, confidence: 0.4, method: 'proportional_estimate' as const };
 }
 
-export async function detectCrop(data: Buffer, format: 'dvd' | 'bluray' = 'dvd', dimensions?: { width: number; height: number }) {
+export function likelyWrapFormat(width: number, height: number) {
+  const aspect = width / height;
+  return Math.abs(aspect - (2 * 135 + 12) / 171) < Math.abs(aspect - (2 * 129 + 14) / 184) ? 'bluray' : 'dvd';
+}
+
+export async function detectCrop(data: Buffer, format?: 'dvd' | 'bluray', dimensions?: { width: number; height: number }) {
   const meta = dimensions ?? await inspectImage(data);
-  const estimate = estimateCrop(meta.width, meta.height, format);
+  const estimate = estimateCrop(meta.width, meta.height, format ?? likelyWrapFormat(meta.width, meta.height));
   const resized = await sharp(data).resize({ width: Math.min(meta.width, 1024), height: 256, fit: 'fill' })
     .toColourspace('srgb').removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const { width, height, channels } = resized.info;

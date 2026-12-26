@@ -9,7 +9,7 @@ export { preparePackagingDesign, type Composition } from './packaging-design.ts'
 
 const losslessPng = { compressionLevel: 3 };
 
-export const templateVersion = 14;
+export const templateVersion = 15;
 export type TemplateId = 'classic_dvd' | 'modern_bluray' | 'modern_uhd' | 'minimalist' | 'television_season' | 'collectors_edition' | 'vintage_rental' | 'franchise_box';
 type BackLayout = 'retail' | 'panoramic' | 'premium' | 'collector' | 'vintage' | 'ensemble';
 export const templates: Record<TemplateId, { label: string; width: number; height: number; spine: number; ink: string; bg: string; accent: string; layout: BackLayout }> = {
@@ -83,10 +83,15 @@ async function renderFront(meta: NormalizedMediaMetadata, artwork: GenerationArt
 }
 async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, t: typeof templates[TemplateId], discNumber: number, design: PackagingDesign) {
   const size = 1000;
-  const source = artwork.disc ?? design.images[0] ?? artwork.poster ?? artwork.season;
-  const base = source ? await imageLayer(source, size, size, 'cover') : await sharp({ create: { width: size, height: size, channels: 4, background: t.bg } }).png(losslessPng).toBuffer();
+  const source = design.images[0] ?? artwork.poster ?? artwork.season;
+  const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 440 a60 60 0 1 1 0 120 a60 60 0 1 1 0 -120" fill="white" fill-rule="evenodd"/>');
+  const base = sharp({ create: { width: size, height: size, channels: 4, background: t.bg } });
+  if (artwork.disc) {
+    const label = await sharp(artwork.disc).rotate().resize(size, size, { fit: 'contain', background: '#0000' }).png(losslessPng).toBuffer();
+    return sharp(label).composite([{ input: mask, blend: 'dest-in' }]).png(losslessPng).toBuffer();
+  }
   const title = lines(meta.identity.title, 23, 2);
-  let body = `<defs><linearGradient id="ink" x2="0" y2="1"><stop offset=".48" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".75" stop-color="${t.bg}" stop-opacity=".96"/></linearGradient></defs>
+  let body = `<defs><linearGradient id="ink" x1="0" x2="0" y1="0" y2="100%"><stop offset=".36" stop-color="${t.bg}" stop-opacity="0"/><stop offset=".65" stop-color="${t.bg}" stop-opacity="1"/></linearGradient></defs>
     <circle cx="500" cy="500" r="480" fill="url(#ink)" stroke="${t.accent}" stroke-width="8"/>
     <circle cx="500" cy="500" r="468" fill="none" stroke="${design.accent}" stroke-width="2" opacity=".6"/>
     <circle cx="500" cy="500" r="86" fill="none" stroke="${design.accent}" stroke-width="2" opacity=".8"/>
@@ -97,8 +102,9 @@ async function renderDisc(meta: NormalizedMediaMetadata, artwork: GenerationArtw
   if (!logo) body += title.map((line, i) => text(500, 710 + i * 50, line, 42, t.ink, 'text-anchor="middle" font-weight="700"')).join('');
   const detail = [meta.identity.year, meta.discCount ? `DISC ${String(discNumber).padStart(2, '0')}` : undefined].filter(Boolean).join(' · ');
   if (detail) body += text(500, 814, detail, 25, t.accent, 'text-anchor="middle" letter-spacing="3"');
-  const composed = await sharp(base).composite([{ input: svg(size, size, body), left: 0, top: 0 }, ...(logo ? [logo] : [])]).png(losslessPng).toBuffer();
-  const mask = svg(size, size, '<path d="M500 20 a480 480 0 1 0 0 960 a480 480 0 1 0 0 -960 M500 440 a60 60 0 1 1 0 120 a60 60 0 1 1 0 -120" fill="white" fill-rule="evenodd"/>');
+  const hero = source ? await imageLayer(source, size, 610, 'cover') : undefined;
+  const composed = await base.composite([...(hero ? [{ input: hero, left: 0, top: 0 }] : []),
+    { input: svg(size, size, body), left: 0, top: 0 }, ...(logo ? [logo] : [])]).png(losslessPng).toBuffer();
   return sharp(composed).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png(losslessPng).toBuffer();
 }
 export async function renderSurface(meta: NormalizedMediaMetadata, artwork: GenerationArtwork, template: TemplateId,
