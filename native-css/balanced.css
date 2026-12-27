@@ -1,13 +1,7 @@
 /* The complete themes already use these defaults. */
 :root {
-  --rf-motion: 200ms;
-  --rf-rise: 11px;
-  --rf-depth: 10px;
-  --rf-tilt: -12deg;
-  --rf-pitch: -3deg;
-  --rf-roll: -1deg;
-  --rf-lifted-shell: "";
-  --rf-lifted-mode: preserve-3d;
-  --rf-hover-film: var(--rf-sleeve-sheen);
+  --rf-motion: 180ms;
+  --rf-rise: 9px;
+  --rf-roll: -.55deg;
   --rf-inspection-spin: running;
 }

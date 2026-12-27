@@ -2,7 +2,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
-const version='1.0.0-rc.2';
+const version='1.0.0-rc.3';
 const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');

@@ -287,7 +287,13 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     --rf-detail-width: calc(var(--rf-detail-column) * 100%);
     --rf-logo-block: clamp(3.3rem,6.6vw,6.6rem);
     --rf-genres-start: clamp(1.65rem,3.25vw,3.25rem);
-    & .detailRibbon { padding-block-start: clamp(1.9rem,2.45vw,2.65rem); }
+    & .detailRibbon { padding-block-start: calc(var(--rf-genres-start) + 1.15rem); }
+    & .detailRibbon .nameContainer {
+      display: grid;
+      align-items: center;
+      inline-size: 100%;
+      min-block-size: var(--rf-logo-block);
+    }
     & > .detailLogo {
       inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
       inset-inline-end: auto;
@@ -296,11 +302,13 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       block-size: var(--rf-logo-block);
       background-size: contain;
       background-position: left center;
+      visibility: hidden;
     }
     /* Jellyfin 12.1 removes lazy-hidden only after the background preloader
-       succeeds. Leave the heading visible for a missing, pending or failed URL. */
+       succeeds. Keep a shared title slot and switch both surfaces on that
+       same state. A missing, pending or failed URL keeps the text heading. */
     &:has(> .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"]) {
-      & .detailRibbon { padding-block-start: calc(var(--rf-logo-block) + clamp(1.6rem,2.35vw,2.3rem)); }
+      & > .detailLogo { visibility: visible; }
       & .detailRibbon h1.itemName {
         position: absolute;
         inline-size: 1px;
@@ -319,7 +327,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       overflow: visible;
       text-wrap: balance;
       overflow-wrap: anywhere;
-      font-size: clamp(2.15rem,4.05vw,4.7rem);
+      font-size: clamp(1.85rem,3.4vw,3.65rem);
       font-weight: 800;
       line-height: 1.04;
       letter-spacing: -.043em;
@@ -400,6 +408,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       padding-block-start: .5rem;
       min-block-size: 2lh;
       line-height: 1.22;
+      text-wrap: pretty;
       font-size: clamp(.82rem,.98vw,1rem);
       font-weight: 650;
     }

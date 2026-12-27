@@ -48,7 +48,7 @@
   --rf-sleeve-light: #e7eef043;
   --rf-material-foil: none;
   --rf-case-latch: radial-gradient(ellipse 80% 8% at 86% 51%,var(--rf-case-seam) 37%,transparent 84%);
-  --rf-case-frame: clamp(.115rem,.20vw,.22rem);
+  --rf-case-frame: clamp(.105rem,.18vw,.19rem);
   --rf-case-shoulder: clamp(.46rem,.66vw,.73rem);
   --rf-format-mark: "DVD VIDEO";
   --rf-case-edge: clamp(.23rem,.41vw,.52rem);
@@ -58,16 +58,12 @@
   --rf-caption-font: clamp(.7rem,.88vw,.86rem);
   --rf-caption-secondary: block;
   --rf-category-width: clamp(8.25rem,13.2vw,15rem);
-  --rf-rise: 11px;
-  --rf-tilt: -12deg;
-  --rf-pitch: -3deg;
-  --rf-roll: -1deg;
-  --rf-depth: 10px;
-  --rf-motion: 200ms;
+  --rf-rise: 9px;
+  --rf-roll: -.55deg;
+  --rf-motion: 180ms;
   --rf-glare: .26;
   --rf-disc-scale: .889;
   --rf-disc-duration: 500ms;
   --rf-contact: 0 .20rem .21rem -.12rem #05090edc;
-  --rf-hover-shadow: .32rem .63rem .84rem -.25rem #020609ce;
   --rf-detail-gutter: clamp(1rem,6vw,8rem);
 }

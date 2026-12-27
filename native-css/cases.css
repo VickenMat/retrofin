@@ -10,19 +10,13 @@
   contain: style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
-  --rf-case-transform: none;
   --rf-shelf-surfaces: none;
-  --rf-sleeve-layer: none;
-  --rf-sleeve-finish: none;
-  --rf-resting-depth: calc(var(--rf-case-edge) * .65) 1px 0 -1px var(--rf-plastic-edge);
+  --rf-resting-depth: calc(var(--rf-case-edge) * .60) 1px 0 -1px var(--rf-plastic-edge),
+    calc(var(--rf-case-edge) * .35) 1px 0 -1px var(--rf-plastic-light);
   --rf-shell-face: linear-gradient(142deg,var(--rf-plastic-light),var(--rf-plastic) 19% 88%,var(--rf-plastic-side));
   --rf-shell-return: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 14%,
     var(--rf-plastic) 33%,var(--rf-case-seam) 50% 56%,var(--rf-plastic-edge) 60%,var(--rf-plastic-side));
   --rf-shell-cap: linear-gradient(180deg,var(--rf-plastic-side),var(--rf-plastic-light) 43%,var(--rf-plastic) 69%,var(--rf-case-seam));
-  --rf-sleeve-sheen: linear-gradient(112deg,
-    color-mix(in srgb,var(--rf-sleeve-light) calc(var(--rf-glare) * 100%),transparent),transparent 27% 91%,
-    color-mix(in srgb,#efeef328 calc(var(--rf-glare) * 100%),transparent));
-
   & > .cardBox > .cardScalable {
     position: relative;
     box-sizing: border-box;
@@ -32,9 +26,7 @@
     border-radius: var(--rf-case-radius);
     background: var(--rf-material-foil),var(--rf-shell-face);
     box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-resting-depth),var(--rf-contact);
-    transform: var(--rf-case-transform,none);
     transform-origin: 50% 77%;
-    transform-style: var(--rf-shell-mode,flat);
   }
   & .cardScalable > .cardPadder::after {
     position: absolute;
@@ -68,13 +60,6 @@
   & .cardScalable > .cardContent {
     outline: 1px solid #08090a7a;
     outline-offset: -1px;
-  }
-  & .cardScalable > .cardContent::after {
-    content: var(--rf-sleeve-layer);
-    position: absolute;
-    inset: 0;
-    background: var(--rf-sleeve-finish);
-    pointer-events: none;
   }
   & .cardOverlayContainer {
     background: transparent;
@@ -119,68 +104,35 @@
   @media (hover:hover) and (pointer:fine) {
     &:hover { z-index: 3; }
   }
-  @media (prefers-reduced-motion:no-preference) {
-    & .cardScalable {
+}
+
+/* A shelf selection moves one already-painted face. The molded edge and
+   contact shadow move with it; hover does not create or repaint a wall. */
+@media (prefers-reduced-motion:no-preference) {
+  :where(
+    :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage)
+      .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard),
+    #indexPage .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"])
+  ) {
+    & > .cardBox > .cardScalable {
       transition: transform var(--rf-motion) cubic-bezier(.22,.65,.28,1);
     }
-    &:focus-within {
-      --rf-case-transform: var(--rf-shelf-lift);
-      --rf-shelf-surfaces: var(--rf-lifted-shell,"");
-      --rf-sleeve-layer: var(--rf-lifted-shell,"");
-      --rf-sleeve-finish: var(--rf-hover-film,var(--rf-sleeve-sheen));
-      --rf-shell-mode: var(--rf-lifted-mode,preserve-3d);
+    /* Resolve the resting and active transforms directly on the native face.
+       Keep this scoped to browsing cards so the Details hinge stays separate. */
+    &:not(:focus-within) > .cardBox > .cardScalable {
+      transform: none !important;
+    }
+    &:focus-within > .cardBox > .cardScalable {
+      transform: translateY(calc(-1 * var(--rf-rise))) rotate(var(--rf-roll)) !important;
     }
     @media (hover:hover) and (pointer:fine) {
-      &:hover {
-        --rf-case-transform: var(--rf-shelf-lift);
-        --rf-shelf-surfaces: var(--rf-lifted-shell,"");
-        --rf-sleeve-layer: var(--rf-lifted-shell,"");
-        --rf-sleeve-finish: var(--rf-hover-film,var(--rf-sleeve-sheen));
-        --rf-shell-mode: var(--rf-lifted-mode,preserve-3d);
+      &:hover > .cardBox > .cardScalable {
+        transform: translateY(calc(-1 * var(--rf-rise))) rotate(var(--rf-roll)) !important;
       }
-    }
-    &:is(:hover,:focus-within) > .cardBox > .cardScalable {
-      box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-hover-shadow);
-      --rf-side-inset: .35px;
-      --rf-cap-inset: .35px;
-      --rf-side-width: calc(100% * var(--rf-case-thickness));
-      --rf-side-transform: rotateY(90deg);
-      --rf-side-clip: none;
-      --rf-cap-height: calc(100% * var(--rf-case-thickness) / var(--rf-face-ratio));
-      --rf-cap-transform: rotateX(90deg);
-    }
-  }
-}
-/* Borrow the native image padder for a lower wall only on the moving case. */
-@media (prefers-reduced-motion:no-preference) {
-  :where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard) {
-    &:focus-within, &:hover {
-      & .cardScalable > .cardPadder {
-        position: relative;
-        transform-style: var(--rf-shell-mode,flat);
-      }
-      & .cardScalable > .cardPadder::before {
-        content: var(--rf-floor-plane,none);
-        position: absolute;
-        inset: calc(100% - var(--rf-case-joint)) .35px auto;
-        height: var(--rf-cap-height);
-        border-radius: 0 0 var(--rf-cap-rounding) var(--rf-cap-rounding);
-        background: var(--rf-shell-cap);
-        pointer-events: none;
-        transform-origin: center top;
-        transform: rotateX(-90deg);
-      }
-    }
-    &:focus-within { --rf-floor-plane: var(--rf-lifted-shell,""); }
-    @media (hover:hover) and (pointer:fine) {
-      &:hover { --rf-floor-plane: var(--rf-lifted-shell,""); }
     }
   }
 }
 
-:root {
-  --rf-shelf-lift: translateY(calc(-1 * var(--rf-rise))) perspective(650px) translateZ(var(--rf-depth)) rotateX(var(--rf-pitch)) rotateY(var(--rf-tilt)) rotateZ(var(--rf-roll));
-}
 :where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Series"],[data-type="BoxSet"]) {
   --rf-case-thickness: .17;
   --rf-case-edge: .62rem;

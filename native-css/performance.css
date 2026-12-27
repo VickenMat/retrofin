@@ -1,14 +1,7 @@
-/* Keep physical silhouettes and the 200 ms lift with less surface work. */
+/* Keep physical silhouettes and the 180 ms lift with less surface work. */
 :root {
   --rf-rise: 6px;
-  --rf-depth: 0px;
-  --rf-tilt: -5deg;
-  --rf-pitch: -2deg;
-  --rf-roll: 0deg;
-  --rf-lifted-shell: none;
-  --rf-lifted-mode: flat;
-  --rf-hover-film: none;
-  --rf-hover-shadow: var(--rf-contact);
+  --rf-roll: -.4deg;
   --rf-shelf-shadow: none;
   --rf-shelf-grain: none;
   --rf-shelf-pattern: none;

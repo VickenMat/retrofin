@@ -17,12 +17,12 @@
     & .cardOverlayContainer::after, & .cardContent::before {
       content: "";
       position: absolute;
-      inset: 36% auto auto calc(100% - var(--rf-hand-width) * .31);
+      inset: 36% auto auto calc(100% - var(--rf-hand-width) * .24);
       width: var(--rf-hand-width);
-      aspect-ratio: 510 / 324;
+      aspect-ratio: 448 / 224;
       background: var(--rf-grip-art) center / contain no-repeat;
       pointer-events: none;
-      transform-origin: 30% 38%;
+      transform-origin: 24% 64%;
       animation: var(--rf-hand-motion);
     }
     & .cardOverlayContainer::after {

@@ -30,16 +30,7 @@
   }
 }
 html:has(.selectionCommandsPanel:not(.hide,[hidden])) .card:has(.chkItemSelect) {
-  --rf-case-transform: none;
-  --rf-shelf-surfaces: none;
-  --rf-sleeve-layer: none;
-  --rf-shell-mode: flat;
-  --rf-floor-plane: none;
-  --rf-side-width: var(--rf-case-edge);
-  --rf-side-transform: none;
-  --rf-cap-height: 3px;
-  --rf-cap-transform: none;
-  & .cardScalable { transition: none; box-shadow: var(--rf-contact); outline: none; }
+  & .cardScalable { transform: none !important; transition: none; outline: none; }
   & :is(.cardBox,.cardScalable,.cardText) { background-color: transparent; }
   & .itemSelectionPanel { border: 0; background: transparent; }
   & .chkItemSelect { accent-color: #ffe081; }

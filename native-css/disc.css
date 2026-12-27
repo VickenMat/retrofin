@@ -269,7 +269,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     aspect-ratio: 1;
     visibility: var(--rf-optical-visibility,visible);
     border-radius: 50%;
-    /* The static CE-24 texture already has an alpha bore. An annular
+    /* The static CE-25 texture already has an alpha bore. An annular
        fallback remains visible if the host cannot deliver the texture. */
     background:
       var(--rf-disc-image,url("rf-asset:optical-silver")) center / contain no-repeat,

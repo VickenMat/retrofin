@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 135 190" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="ink" x2=".92" y2="1">
+      <stop stop-color="#354e57"/>
+      <stop offset=".52" stop-color="#202b33"/>
+      <stop offset="1" stop-color="#111a20"/>
+    </linearGradient>
+    <pattern id="perforations" width="8" height="14" patternUnits="userSpaceOnUse">
+      <rect x="1" y="3" width="4" height="5" rx="1" fill="#c5ac74" opacity=".35"/>
+    </pattern>
+  </defs>
+  <rect width="135" height="190" rx="3" fill="url(#ink)"/>
+  <rect x="4" y="4" width="127" height="182" rx="2" fill="none" stroke="#a69367" stroke-opacity=".68"/>
+  <path d="M13 35h109v69H13z" fill="#142027" stroke="#94815a" stroke-width=".8"/>
+  <path d="M14 36h9v67h-9zm98 0h9v67h-9z" fill="url(#perforations)"/>
+  <g fill="none" stroke="#c9b486" stroke-width="1.15">
+    <circle cx="67.5" cy="70" r="25"/>
+    <circle cx="67.5" cy="70" r="20" opacity=".5"/>
+    <circle cx="67.5" cy="70" r="4"/>
+    <path d="M67.5 47v9m0 28v9M44 70h9m29 0h9"/>
+  </g>
+  <g fill="#ead7a9" font-family="sans-serif" text-anchor="middle">
+    <text x="67.5" y="21" font-weight="700" font-size="10" letter-spacing="2.1">RETROFIN</text>
+    <text x="67.5" y="121" font-weight="700" font-size="6" letter-spacing="1.25">THE VIDEO COLLECTION</text>
+    <text x="67.5" y="135" font-size="4.6" letter-spacing="1.2">VIEWING COPY</text>
+  </g>
+  <path d="M20 146h95m-95 3h95m-95 22h95" stroke="#a69367" stroke-opacity=".52" stroke-width=".7"/>
+  <path d="M24 156h25v9H24zm44 0h43v9H68z" fill="none" stroke="#a89368" stroke-opacity=".62" stroke-width=".8"/>
+  <path d="M75 158v5m4-5v5m3-5v5m6-5v5m4-5v5m7-5v5m4-5v5" stroke="#a89368" stroke-width=".65"/>
+</svg>
