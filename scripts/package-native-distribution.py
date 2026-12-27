@@ -4,17 +4,15 @@ import argparse
 from hashlib import sha256
 from pathlib import Path
 import re
+from subprocess import check_output
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = (
-    "ACCESSIBILITY.md",
-    "NATIVE_CSS.md",
-    "LIVE_PSI_RELEASE_CANDIDATE.md",
-    "PERFORMANCE.md",
-    "RC2_STATIC_ASSETS.md",
-    "REAL_LIBRARY_TRIAL.md",
-)
+COMMON_DOCS = ("ACCESSIBILITY.md", "NATIVE_CSS.md")
+CANDIDATE_DOCS = {
+    "1.0.0-rc.2": ("LIVE_PSI_RELEASE_CANDIDATE.md", "PERFORMANCE.md", "RC2_STATIC_ASSETS.md", "REAL_LIBRARY_TRIAL.md"),
+    "1.0.0-rc.3": ("LIVE_OMEGA_RELEASE_CANDIDATE.md", "RC3_STATIC_ASSETS.md"),
+}
 STATIC_ASSET = re.compile(r"assets/[a-z-]+\.(?:svg|webp)")
 IMAGE_DATA = re.compile(r"data:image/(?:svg\+xml|webp);base64,[a-z0-9+/=]+", re.I)
 
@@ -35,7 +33,7 @@ def check_css(contents, version, packaged_assets=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", choices=("1.0.0-rc.2",))
+    parser.add_argument("version", choices=CANDIDATE_DOCS)
     args = parser.parse_args()
     version = args.version
     build = ROOT / "dist" / "retrofin-css" / f"v{version}"
@@ -55,11 +53,16 @@ def main():
             contents = (build / filename).read_bytes()
             check_css(contents, version)
             files[filename] = contents
-    for name in DOCS:
-        files[f"docs/{name}"] = (ROOT / "docs" / name).read_bytes()
-    files["native-css/assets/CE-24-STATIC-HANDOFF.md"] = (
-        ROOT / "native-css" / "assets" / "CE-24-STATIC-HANDOFF.md"
-    ).read_bytes()
+    for name in (*COMMON_DOCS, *CANDIDATE_DOCS[version]):
+        path = f"docs/{name}"
+        if version == "1.0.0-rc.2" and name == "NATIVE_CSS.md":
+            # Keep the RC2 install guide pinned to its own stylesheet.
+            files[path] = check_output(["git", "show", f"42c2d194a28520111af6142eca6e03b17eb2fe37:{path}"], cwd=ROOT)
+        else:
+            files[path] = (ROOT / path).read_bytes()
+    if version == "1.0.0-rc.2":
+        handoff = "native-css/assets/CE-24-STATIC-HANDOFF.md"
+        files[handoff] = (ROOT / handoff).read_bytes()
     files["SHA256SUMS"] = "".join(
         f"{sha256(contents).hexdigest()}  {path}\n" for path, contents in sorted(files.items())
     ).encode()

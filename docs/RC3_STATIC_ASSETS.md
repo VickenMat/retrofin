@@ -13,4 +13,4 @@ The files below are byte-for-byte static copies from the frozen Cover Engine com
 
 The optional hand uses the matched front and rear view boxes from the same pose. Jellyfin still provides the hit targets, focus and click actions. The default theme does not request either hand asset. The exact comparison image was unavailable in the Omega attachment. The written palette, cuff and grip direction guided the comparison.
 
-The other room, interface, liner and optical assets retain the provenance recorded for RC2. Original room sources are under `public/art/`. Baseline and Cinematic artwork use generic decoration without fake film credits. [Earlier public artwork inventory](RC2_STATIC_ASSETS.md)
+The other room, interface, liner and optical assets retain the provenance recorded for RC2. Original room sources are under `public/art/`. Baseline and Cinematic artwork use generic decoration without fake film credits. [Earlier public artwork inventory](https://github.com/VickenMat/retrofin/blob/42c2d194a28520111af6142eca6e03b17eb2fe37/docs/RC2_STATIC_ASSETS.md)
