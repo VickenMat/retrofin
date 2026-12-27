@@ -89,9 +89,19 @@ The mixed-media fixture verified the native album, playlist and Live TV channel 
 
 The CE-25 front and rear hand layers share the same measured anchor and box at the grip pose. Two eight-gesture runs clocked about 617–624 ms of browser style work with the hand and 65–72 ms with Balanced alone. Their p95 frame intervals were 16.7–16.8 ms. Both leave pointer hit testing to Jellyfin and suppress their animation during native selection and reduced motion. The exact approved reference image was unavailable for comparison.
 
-## Soak verification
+## Two-hour native soak
 
-The first soak recorded 461 inspections on the exact RC3 CSS. A 15-minute system sleep began during the next Details inspection and triggered one harness timeout on wake. The runtime counter included that gap. A fresh uninterrupted two-hour run is in progress.
+The first attempt recorded 461 inspections before a 15-minute system sleep interrupted the next Details inspection. The second run provides the uninterrupted measurement below.
+
+The isolated large fixture completed **120 minutes 2.5 seconds** using the exact pasteable Video Store CSS. Chrome recorded **577** complete inspections, **192** pagination exercises, **193** searches, **192** selection exercises, **192** native menus and **115** carousel movements. It recorded **0** interaction recoveries and **0** running theme animations in inactive pages. The fixture returned the same stylesheet bytes at the beginning and end. The macOS power log recorded no sleep or wake events during this run.
+
+Forced-collection JavaScript heap measured **15.7 MiB** at Home before the run, **31.3–40.4 MiB** during the browsing loop and **26.0 MiB** after the final return to Home. These readings describe the browser JavaScript heap. Across the continuous run, sample-window p95 frame intervals ranged from **16.8–33.4 ms**. The single longest observed interval was **566.7 ms** across loading, navigation and interaction. The matched scroll windows above provide the controlled comparison.
+
+Shipping pasteable CSS SHA-256
+
+```text
+2f558ee3c55525abf0cca85c740771a2f3c4c654fddeef756217fe0d681ee3f3
+```
 
 ## Development checks
 
@@ -104,7 +114,7 @@ The full suite finished with 112 passing tests. The frozen Cover Engine watcher 
 | CSS-only installation | Pass | One static import or one embedded asset bundle per complete theme |
 | Runtime dependencies | Pass | Jellyfin Web and theme assets |
 | Overall performance | Fail | Matched warm fixture and Details frames reach the target. Real Movies cached parity remains inconsistent, and two navigation medians exceed the 10% overhead limit. |
-| Two-hour exact-build soak | Pending verification | The first run was interrupted by system sleep. A fresh run is in progress. |
+| Two-hour exact-build soak | Pass | Verified shipping CSS SHA, 0 interaction recoveries, 0 running theme animations on inactive pages. |
 | Visual approval | Pending owner approval | Video Store and Home Cinema on native Jellyfin; exact optional hand reference unavailable |
 | Physical packaging and animated inspection | Pass | Seven material presets, native turn, hinge, disc lift, rotation and closing |
 | Free rotation and persistent touch controls | CSS architectural limitation | The current Jellyfin DOM exposes hover and focus for the predefined inspection. It supplies neither a drag angle nor a persistent case-open control. |
