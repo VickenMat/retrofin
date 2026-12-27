@@ -307,16 +307,23 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     /* Jellyfin 12.1 removes lazy-hidden only after the background preloader
        succeeds. Keep a shared title slot and switch both surfaces on that
        same state. A missing, pending or failed URL keeps the text heading. */
-    &:has(> .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"]) {
-      & > .detailLogo { visibility: visible; }
-      & .detailRibbon h1.itemName {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
+    &:has(> .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"]) > .detailLogo {
+      visibility: visible;
+      opacity: 1;
+      animation: none;
+    }
+    /* Native Web may render a separate, human-readable original title after
+       the primary heading. Prefer it in the text slot when both are present.
+       The accessible native heading and original title stay in the DOM. */
+    & .nameContainer:has(> .originalTitle:not(.hide,[hidden],:empty)) > h1.withOriginalTitle,
+    &:has(> .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"])
+      .nameContainer > :is(h1.itemName,.itemName.originalTitle) {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     & .detailPagePrimaryContent { position: static; }
     & .detailSection { display: flex; flex-direction: column; }

@@ -1,6 +1,8 @@
 /* Use the original category artwork by library type and keep the actual names,
    including custom names. The card and its native link share the same title. */
 #indexPage .card[data-type="CollectionFolder"] {
+  /* Native library thumbnails are landscape and may have a baked-in name. */
+  --rf-face-ratio: .5625;
   &[data-collectiontype="movies"] { --rf-collection-cover: var(--rf-category-movies); }
   &[data-collectiontype="tvshows"] { --rf-collection-cover: var(--rf-category-shows); }
   &[data-collectiontype="boxsets"] { --rf-collection-cover: var(--rf-category-collections); }
@@ -10,7 +12,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: var(--rf-collection-cover,none) center / cover no-repeat;
+    background: var(--rf-collection-cover,none) center top / cover no-repeat;
     pointer-events: none;
   }
   & .cardText-first,
@@ -91,6 +93,7 @@
 
   &:has(> .emby-scroller > .scrollSlider > .card[data-type="CollectionFolder"]) {
     --rf-rail-width: var(--rf-category-width);
+    --rf-rail-ratio: .5625;
     --rf-case-cap: clamp(1.35rem,2vw,1.95rem);
   }
   &:has(> .emby-scroller > .scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard):not([data-type="CollectionFolder"])) {
