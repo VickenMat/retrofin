@@ -8,9 +8,10 @@ import sharp from 'sharp';
 const origin = process.env.RETROFIN_NATIVE_ORIGIN ?? 'http://127.0.0.1:5186';
 assert.ok(['http://127.0.0.1:5186','http://127.0.0.1:5188'].includes(origin));
 const mode = process.env.RETROFIN_XI_PLAYBACK ?? 'psi';
-const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${mode==='psi'?'psi':mode==='chi'?'chi':mode==='phi'?'phi':mode==='upsilon'?'upsilon':mode==='tau'?'tau':mode==='sigma'?'sigma':mode==='rho'?'rho':mode==='pi'?'pi':mode==='omicron'?'omicron':'xi'}/private`;
+const milestones = ['omega','psi','chi','phi','upsilon','tau','sigma','rho','pi','omicron'];
+const output = process.env.RETROFIN_XI_EVIDENCE ?? `test-artifacts/live-${milestones.includes(mode) ? mode : 'xi'}/private`;
 const engine = process.env.RETROFIN_BROWSER ?? 'chrome';
-const marker = {psi:'v1.0.0-rc.2',chi:'v1.0.0-rc.1',phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
+const marker = {omega:'v1.0.0-rc.3',psi:'v1.0.0-rc.2',chi:'v1.0.0-rc.1',phi:'v0.10.0',upsilon:'v0.9.0',tau:'v0.8.0',sigma:'v0.7.0',rho:'v0.6.0',pi:'v0.5.0',stock:'',nu:'v0.2.0',xi:'v0.3.0',omicron:'v0.4.1','omicron-original':'v0.4.0'}[mode];
 const browserType = {chrome:chromium,firefox,webkit}[engine];
 assert.ok(marker !== undefined && browserType);
 const expectedFixture = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -33,10 +34,11 @@ await mkdir(output,{recursive:true,mode:0o700});
 const browser = await browserType.launch(engine === 'chrome' ? {channel:'chrome',args: imported?.startsWith('https:') ? [] : [
   '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
 ]} : {});
-const context = await browser.newContext({viewport:{width:1600,height:900},recordVideo:{dir:join(output,'raw'),size:{width:1280,height:720}}});
+const recordVideo = process.env.RETROFIN_NATIVE_PLAYBACK_RECORD === '0' ? undefined : {dir:join(output,'raw'),size:{width:1280,height:720}};
+const context = await browser.newContext({viewport:{width:1600,height:900},recordVideo});
 await context.route(url=>url.origin!==origin&&url.origin!==(imported?new URL(imported).origin:origin),route=>route.abort());
 const page = await context.newPage();
-page.setDefaultTimeout(10000);
+page.setDefaultTimeout(Number(process.env.RETROFIN_NATIVE_TIMEOUT ?? 10000));
 const controls = page.locator('#videoOsdPage');
 const video = page.locator('.videoPlayerContainer video');
 const dialog = page.locator('.actionSheet:visible,.dialog:visible,[role="dialog"]:visible').first();
@@ -55,6 +57,9 @@ async function openTitle(item) {
   await page.locator('#itemDetailPage:visible').waitFor();
 }
 async function recordFrame(tag) {
+  // Native playback can decode its first frame before Jellyfin mounts the OSD.
+  if (!(await controls.count())) await showControls();
+  await controls.waitFor({state:'attached'});
   const source = await video.evaluate(node=>{
     const canvas = document.createElement('canvas');
     canvas.width = 320;
@@ -66,10 +71,13 @@ async function recordFrame(tag) {
       return {x,y,color:[...context.getImageData(Math.floor(x*320),Math.floor(y*180),1,1).data].slice(0,3)};
     });
     const osd = document.getElementById('videoOsdPage');
-    return {time:node.currentTime,decoded:[node.videoWidth,node.videoHeight],frames:node.getVideoPlaybackQuality().totalVideoFrames,dropped:node.getVideoPlaybackQuality().droppedVideoFrames,
+    const quality = node.getVideoPlaybackQuality?.();
+    return {time:node.currentTime,decoded:[node.videoWidth,node.videoHeight],frames:quality?.totalVideoFrames ?? null,dropped:quality?.droppedVideoFrames ?? null,
       background:getComputedStyle(osd).backgroundImage,playerBackground:getComputedStyle(node.parentElement).backgroundImage,points};
   });
-  assert.ok(source.frames > 0 && source.decoded[0] > 0, 'Jellyfin must decode real video frames.');
+  // Some WebKit builds render the fixture while reporting zero quality counters.
+  const distinct = new Set(source.points.map(point => point.color.join(',')));
+  assert.ok(source.decoded[0] > 0 && source.time > 0 && distinct.size >= 4, 'Jellyfin must decode real video frames.');
   const buffer = await save(tag);
   const {data,info} = await sharp(buffer).removeAlpha().raw().toBuffer({resolveWithObject:true});
   const matching = source.points.filter(({x,y,color})=>{
@@ -132,7 +140,7 @@ try {
     await mute.click();
     const volume = controls.locator('.osdVolumeSlider:visible');
     let volumeChanged = false;
-    if (['stock','chi','psi'].includes(mode)) {
+    if (['stock','chi','psi','omega'].includes(mode)) {
       const beforeVolume = await video.evaluate(node => node.volume);
       const bounds = await volume.boundingBox();
       assert.ok(bounds, 'Jellyfin must expose the volume slider in this desktop fixture.');
@@ -196,7 +204,7 @@ try {
       await dialog.waitFor();
       assert.match(await dialog.innerText(),/English|Spanish/i);
       await save('audio');
-      if (['stock','psi'].includes(mode)) {
+      if (['stock','psi','omega'].includes(mode)) {
         const track = name => dialog.getByRole('button',{name,exact:false}).first();
         const trackState = name => track(name).evaluate(node => ({
           selected:node.getAttribute('aria-selected'),
@@ -270,7 +278,7 @@ try {
     await backToDetails();
     report.movie.returned=true;
     await openTitle('Harbor Studio');
-    if (['stock','chi','psi'].includes(mode)) {
+    if (['stock','chi','psi','omega'].includes(mode)) {
       // Play the first season's real episode queue. The fixture contains two
       // clips in this season so Jellyfin can surface its next-track action.
       const series = page.locator('#itemDetailPage:visible');
@@ -290,7 +298,7 @@ try {
     const episode = await recordFrame('episode-playing');
     assert.ok(episode.matchedPixels >= 4 && episode.osdBackground === 'transparent');
     report.episode = {firstDecoded:episodeFirstDecoded,active:episode};
-    if (['stock','chi','psi'].includes(mode)) {
+    if (['stock','chi','psi','omega'].includes(mode)) {
       await showControls();
       const next = controls.locator('.btnNextTrack:visible');
       await next.waitFor();

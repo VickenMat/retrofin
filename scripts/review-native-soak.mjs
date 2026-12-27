@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {appendFile, mkdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {chromium} from '@playwright/test';
 import {loginNativeFixture} from './native-review-login.mjs';
 
-const origin = 'http://127.0.0.1:5186';
+const origin = process.env.RETROFIN_NATIVE_ORIGIN ?? 'http://127.0.0.1:5186';
+assert.match(origin, /^http:\/\/127\.0\.0\.1:(?:5186|5193)$/);
 const output = process.env.RETROFIN_PSI_EVIDENCE ?? 'test-artifacts/live-psi/private/soak';
 const requestedSeconds = Number(process.env.RETROFIN_PSI_SOAK_SECONDS ?? 7200);
 const expectedServer = process.env.RETROFIN_XI_FIXTURE_SERVER;
@@ -12,7 +14,9 @@ assert.ok(expectedServer && Number.isInteger(requestedSeconds) && requestedSecon
 const info = await fetch(origin + '/System/Info/Public', {redirect: 'error'}).then(response => response.json());
 assert.equal(info.ServerName ?? info.serverName, expectedServer);
 const stylesheet = await fetch(origin + '/Branding/Css.css', {redirect: 'error'}).then(response => response.text());
-assert.match(stylesheet, /RetroFin CSS v1\.0\.0-rc\.2/);
+const version = process.env.RETROFIN_NATIVE_VERSION ?? '1.0.0-rc.2';
+assert.ok(stylesheet.startsWith('/*! RetroFin CSS v' + version + '.'));
+const stylesheetSha256 = createHash('sha256').update(stylesheet).digest('hex');
 await mkdir(output, {recursive: true, mode: 0o700});
 
 const browser = await chromium.launch({channel: 'chrome', args: [
@@ -223,7 +227,9 @@ try {
   await home();
   await sample('final',true);
   const elapsedSeconds=elapsed()/1000;
-  const summary={requestedSeconds,elapsedSeconds,chrome:browser.version(),errors,counters,
+  const finalStylesheet = await fetch(origin + '/Branding/Css.css', {redirect:'error'}).then(response => response.text());
+  assert.equal(finalStylesheet, stylesheet, 'The installed CSS changed during the soak.');
+  const summary={requestedSeconds,elapsedSeconds,stylesheetSha256,chrome:browser.version(),errors,counters,
     first:observations[0],last:observations.at(-1),
     peak:{heap:Math.max(...observations.map(row=>row.selected.JSHeapUsedSize)),
       layers:Math.max(observedActiveLayers,...observations.map(row=>row.layers)),
