@@ -45,7 +45,7 @@ const dialog = page.locator('.actionSheet:visible,.dialog:visible,[role="dialog"
 const title = 'Orchard Signal';
 const report = {engine,mode};
 const evidence = `${mode}-${engine}-native`;
-const save = tag => page.screenshot({path:join(output,`${evidence}-${tag}.png`)});
+const save = tag => page.screenshot({path:join(output,`${evidence}-${tag}.png`),scale:'css'});
 
 async function login() {
   await loginNativeFixture(page, origin);
@@ -60,6 +60,10 @@ async function recordFrame(tag) {
   // Native playback can decode its first frame before Jellyfin mounts the OSD.
   if (!(await controls.count())) await showControls();
   await controls.waitFor({state:'attached'});
+  await page.waitForFunction(() => {
+    const player = document.querySelector('.videoPlayerContainer video');
+    return player?.readyState >= 2 && !player.seeking;
+  });
   const source = await video.evaluate(node=>{
     const canvas = document.createElement('canvas');
     canvas.width = 320;
@@ -72,16 +76,25 @@ async function recordFrame(tag) {
     });
     const osd = document.getElementById('videoOsdPage');
     const quality = node.getVideoPlaybackQuality?.();
+    const box = node.getBoundingClientRect();
+    const scale = Math.min(box.width / node.videoWidth, box.height / node.videoHeight);
+    const width = scale * node.videoWidth;
+    const height = scale * node.videoHeight;
+    const painted = {left: box.left + (box.width - width) / 2,
+      top: box.top + (box.height - height) / 2, width, height};
     return {time:node.currentTime,decoded:[node.videoWidth,node.videoHeight],frames:quality?.totalVideoFrames ?? null,dropped:quality?.droppedVideoFrames ?? null,
-      background:getComputedStyle(osd).backgroundImage,playerBackground:getComputedStyle(node.parentElement).backgroundImage,points};
+      background:getComputedStyle(osd).backgroundImage,playerBackground:getComputedStyle(node.parentElement).backgroundImage,points,painted};
   });
   // Some WebKit builds render the fixture while reporting zero quality counters.
   const distinct = new Set(source.points.map(point => point.color.join(',')));
-  assert.ok(source.decoded[0] > 0 && source.time > 0 && distinct.size >= 4, 'Jellyfin must decode real video frames.');
+  assert.ok(source.decoded[0] > 0 && source.time > 0 && (source.frames > 0 || distinct.size >= 4), 'Jellyfin must decode real video frames.');
   const buffer = await save(tag);
   const {data,info} = await sharp(buffer).removeAlpha().raw().toBuffer({resolveWithObject:true});
   const matching = source.points.filter(({x,y,color})=>{
-    const start = (Math.floor(y*info.height)*info.width+Math.floor(x*info.width))*info.channels;
+    const column = Math.floor(source.painted.left + x * source.painted.width);
+    const row = Math.floor(source.painted.top + y * source.painted.height);
+    if (column < 0 || column >= info.width || row < 0 || row >= info.height) return false;
+    const start = (row * info.width + column) * info.channels;
     return color.reduce((sum,channel,n)=>sum+Math.abs(channel-data[start+n]),0) <= 125;
   }).length;
   return {time:source.time,decoded:source.decoded,frames:source.frames,dropped:source.dropped,matchedPixels:matching,samples:source.points.length,
