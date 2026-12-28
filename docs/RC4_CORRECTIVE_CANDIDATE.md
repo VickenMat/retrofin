@@ -4,11 +4,26 @@ RetroFin remains a Jellyfin Web Custom CSS theme. RC4 is a corrective feature-br
 
 ## Installation and rollback
 
-Use the files in `distribution/v1.0.0-rc.4/` at the immutable distribution commit, or paste the contents of `video-store.min.css` from the offline ZIP into **Settings → Display → Custom CSS**. The offline bundle contains the decorative assets. Balanced is the default.
+For Video Store Balanced, paste this exact import into **Settings → Display → Custom CSS**, save and reload.
+
+```css
+@import url("https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/video-store.css");
+```
+
+The same style is available as `video-store.min.css` in the offline ZIP. Paste the entire file for an installation with embedded theme assets.
+
+| Configuration | Pinned stylesheet |
+| --- | --- |
+| Home Cinema Light | [Replace the theme import](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/home-cinema-light.css) |
+| Home Cinema Dark | [Replace the theme import](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/home-cinema-dark.css) |
+| Performance | [Append the preset](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/performance.css) |
+| Cinematic | [Append the preset](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/cinematic.css) |
+| Cartoon hand | [Append the optional preset](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/hand-grab.css) |
+| Custom category art | [Append the optional preset](https://cdn.jsdelivr.net/gh/VickenMat/retrofin@dd6cc14fa99347a0062b98e262ed94c7bea12f3d/distribution/v1.0.0-rc.4/category-art.css) |
 
 To opt into another configuration, append the matching preset after the theme. Use `performance.css` for lighter presentation, `cinematic.css` for richer interior materials, `hand-grab.css` for the split-layer cartoon hand, or `category-art.css` for the four supported native library tile types. The Home Cinema Light and Dark themes each use a single import. Offline users can append the corresponding `.min.css` files. Categories follow the native library type. The native image stays beneath the decorative overlay and is visible if a decorative image fails to load. Captions, navigation, permissions and metadata remain Jellyfin's.
 
-Before changing personal CSS, save the current CSS and the **Disable server-provided custom CSS** setting. Restore both and reload to roll back. Details inspection uses a hover-capable pointer over the case or keyboard focus on the existing Details actions. Reduced motion retains the static poses. Coarse-pointer layouts retain a native cover. Precision drag, persistent touch opening and automatic per-title disc or booklet imagery need state or data unavailable to CSS.
+Before changing personal CSS, save the current CSS and the **Disable server-provided custom CSS** setting. Restore both and reload to roll back. Details inspection uses the native desktop portrait wrapper and a playable Details action strip. Routes with the native Shuffle action retain closed packaging, so series and season actions that address a queue keep their native keyboard and touch behavior. Episode thumbnails retain their landscape proportions. A hover-capable pointer over the case or keyboard focus on the Details actions starts inspection. Reduced motion retains the static poses. Coarse-pointer layouts retain a native cover. Precision drag, persistent touch opening and automatic per-title disc or booklet imagery need state or data unavailable to CSS.
 
 ## RC3 Balanced and Performance declaration audit
 
@@ -46,7 +61,7 @@ Production evidence remains private. Use the worktree's ignored `test-artifacts/
 
 ### Public HTTPS Movies measurements
 
-The browser ran the same 500 px wheel path three times per preset in one warmed native Chrome context. The order alternated. The scenario used the existing 774-film scope, a 1600 × 900 viewport, the exact RC3 and this candidate's pasteable CSS, and a **365 GET** stop. No artwork transfer was recorded during the matched warm scrolls.
+The browser ran the same 500 px wheel path three times per preset in one warmed native Chrome context. The order alternated. The scenario used the existing 774-film scope, a 1600 × 900 viewport, the exact RC3 and a candidate build with the same Movies rules, and a **365 GET** stop. No artwork transfer was recorded during the matched warm scrolls.
 
 | Variant | Frame p95 / p99 | Median style recalculation | Median renderer CPU time | Median / p95 observed ready poster |
 | --- | ---: | ---: | ---: | ---: |
@@ -63,4 +78,20 @@ On the first stock traversal, 20 of 52 observed poster intersections reached the
 
 This stock run establishes that some artwork delay occurs before the theme can paint it. It does not establish the same cause for all blurred Shows posters. The separate cold-variant, Shows and LAN comparisons remain open. An observed network response interval includes the NAS, proxy and transit. It cannot assign time separately to them without a comparable authorized route or server timing.
 
-The exact pinned RC3 hosted stylesheet loaded in a scoped production Chrome context, with all five requested decorative assets returning HTTP 200 and no observed CSP violation. RC4's pasteable bytes were independently rendered against the same production titles. The native recommendation response and section were present in both scoped titles. The owner's actual Firefox profile and its installed preferences are a separate verification gate.
+The exact pinned RC3 hosted stylesheet loaded in a scoped production Chrome context, with all five requested decorative assets returning HTTP 200 and no observed CSP violation. RC4's pasteable bytes were independently rendered against the same production titles. The native recommendation response and section were present in both scoped titles. The corrected pasteable CSS also completed the turn, hinge, lift, spin and reverse sequence on one production movie in a separate Firefox browser context. The exact CDN-pinned RC4 also completed the sequence in scoped production Chrome and Firefox sessions. The disc rendered 53 and 47 distinct spin samples respectively before the closing sequence returned the case to rest. The optional hand loaded both CE-25 assets and ran both animations on the native Movies card. Their widths matched at 69.6 px in the captured grip. All 47 pinned files matched committed bytes, declared content types and relative asset references. The owner's actual Firefox profile and its installed preferences are a separate verification gate.
+
+### Automated regression checks
+
+All 112 unit tests passed. The production build, TypeScript checks and native CSS compilation passed. Chrome, Firefox and WebKit verified the case sequence, category overlay, season layout and landscape episode artwork in isolated Jellyfin. The mixed-library fixture confirmed native album, playlist and Live TV channel navigation. Real TV coverage remains pending. Filename-like episode titles are native metadata issues and stay visible as supplied by Jellyfin.
+
+### Acceptance decision
+
+| Severity | Open item |
+| --- | --- |
+| High | Exact installation and controls in the owner's dedicated non-admin browser profile. |
+| High | Both production Shows pages, populated Collections and Live TV, and installed personal CSS parity. |
+| High | Reproducible within-10% Details and Movies/Shows navigation, plus matched uncached artwork results. |
+| Medium | Direct LAN and sustained memory measurement are still open. |
+| Cosmetic | Owner sign-off on optional cartoon-hand appearance. |
+
+RC4 is suitable for scoped review in personal Display CSS. Production acceptance and public v1.0 remain open.
