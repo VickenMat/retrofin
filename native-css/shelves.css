@@ -7,6 +7,15 @@
   &[data-collectiontype="tvshows"] { --rf-collection-cover: var(--rf-category-shows); }
   &[data-collectiontype="boxsets"] { --rf-collection-cover: var(--rf-category-collections); }
   &[data-collectiontype="livetv"] { --rf-collection-cover: var(--rf-category-live); }
+  &[data-collectiontype] .cardContent::after {
+    content: var(--rf-category-art-layer,none);
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    background: var(--rf-collection-cover,none) center / cover no-repeat;
+    pointer-events: none;
+  }
   &[data-collectiontype] .cardScalable:not(:has(.cardImageContainer:not(.lazy-hidden,.hide,[hidden])[style*="background-image"],img.cardImage[src]:not(.lazy-hidden,.hide,[hidden]))) .cardContent::before {
     content: "";
     position: absolute;

@@ -188,6 +188,20 @@ html:has(:is(.page:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#bo
     outline: 2px solid var(--rf-accent);
     outline-offset: 2px;
   }
+  & :is(.page:not(.hide),.MuiMenu-paper) :is(.countIndicator,.unplayedCountIndicator) {
+    background: var(--rf-accent);
+    color: var(--rf-accent-ink);
+    font-variant-numeric: tabular-nums;
+  }
+  & .page:not(.hide) .playedIndicator:not(.unplayedCountIndicator) {
+    background: var(--rf-counter-low);
+    color: var(--rf-ink);
+    border: 1px solid var(--rf-counter-edge);
+  }
+  & .page:not(.hide) :is(.itemProgressBarForeground,.backgroundProgress > div) {
+    background: var(--rf-accent);
+  }
+  & .page:not(.hide) :is(.MuiCircularProgress-root,.mdl-spinner__layer) { color: var(--rf-accent); }
   & .userPreferencesPage:not(.hide) :is(.selectContainer,.inputContainer) { max-inline-size: 52rem; }
   & .userPreferencesPage:not(.hide) :is(.emby-input,.emby-select) { border-radius: .22rem; }
 }
@@ -244,4 +258,24 @@ html:has(#searchPage:not(.hide,[hidden],[aria-hidden="true"])) header.MuiAppBar-
 @media (max-width:42rem) {
   :root { --rf-gutter: .78rem; --rf-caption-size: 2.65rem; --rf-ceiling-height: clamp(2.65rem,8vw,4rem); }
   :where(#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage) { --rf-room-top: 6rem; }
+}
+
+/* Channel art, guide positions and program times stay in their native boxes. */
+:where(#liveTvPage,#liveTvSuggestedPage,#indexPage) {
+  & .card:is([data-type="TvChannel"],[data-type="Channel"],[data-type="Program"]) {
+    & .cardScalable { border: 1px solid var(--rf-counter-edge); border-radius: .32rem; }
+    & :is(.cardPadder,.cardDefaultText) { background-color: var(--rf-counter-low); color: var(--rf-ink); }
+  }
+  & :is(a[href^="#/livetv"],.guideProgramName,.channelName):focus-visible {
+    outline: 2px solid var(--rf-accent);
+    outline-offset: -2px;
+  }
+}
+:where(#liveTvPage,#liveTvSuggestedPage) :is(.emby-tab-button,.guideChannelHeaderCell):not(.emby-tab-button-active) {
+  background-color: var(--rf-counter-low);
+  color: var(--rf-ink);
+}
+:where(#liveTvPage,#liveTvSuggestedPage) .emby-tab-button-active {
+  background-color: var(--rf-accent);
+  color: var(--rf-accent-ink);
 }

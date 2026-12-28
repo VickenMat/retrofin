@@ -9,7 +9,7 @@ const themes = ['video-store','home-cinema-light','home-cinema-dark'];
 const presets = [
   'case-dvd','case-blu-ray','case-uhd','case-steelbook','case-clear','case-collector','case-vhs',
   'inspection-full','inspection-classic','inspection-reduced','inspection-static','inspection-turn',
-  'inspection-menu-focus','hand-grab','eco','balanced','ultra','performance','cinematic',
+  'inspection-menu-focus','category-art','hand-grab','eco','balanced','ultra','performance','cinematic',
 ];
 const assets = new Set();
 await mkdir(new URL('assets/',destination),{recursive:true});

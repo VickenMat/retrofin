@@ -1,0 +1,5 @@
+/* This optional layer follows the native library type and click target.
+   The native image remains painted beneath it when a decorative image fails. */
+#indexPage .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"]) {
+  --rf-category-art-layer: "";
+}

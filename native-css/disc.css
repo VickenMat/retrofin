@@ -21,9 +21,10 @@
 
 /* Jellyfin's playable portrait hero has no interactive element of its own.
    The picture column and the existing keyboard-visible actions are the triggers. */
-html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .btnPlay:not(.hide)):not(:has(.mainDetailButtons .btnShuffle:not(.hide))):has(.detailImageContainer.hide-mobile .portraitCard) {
+html.layout-desktop #itemDetailPage:not(.hide,[hidden],[aria-hidden="true"]):has(.mainDetailButtons .btnPlay:not(.hide,[hidden],[aria-hidden="true"])):not(:has(.mainDetailButtons .btnShuffle:not(.hide,[hidden],[aria-hidden="true"]))):has(.detailImageContainer.hide-mobile .portraitCard) {
   --rf-hero-face: clamp(8.8rem,18.8vw,21.25rem);
   --rf-detail-width: calc(var(--rf-detail-column) * 100%);
+  --rf-detail-percent-gutter: calc(2 * var(--rf-detail-gutter) * var(--rf-detail-column));
   --rf-case-open: 0;
   --rf-hero-clearance: clamp(1.8rem,3.5vw,3.6rem);
   --rf-spin-state: paused;
@@ -36,7 +37,7 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     align-self: start;
     padding-block-end: 1.75rem;
   }
-  & .detailImageContainer.hide-mobile:has(.portraitCard)::after {
+  & .detailImageContainer.hide-mobile::after {
     content: "";
     position: absolute;
     inset: auto 6% .20rem;
@@ -58,6 +59,8 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     --rf-lid-depth: calc(var(--rf-shell-depth) * var(--rf-lid-fraction,.48));
     --rf-sleeve-depth: calc(var(--rf-shell-depth) * var(--rf-return-depth,.51));
     --rf-tour-progress: calc(var(--rf-use-tour,1) * var(--rf-case-open));
+    --rf-interior-visibility: var(--rf-inspection-visible,hidden);
+    --rf-interior-delay: var(--rf-inspection-delay,max(2250ms,calc(1000ms + var(--rf-disc-duration,500ms))));
     --rf-tour-rotation: clamp(0,calc(var(--rf-tour-progress) / .615385),1);
     --rf-tour-opening: clamp(0,calc((var(--rf-tour-progress) - .615385) / .384615),1);
     --rf-case-progress: max(calc((1 - var(--rf-use-tour,1)) * var(--rf-case-open)),var(--rf-tour-opening));
@@ -267,7 +270,6 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
     left: calc((1 - var(--rf-disc-scale)) * 50%);
     width: calc(100% * var(--rf-disc-scale));
     aspect-ratio: 1;
-    visibility: var(--rf-optical-visibility,visible);
     border-radius: 50%;
     /* The static CE-25 texture already has an alpha bore. An annular
        fallback remains visible if the host cannot deliver the texture. */
@@ -283,14 +285,33 @@ html.layout-desktop #itemDetailPage:not(.hide,[hidden]):has(.mainDetailButtons .
       calc(var(--rf-disc-ease) * -5.5%)
       calc(var(--rf-disc-ease) * var(--rf-hero-face) * .059);
   }
+  /* The closed shelf has its own rim. Paint the rear, tray, leaflet
+     and optical layer only while inspecting. Keep them visible until the
+     reverse timeline settles, including on Gecko pseudo-elements. */
+  & .detailImageContainer.hide-mobile .portraitCard::before,
+  & .detailImageContainer.hide-mobile .portraitCard .cardPadder::before,
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before,
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox::after {
+    visibility: var(--rf-interior-visibility);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: visibility 0s linear var(--rf-interior-delay);
+    }
+  }
+  & .detailImageContainer.hide-mobile .portraitCard > .cardBox::before {
+    visibility: var(--rf-optical-visibility,var(--rf-interior-visibility));
+  }
   &:has(.mainDetailButtons :focus-visible) .detailImageContainer.hide-mobile {
+    --rf-inspection-visible: visible;
+    --rf-inspection-delay: 0s;
     --rf-tour-curve: linear;
     --rf-case-open: var(--rf-inspection-open,1);
     --rf-spin-state: var(--rf-inspection-spin,running);
     --rf-case-turn: var(--rf-inspection-turn,0);
   }
-  @media (hover: hover) and (pointer: fine) {
+  @media (any-hover: hover) and (any-pointer: fine) {
     & .detailImageContainer.hide-mobile:hover {
+      --rf-inspection-visible: visible;
+      --rf-inspection-delay: 0s;
       --rf-tour-curve: linear;
       --rf-case-open: var(--rf-inspection-open,1);
       --rf-spin-state: var(--rf-inspection-spin,running);

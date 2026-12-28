@@ -1,0 +1,2 @@
+/*! RetroFin CSS v1.0.0-rc.4. Paste into Jellyfin Custom CSS. */
+#indexPage .card[data-type=CollectionFolder]:is([data-collectiontype=movies],[data-collectiontype=tvshows],[data-collectiontype=boxsets],[data-collectiontype=livetv]){--rf-category-art-layer: ""}

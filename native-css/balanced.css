@@ -1,6 +1,6 @@
 /* The complete themes already use these defaults. */
 :root {
-  --rf-motion: 180ms;
+  --rf-motion: 160ms;
   --rf-rise: 9px;
   --rf-roll: -.55deg;
   --rf-inspection-spin: running;

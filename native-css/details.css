@@ -21,17 +21,13 @@ html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[
     opacity: 1;
     background:
       linear-gradient(180deg,transparent 49%,#121419aa 83%,#121419 var(--rf-detail-stage)),
-      linear-gradient(90deg,#12141902 9%,#12141916 34%,#12141996 49%,#121419e9 80%,#121419 100%);
+      linear-gradient(90deg,#12141902 9%,#12141916 34%,#121419bf 51%,#121419f5 80%,#121419 100%);
   }
   & .backdropContainer .displayingBackdropImage {
     inset-block-end: auto;
     block-size: var(--rf-detail-stage);
     background-position: left 32%;
     background-size: min(100%,var(--rf-backdrop-width,84rem)) auto;
-    mask-image:
-      linear-gradient(to right,#000 0 min(60%,calc(var(--rf-backdrop-width,80rem) * .77)),transparent min(100%,var(--rf-backdrop-width,80rem))),
-      linear-gradient(180deg,#000 0 61%,#000c 75%,transparent 100%);
-    mask-composite: intersect;
     filter: none;
   }
 }
@@ -272,8 +268,47 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
     max-inline-size: 100%;
   }
   & .nextUpItems > .card[data-type="Episode"] .cardScalable { aspect-ratio: 16 / 9; }
-  & #listChildrenCollapsible .card[data-type="Season"] {
-    inline-size: clamp(7rem,12vw,10rem) !important;
+  & #listChildrenCollapsible .itemsContainer.vertical-wrap:has(> .card[data-type="Season"]):not(:has(> .card:not([data-type="Season"]))) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,8rem),1fr));
+    gap: .55rem clamp(.55rem,1.5vw,1.15rem);
+    max-inline-size: 96rem;
+    padding-inline: 0;
+    & > .card[data-type="Season"] {
+      inline-size: 100% !important;
+      max-inline-size: 11rem;
+      min-inline-size: 0;
+      padding-inline: 0;
+    }
+  }
+  & :is(#childrenCollapsible,#listChildrenCollapsible) .listItem[data-type="Episode"] {
+    gap: clamp(.38rem,1.2vw,.92rem);
+    padding-block: .34rem;
+    line-height: 1.45;
+    min-inline-size: 0;
+    & .listItemImage {
+      inline-size: clamp(5.6rem,16vw,12rem);
+      block-size: auto;
+      aspect-ratio: 16 / 9;
+      flex: none;
+      border-radius: .3rem;
+      background-size: cover;
+    }
+    & .listItemBody { min-inline-size: 0; }
+    & .listItemBodyText {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      color: var(--rf-detail-ink);
+    }
+    & .secondary, & .listItemOverview {
+      color: var(--rf-detail-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    & .listItemButton:focus-visible { outline: 2px solid var(--rf-accent); }
+  }
+  & :is(#childrenCollapsible,#listChildrenCollapsible) .card[data-type="Episode"] {
+    & .cardScalable { aspect-ratio: 16 / 9; }
+    & .cardText { white-space: normal; overflow-wrap: anywhere; }
   }
   & :is(.nextUpItems,#listChildrenCollapsible) .cardText-first { padding-block-start: .4rem; }
   & :is(.nextUpItems,#listChildrenCollapsible) .card > .cardBox { margin-block: .3rem; }
@@ -283,8 +318,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
 /* Lift the native genre links as a group by their navigation target. Their
    DOM and tab order stay intact when optional metadata changes. */
 @media (min-width: 58rem) {
-  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.btnPlay:not(.hide)):not(:has(.btnShuffle:not(.hide))) {
-    --rf-detail-width: calc(var(--rf-detail-column) * 100%);
+  html.layout-desktop #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard) {
     --rf-logo-block: clamp(3.3rem,6.6vw,6.6rem);
     --rf-genres-start: clamp(1.65rem,3.25vw,3.25rem);
     & .detailRibbon { padding-block-start: calc(var(--rf-genres-start) + 1.15rem); }
@@ -295,7 +329,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       min-block-size: var(--rf-logo-block);
     }
     & > .detailLogo {
-      inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
+      inset-inline-start: calc(var(--rf-detail-gutter) + var(--rf-detail-width) + var(--rf-detail-gap) - var(--rf-detail-percent-gutter,0px));
       inset-inline-end: auto;
       inset-block-start: calc(var(--rf-genres-start) + 1.4rem);
       width: min(calc((100% - 2 * var(--rf-detail-gutter)) * .48),32rem);
@@ -367,7 +401,7 @@ html .itemDetailPage .detailPageSecondaryContainer { color: var(--rf-detail-ink)
       position: absolute;
       z-index: 1;
       inset-block-start: var(--rf-genres-start);
-      inset-inline-start: calc(var(--rf-detail-gutter) + (100% - 2 * var(--rf-detail-gutter)) * var(--rf-detail-column) + var(--rf-detail-gap));
+      inset-inline-start: calc(var(--rf-detail-gutter) + var(--rf-detail-width) + var(--rf-detail-gap) - var(--rf-detail-percent-gutter,0px));
       color: var(--rf-detail-label);
       max-inline-size: 43%;
       & .detailsGroupItem { font-size: .87rem; font-weight: 750; letter-spacing: .035em; }

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 250">
+  <defs>
+    <linearGradient id="paper" x2="1" y2=".9">
+      <stop stop-color="#f1e6cd"/><stop offset=".72" stop-color="#e1d4b7"/><stop offset="1" stop-color="#c6b595"/>
+    </linearGradient>
+    <linearGradient id="clip" x2="0" y2="1">
+      <stop stop-color="#62635d"/><stop offset=".23" stop-color="#40423d"/><stop offset="1" stop-color="#21231f"/>
+    </linearGradient>
+    <pattern id="grain" width="13" height="9" patternUnits="userSpaceOnUse">
+      <path d="M1 3h2m6 2h2m-5 4h2m5-7h1" stroke="#433a29" stroke-opacity=".2" stroke-width=".3"/>
+    </pattern>
+    <pattern id="rules" width="52" height="15" patternUnits="userSpaceOnUse">
+      <path d="M0 2h42M0 6h47M0 10h37M0 14h44" stroke="#5b5143" stroke-opacity=".48" stroke-width=".65"/>
+    </pattern>
+  </defs>
+  <path fill="#151513" d="M14 15 168 18 163 239 15 240Z"/>
+  <path fill="#9e8f72" d="M15 12 165 15 161 237 13 237Z"/>
+  <path fill="#d5c6a5" d="M16 9 162 13 160 234 14 234Z"/>
+  <path fill="url(#paper)" d="M12 10 159 9 157 231 12 234Z"/>
+  <path fill="url(#grain)" d="M12 10 159 9 157 231 12 234Z"/>
+  <path fill="#a09578" opacity=".38" d="M12 11 17 10 17 232 12 234Z"/>
+  <path fill="#28394b" d="M25 22h119v30H25z"/>
+  <text x="33" y="37" fill="#f2e7c8" font-family="system-ui,sans-serif" font-size="10" font-weight="700" letter-spacing="1">LINER NOTES</text>
+  <path d="M33 43h62" stroke="#c9a958" stroke-width="1.2"/>
+  <circle cx="129" cy="36" r="10" fill="none" stroke="#dac383" stroke-width="1.2"/>
+  <circle cx="129" cy="36" r="2.2" fill="#dac383"/>
+  <path d="M129 27v4m0 10v4m-9-9h4m10 0h4" stroke="#dac383" stroke-width="1.25"/>
+  <path d="M33 58h108" stroke="#93866b"/>
+  <path d="M33 72h39v2H33zm61 0h36v2H94z" fill="#746551"/>
+  <path fill="url(#rules)" d="M33 81h44v98H33zm61 0h45v98H94z"/>
+  <path d="M85 73v106M33 194h106" stroke="#8f8167" stroke-width=".7" opacity=".62"/>
+  <path fill="#796a53" opacity=".62" d="M33 206h47v1H33zm0 5h32v1H33zm89 0h16v1h-16z"/>
+  <path d="M0 53h20l5 5v11H0zm0 134h21l5 5v10H0z" fill="#1b1a16" opacity=".45"/>
+  <path d="M0 50h23l4 5v9H0zm0 134h24l4 5v9H0z" fill="url(#clip)" stroke="#52544b" stroke-width=".6"/>
+</svg>

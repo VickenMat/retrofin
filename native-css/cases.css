@@ -5,14 +5,15 @@
     .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]):is(.portraitCard,.mixedPortraitCard,.overflowPortraitCard),
   #indexPage .card[data-type="CollectionFolder"]:is([data-collectiontype="movies"],[data-collectiontype="tvshows"],[data-collectiontype="boxsets"],[data-collectiontype="livetv"]),
   :is(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"]:is(.squareCard,.overflowSquareCard),
-  #itemDetailPage:has(.mainDetailButtons .btnPlay:not(.hide)) .detailImageContainer .portraitCard
+  #itemDetailPage .detailImageContainer .portraitCard
 ) {
   contain: style !important;
   position: relative;
   --rf-face-ratio: var(--rf-case-height);
   --rf-shelf-surfaces: none;
-  --rf-resting-depth: calc(var(--rf-case-edge) * .60) 1px 0 -1px var(--rf-plastic-edge),
-    calc(var(--rf-case-edge) * .35) 1px 0 -1px var(--rf-plastic-light);
+  --rf-resting-depth: calc(var(--rf-case-edge) * .38) 1px var(--rf-plastic-light),
+    calc(var(--rf-case-edge) * .68) 2px var(--rf-case-seam),
+    var(--rf-case-edge) 2px var(--rf-plastic-side);
   --rf-shell-face: linear-gradient(142deg,var(--rf-plastic-light),var(--rf-plastic) 19% 88%,var(--rf-plastic-side));
   --rf-shell-return: linear-gradient(90deg,var(--rf-plastic-edge),var(--rf-plastic-light) 14%,
     var(--rf-plastic) 33%,var(--rf-case-seam) 50% 56%,var(--rf-plastic-edge) 60%,var(--rf-plastic-side));
@@ -24,8 +25,10 @@
     overflow: visible;
     border: 1px solid var(--rf-plastic-edge);
     border-radius: var(--rf-case-radius);
-    background: var(--rf-material-foil),var(--rf-shell-face);
-    box-shadow: inset 1px 1px var(--rf-case-bevel),var(--rf-resting-depth),var(--rf-contact);
+    background: var(--rf-material-foil),
+      linear-gradient(180deg,var(--rf-case-bevel) 0 1px,transparent 2px calc(100% - 2px),var(--rf-case-seam) 100%),
+      var(--rf-shell-face);
+    box-shadow: var(--rf-resting-depth),var(--rf-contact);
     transform-origin: 50% 77%;
   }
   & .cardScalable > .cardPadder::after {
@@ -58,7 +61,7 @@
     overflow: hidden;
   }
   & .cardScalable > .cardContent {
-    outline: 1px solid #08090a7a;
+    outline: 1px solid #e7eef029;
     outline-offset: -1px;
   }
   & .cardOverlayContainer {
@@ -133,16 +136,21 @@
   }
 }
 
-:where(#indexPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Series"],[data-type="BoxSet"]) {
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage) .card:is([data-type="Series"],[data-type="BoxSet"]) {
   --rf-case-thickness: .17;
   --rf-case-edge: .62rem;
   --rf-case-radius: .34rem;
-  --rf-case-frame: .32rem;
+  --rf-case-frame: .22rem;
   --rf-case-seam: #2f3739;
 }
 :where(#indexPage,#tvshowsPage,#tvRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="Season"] {
-  --rf-case-thickness: .083;
-  --rf-case-edge: .27rem;
+  --rf-case-thickness: .104;
+  --rf-case-edge: .36rem;
+  --rf-case-frame: .17rem;
+  --rf-plastic: #273443;
+  --rf-plastic-light: #53677b;
+  --rf-case-seam: #131c28;
+  --rf-format-mark: "DVD VIDEO";
 }
 :where(#indexPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage) .card[data-type="MusicAlbum"] {
   --rf-face-ratio: 1;
@@ -162,8 +170,9 @@
 /* Molded multi-disc series and wrapped collection cartons share the shelf
    pitch while their return depth, corner shape and materials stay distinct. */
 .card[data-type="Series"]:is(.portraitCard,.overflowPortraitCard) {
-  --rf-plastic: #1d2227;
-  --rf-plastic-light: #404951;
+  --rf-plastic: #27323c;
+  --rf-plastic-light: #556778;
+  --rf-plastic-edge: #3c4c5c;
   --rf-case-seam: #101418;
 }
 .card[data-type="BoxSet"]:is(.portraitCard,.overflowPortraitCard) {

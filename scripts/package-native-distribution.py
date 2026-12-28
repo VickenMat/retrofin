@@ -12,6 +12,7 @@ COMMON_DOCS = ("ACCESSIBILITY.md", "NATIVE_CSS.md")
 CANDIDATE_DOCS = {
     "1.0.0-rc.2": ("LIVE_PSI_RELEASE_CANDIDATE.md", "PERFORMANCE.md", "RC2_STATIC_ASSETS.md", "REAL_LIBRARY_TRIAL.md"),
     "1.0.0-rc.3": ("LIVE_OMEGA_RELEASE_CANDIDATE.md", "RC3_STATIC_ASSETS.md"),
+    "1.0.0-rc.4": ("RC4_CORRECTIVE_CANDIDATE.md", "RC3_STATIC_ASSETS.md"),
 }
 STATIC_ASSET = re.compile(r"assets/[a-z-]+\.(?:svg|webp)")
 IMAGE_DATA = re.compile(r"data:image/(?:svg\+xml|webp);base64,[a-z0-9+/=]+", re.I)
@@ -53,7 +54,8 @@ def main():
             contents = (build / filename).read_bytes()
             check_css(contents, version)
             files[filename] = contents
-    for name in (*COMMON_DOCS, *CANDIDATE_DOCS[version]):
+    shared_docs = ("ACCESSIBILITY.md",) if version == "1.0.0-rc.4" else COMMON_DOCS
+    for name in (*shared_docs, *CANDIDATE_DOCS[version]):
         path = f"docs/{name}"
         if version == "1.0.0-rc.2" and name == "NATIVE_CSS.md":
             # Keep the RC2 install guide pinned to its own stylesheet.

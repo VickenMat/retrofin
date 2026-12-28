@@ -20,6 +20,8 @@
   --rf-nav-icon: #fff0c4;
   --rf-ceiling-height: clamp(3.45rem,5.8vw,7rem);
   --rf-ceiling-size: max(100%,86rem) auto;
-  --rf-ceiling-wash: linear-gradient(0deg,#25201c31,transparent 29%);
-  --rf-wall-light: linear-gradient(180deg,#ffe1a51b,transparent 88%);
+  /* The ceiling artwork contains the fluorescent spill. The repeating brick
+     stays on the shared backdrop as a single painted layer. */
+  --rf-ceiling-wash: none;
+  --rf-wall-light: none;
 }
