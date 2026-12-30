@@ -3,7 +3,8 @@ import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
 const version='1.0.0-rc.4';
-const output=new URL('../dist/retrofin-css/v'+version+'/',import.meta.url);
+const preview=process.argv.includes('--unification-preview');
+const output=new URL(preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
 const assets=new Map();
@@ -26,7 +27,8 @@ async function raster(name,source,{crop,width,saturation,quality=74}={}){
 const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
   ...['optical-silver','optical-cinema','cinema-booklet'].map(name=>readFile(new URL('../native-css/assets/'+name+'.webp',import.meta.url)).then(bytes=>store(name,'image/webp',bytes))),
-  ...['booklet','rear-sleeve','tray','search-mark','sync-mark','cast-mark','grip-front','grip-rear'].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
+  ...['booklet','rear-sleeve','tray','search-mark','sync-mark','cast-mark','grip-front','grip-rear',
+    ...(preview?['unification-disc','unification-booklet']:[])].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
   raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1280,saturation:.8,quality:78}),
   raster('brick','studio/blue-brick.webp',{width:640,quality:74}),
   raster('carpet','materials/contract-carpet.webp',{width:420}),
@@ -41,8 +43,24 @@ await Promise.all([
   ...[['logo','retrofin'],['logo-ink','retrofin-ink']].map(async ([name,file])=>store(name,'image/svg+xml',await readFile(new URL(`studio/${file}.svg`,art))))
 ]);
 
-const base=await Promise.all(['tokens.css','room.css','interface.css','cases.css','shelves.css','details.css','disc.css','selection.css'].map(read));
+const moduleNames=['tokens.css','room.css','interface.css','cases.css','shelves.css','details.css','disc.css','selection.css'];
+const modules=await Promise.all(moduleNames.map(read));
+function narrowSelector(source, previous, next){
+  if(!source.includes(previous))throw new Error('Experimental selector no longer matches the native module: '+previous);
+  return source.replace(previous,next);
+}
+const optimized=preview?modules.map((source,index)=>{
+  if(moduleNames[index]==='details.css')return narrowSelector(source,'.itemDetailsGroup > :has(a[href^="#/list?"][href*="genreId="])',
+    '.itemDetailsGroup > div:has(> .detailsGroupItem a.button-link[href^="#/list?"][href*="genreId="])');
+  if(moduleNames[index]==='disc.css')return narrowSelector(source,'.cardPadder > * > *',
+    '.cardPadder > :is(.cardImageIcon,.cardDefaultText) > :is(svg,span,i)');
+  return source;
+}):modules;
+const base=preview?[...optimized.map((source,index)=>moduleNames[index]==='disc.css'?narrowSelector(source,
+  ':not(:has(.mainDetailButtons .btnShuffle:not(.hide,[hidden],[aria-hidden="true"])))',''):source),
+  await read('experiments/physical-unification.css')]:modules;
 const inputs=[
+  ...(preview?[['video-store-invalidation-probe',async()=>[...optimized,await read('themes/store.css')].join('\n')]]:[]),
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
   ...['eco','balanced','ultra','performance','cinematic','inspection-turn','inspection-menu-focus','category-art','inspection-classic','inspection-full','inspection-reduced','inspection-static','hand-grab'].map(name=>[name,()=>read(name+'.css')]),
@@ -57,7 +75,7 @@ function embed(source,hosted){
     return `url("${hosted&&!inlineMask?`./assets/${asset.file}`:asset.inline}")`;
   });
 }
-const header=`/*! RetroFin CSS v${version}. Paste into Jellyfin Custom CSS. */\n`;
+const header=preview?'/*! RetroFin development preview. */\n':`/*! RetroFin CSS v${version}. Paste into Jellyfin Custom CSS. */\n`;
 for(const [name,source] of inputs){
   const css=await source();
   const paste=embed(css,false);
