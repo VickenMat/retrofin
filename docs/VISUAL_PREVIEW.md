@@ -1,6 +1,6 @@
 # Video Store development preview
 
-The current development preview uses the lightweight shelf and supports the private spine artwork. [Video Store Preview 2 installation and verification](VISUAL_PREVIEW_2.md)
+The current visual correction restores the complete room and cinematic Details around the lean cases. [Video Store Preview 3](VISUAL_PREVIEW_3.md)
 
 Preview distribution commit `d6edfedb474268c0baaa4a265b09a3599cc5729f`. RC4 is the stable daily-use configuration.
 

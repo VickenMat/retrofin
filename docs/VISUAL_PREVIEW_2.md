@@ -1,5 +1,7 @@
 # Video Store Preview 2 and private packaging
 
+The current visual correction restores the complete room and cinematic Details around the lean cases. [Video Store Preview 3](VISUAL_PREVIEW_3.md)
+
 ## Install in Jellyfin Web
 
 Open your usual Jellyfin Web address and go to **Settings → Display → Custom CSS code**. Save a copy of your current personal CSS and the state of **Disable server-provided custom CSS code**. Use one of these options, save, and reload the same browser profile.

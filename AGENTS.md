@@ -6,6 +6,7 @@
 - Treat all eventual server metadata and artwork as untrusted. Render text as text, never HTML.
 - Do not include copyrighted retail cover scans or real API keys.
 - Respect keyboard use and reduced motion. Animations need a static path.
+- Run `npm run css:verify-visual` when changing the Video Store preview. The staging command enforces the comparison against RC4 for hosted and offline CSS.
 
 ## Development workflow
 
