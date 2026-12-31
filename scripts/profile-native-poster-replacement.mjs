@@ -5,6 +5,8 @@ import postcss from 'postcss';
 // BlurHash canvas. It never contacts Jellyfin or loads real media.
 const pinned = new URL('../distribution/v1.0.0-rc.4/video-store.css', import.meta.url);
 const css = await readFile(pinned, 'utf8');
+const preview = await readFile(new URL('../distribution/visual-preview-1/video-store.offline.css', import.meta.url), 'utf8');
+const minimal = await readFile(new URL('../native-css/experiments/minimal-movie-shelf.css', import.meta.url), 'utf8');
 const map = new Map([
   ['disc-placeholder', s => /\.cardPadder\s*>\s*\*\s*>\s*\*/.test(s)],
   ['details-genre', s => s.includes('.itemDetailsGroup>') && s.includes('genreId') && s.includes(':has(')],
@@ -31,6 +33,11 @@ const altered = (name, selectors) => {
 const variants = [
   { name: 'stock', css: '', dropped: 0 },
   { name: 'rc4', css, dropped: 0 },
+  { name: 'visual-preview', css: preview, dropped: 0 },
+  { name: 'minimal-border', css: minimal + ':root{--rf-minimal-return:none;--rf-minimal-contact:none;--rf-minimal-lift:none}', dropped: 0 },
+  { name: 'minimal-edge', css: minimal + ':root{--rf-minimal-contact:none;--rf-minimal-lift:none}', dropped: 0 },
+  { name: 'minimal-contact', css: minimal + ':root{--rf-minimal-lift:none}', dropped: 0 },
+  { name: 'minimal-shelf', css: minimal, dropped: 0 },
   ...[...map.keys()].map(name => altered(name, [name])),
   altered('art-state', ['details-logo','details-backdrop','cast-art','category-art']),
   altered('details-leaves', ['disc-placeholder','details-genre']),

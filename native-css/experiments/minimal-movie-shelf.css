@@ -1,0 +1,30 @@
+/* Performance specimen for the native Movies portrait grid. The tokens
+   allow the four additions to be timed independently over stock Web. */
+:where(#moviesPage) .card.portraitCard[data-type="Movie"] > .cardBox > .cardScalable {
+  position: relative;
+  border: 1px solid #51595d;
+  border-radius: .37rem;
+  box-shadow: var(--rf-minimal-contact,1px 4px 6px -3px #070910e0);
+}
+:where(#moviesPage) .card.portraitCard[data-type="Movie"] > .cardBox > .cardScalable::before {
+  content: var(--rf-minimal-return,"");
+  position: absolute;
+  inset: 2px -5px 2px auto;
+  width: 6px;
+  border-radius: 0 .26rem .26rem 0;
+  background: linear-gradient(90deg,#68727a 0 15%,#222833 16% 69%,#0d1219 70%);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :where(#moviesPage) .card.portraitCard[data-type="Movie"] > .cardBox > .cardScalable {
+    transition: transform 170ms ease-out;
+  }
+  :where(#moviesPage) .card.portraitCard[data-type="Movie"]:focus-within > .cardBox > .cardScalable {
+    transform: var(--rf-minimal-lift,translateY(-6px) rotate(-.45deg));
+  }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :where(#moviesPage) .card.portraitCard[data-type="Movie"]:hover > .cardBox > .cardScalable {
+    transform: var(--rf-minimal-lift,translateY(-6px) rotate(-.45deg));
+  }
+}
