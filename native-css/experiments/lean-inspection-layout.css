@@ -1,0 +1,106 @@
+/* The native item backdrop and title remain on their existing nodes. The
+   details-only skin shares neither ancestor state nor geometry with shelves. */
+#itemDetailPage {
+  --rf-detail-stage: clamp(25rem,49vw,53rem);
+  --rf-detail-column: .44;
+  --rf-detail-gap: clamp(.8rem,2vw,2.25rem);
+  --rf-detail-ink: #fff4e5;
+  --rf-detail-muted: #dfd7ca;
+  --rf-detail-base: #121419;
+  color: var(--rf-detail-ink);
+  background: var(--rf-detail-base);
+  overflow-x: clip;
+  & > .itemBackdrop {
+    background-position: left 36%;
+    background-attachment: scroll;
+    animation: none;
+  }
+  & > .itemBackdrop[style*="background-image"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg,transparent 30%,#121419),
+      linear-gradient(90deg,#1214191a 15%,#1214199c 54%,#121419ec);
+    pointer-events: none;
+  }
+  & .detailPageWrapperContainer { position: relative; background: transparent; }
+  & .overview { color: var(--rf-detail-ink); max-inline-size: 69ch; line-height: 1.55; }
+  & .tagline { color: var(--rf-detail-muted); }
+  & .mainDetailButtons { gap: .5rem; flex-wrap: wrap; }
+  & .mainDetailButtons .btnPlay { background-color: var(--rf-accent); color: var(--rf-accent-ink); }
+  & .detailButton:focus-visible { outline: 2px solid var(--rf-accent); outline-offset: 2px; }
+  & :is(#peopleHeader,#guestCastHeader,.sectionTitle-cards) {
+    color: var(--rf-accent);
+    font-weight: 780;
+  }
+  & .detailImageContainer.hide-mobile .portraitCard {
+    --rf-disc-image: url("rf-asset:unification-disc");
+    --rf-booklet-image: url("rf-asset:unification-booklet");
+  }
+  & .detailPagePrimaryContainer > .detailRibbon,
+  & .detailPagePrimaryContainer > .detailPagePrimaryContent { min-inline-size: 0; }
+}
+@media (min-width:58rem) {
+  html.layout-desktop #itemDetailPage {
+    & > .itemBackdrop {
+      position: absolute;
+      inset: 0 0 auto;
+      block-size: var(--rf-detail-stage);
+    }
+    & .detailPagePrimaryContainer:has(> .detailImageContainer.hide-mobile .portraitCard) {
+      display: grid;
+      grid-template-columns: minmax(0,var(--rf-detail-width,44%)) minmax(0,1fr);
+      grid-template-areas: "case ribbon" "case info";
+      column-gap: var(--rf-detail-gap);
+      align-items: start;
+      padding: clamp(1.7rem,3.4vw,3.7rem) var(--rf-detail-gutter) 1rem;
+    }
+    & .detailPagePrimaryContainer > .detailImageContainer.hide-mobile {
+      grid-area: case;
+      float: none;
+      width: 100%;
+      min-inline-size: 0;
+      height: auto;
+    }
+    & .detailPagePrimaryContainer > .detailRibbon {
+      grid-area: ribbon;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      margin: 0;
+      height: auto;
+      padding: min(4vw,3.75rem) 0 0;
+      background: transparent;
+    }
+    & .detailPagePrimaryContainer > .detailPagePrimaryContent { grid-area: info; padding: .45rem 0 0; }
+    & .detailRibbon .nameContainer { min-block-size: clamp(2.65rem,5.4vw,5.4rem); align-content: center; }
+    & > .detailLogo {
+      position: absolute;
+      z-index: 2;
+      inset-inline: calc(var(--rf-detail-gutter) + var(--rf-detail-width,44%) + var(--rf-detail-gap) - var(--rf-detail-percent-gutter,0px)) auto;
+      inset-block-start: calc(clamp(1.7rem,3.4vw,3.7rem) + min(4vw,3.75rem));
+      width: min(38%,31rem);
+      height: clamp(2.65rem,5.4vw,5.4rem);
+      background: transparent left center / contain no-repeat;
+      pointer-events: none;
+    }
+    & > .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"] + .detailPageWrapperContainer .nameContainer > :is(h1.itemName,.itemName.originalTitle) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    & .detailRibbon h1.itemName {
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      font-size: clamp(1.85rem,3.4vw,3.65rem);
+      letter-spacing: -.04em;
+      line-height: 1.06;
+    }
+  }
+}
+@media (width < 58rem) {
+  #itemDetailPage > .detailLogo { visibility: hidden; }
+}

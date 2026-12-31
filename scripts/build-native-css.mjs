@@ -3,8 +3,9 @@ import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
 const version='1.0.0-rc.4';
-const preview=process.argv.includes('--unification-preview');
-const output=new URL(preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
+const lean=process.argv.includes('--lean-visual-preview');
+const preview=lean||process.argv.includes('--unification-preview');
+const output=new URL(lean?'../test-artifacts/native-packaging/preview/':preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
 const assets=new Map();
@@ -58,7 +59,7 @@ const optimized=preview?modules.map((source,index)=>{
 }):modules;
 function previewInspection(source){
   const guard=':not(:has(.mainDetailButtons .btnShuffle:not(.hide,[hidden],[aria-hidden="true"])))';
-  return narrowSelector(source,guard,'')
+  const result=narrowSelector(source,guard,'')
     .replace('url("rf-asset:rear-sleeve")','var(--rf-rear-image,url("rf-asset:preview-rear-sleeve"))')
     .replaceAll('--rf-case-open: var(--rf-inspection-open,1);',[
       '--rf-case-open: var(--rf-inspection-open,1);',
@@ -67,14 +68,34 @@ function previewInspection(source){
       '--rf-preview-opening-delay: 380ms;',
       '--rf-preview-resume-delay: 0ms;',
     ].join(' '));
+  if(!lean)return result;
+  return narrowSelector(result,
+    'border-inline: 1px solid var(--rf-plastic-side);\n    background:',
+    'border-inline: 1px solid var(--rf-plastic-side);\n    background: var(--rf-spine-image,none) center / 100% 100% no-repeat,');
 }
-const base=preview?[
+function heroCase(source){
+  const first=source.indexOf(':where(');
+  const body=source.indexOf(') {',first);
+  const end=source.indexOf('/* A shelf selection',body);
+  if(first<0||body<0||end<0)throw new Error('Native case geometry boundary is missing.');
+  return ':where(#itemDetailPage .detailImageContainer .portraitCard'+source.slice(body,end);
+}
+const disc=optimized[moduleNames.indexOf('disc.css')];
+const leanBase=lean?[
+  modules[0],
+  await read('experiments/lean-browsing.css'),
+  heroCase(modules[moduleNames.indexOf('cases.css')]),
+  await read('experiments/lean-inspection-layout.css'),
+  previewInspection(disc),
+  await read('experiments/automatic-inspection.css'),
+]:[];
+const base=lean?[...leanBase,await read('experiments/lean-video-store.css')]:preview?[
   ...optimized.map((source,index)=>moduleNames[index]==='disc.css'?previewInspection(source):source),
   await read('experiments/physical-unification.css'),
   await read('experiments/automatic-inspection.css'),
 ]:modules;
 const inputs=[
-  ...(preview?[['video-store-invalidation-probe',async()=>[...optimized,await read('themes/store.css')].join('\n')]]:[]),
+   ...(lean?[['video-store-lean-bare',async()=>[...leanBase,await read('themes/store.css')].join('\n')]]:preview?[['video-store-invalidation-probe',async()=>[...optimized,await read('themes/store.css')].join('\n')]]:[]),
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
   ...['eco','balanced','ultra','performance','cinematic','inspection-turn','inspection-menu-focus','category-art','inspection-classic','inspection-full','inspection-reduced','inspection-static','hand-grab']

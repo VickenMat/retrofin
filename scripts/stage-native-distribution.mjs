@@ -3,10 +3,11 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const version = process.argv[2];
-const preview = version === '--visual-preview';
+const lean = version === '--visual-preview-2';
+const preview = lean || version === '--visual-preview';
 if (!preview) assert.match(version ?? '', /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/, 'Pass the built CSS version.');
-const source = new URL(preview ? '../test-artifacts/native-unification/preview/' : `../dist/retrofin-css/v${version}/`, import.meta.url);
-const destination = new URL(preview ? '../distribution/visual-preview-1/' : `../distribution/v${version}/`, import.meta.url);
+const source = new URL(lean ? '../test-artifacts/native-packaging/preview/' : preview ? '../test-artifacts/native-unification/preview/' : `../dist/retrofin-css/v${version}/`, import.meta.url);
+const destination = new URL(lean ? '../distribution/visual-preview-2/' : preview ? '../distribution/visual-preview-1/' : `../distribution/v${version}/`, import.meta.url);
 const themes = preview ? ['video-store'] : ['video-store','home-cinema-light','home-cinema-dark'];
 const presets = preview ? ['auto-rotation','performance','hand-grab','category-art'] : [
   'case-dvd','case-blu-ray','case-uhd','case-steelbook','case-clear','case-collector','case-vhs',

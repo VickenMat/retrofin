@@ -1,0 +1,59 @@
+/* Keep geometry local to native cards. The scroller, layout and artwork
+   presentation stay native, including BlurHash and lazy loading. */
+:where(:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage,.pageTabContent)
+  .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"],[data-type="Episode"])
+  > .cardBox > .cardScalable) {
+  position: relative;
+  border: 1px solid #51595d;
+  border-radius: .37rem;
+  box-shadow: 1px 4px 6px -3px #070910e0;
+}
+:where(:is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage,#itemDetailPage,.pageTabContent)
+  .card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"],[data-type="Episode"]))
+  > .cardBox > .cardScalable::before {
+  content: "";
+  position: absolute;
+  inset: 2px -5px 2px auto;
+  width: 6px;
+  border-radius: 0 .26rem .26rem 0;
+  background: linear-gradient(90deg,#68727a 0 15%,#222833 16% 69%,#0d1219 70%);
+  pointer-events: none;
+}
+:where(.card[data-type="Series"],.card[data-type="BoxSet"]) > .cardBox > .cardScalable::before {
+  inset-inline-end: -7px;
+  width: 8px;
+}
+:where(.card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"],[data-type="Episode"])) > .cardBox > .cardScalable {
+  isolation: isolate;
+  overflow: visible;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :where(.card:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"],[data-type="Episode"])) {
+    & > .cardBox > .cardScalable { transition: transform 170ms ease-out; }
+    &:focus-within > .cardBox > .cardScalable { transform: translateY(-6px) rotate(-.45deg); }
+    @media (hover:hover) and (pointer:fine) {
+      &:hover > .cardBox > .cardScalable { transform: translateY(-6px) rotate(-.45deg); }
+    }
+  }
+}
+:where(.card .cardScalable a,.card .cardOverlayButton):focus-visible {
+  outline: 2px solid var(--rf-accent);
+  outline-offset: -3px;
+}
+:where(.page) :is(.countIndicator,.unplayedCountIndicator,.itemProgressBarForeground,.backgroundProgress > div) {
+  background-color: var(--rf-accent);
+  color: var(--rf-accent-ink);
+}
+:where(.page) .playedIndicator:not(.unplayedCountIndicator) {
+  background-color: var(--rf-counter-low);
+  color: var(--rf-ink);
+}
+:where(#liveTvPage,#liveTvSuggestedPage) .card:is([data-type="TvChannel"],[data-type="Channel"],[data-type="Program"]) > .cardBox > .cardScalable {
+  border: 2px solid var(--rf-counter-edge);
+  border-radius: .72rem;
+  background-color: var(--rf-counter-low);
+}
+:where(#liveTvPage,#liveTvSuggestedPage) .emby-tab-button-active {
+  background-color: var(--rf-accent);
+  color: var(--rf-accent-ink);
+}

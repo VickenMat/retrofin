@@ -1,0 +1,12 @@
+/* Restore the counter palette and quiet browse atmosphere in one paint layer.
+   Native scrollers retain their own geometry and overflow. */
+header.MuiAppBar-root {
+  color: var(--rf-header-ink);
+  background: linear-gradient(180deg,var(--rf-header),var(--rf-counter-low));
+  box-shadow: 0 1px var(--rf-counter-trim);
+}
+header.MuiAppBar-root :is(.MuiButton-colorPrimary,.MuiButton-textPrimary) { color: var(--rf-nav-active); }
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) .sectionTitle-cards {
+  color: var(--rf-sign);
+  font-weight: 800;
+}
