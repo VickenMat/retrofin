@@ -1,0 +1,86 @@
+/* TV Web keeps Jellyfin's own focus manager, scroll transforms and actions.
+   Play receives initial focus. Move to a neighbouring action to inspect. */
+html.layout-tv {
+  font-size: clamp(20px,1.21vw,46px);
+  --rf-columns: 6;
+  --rf-shelf-inset: max(5vw,2.8rem);
+  --rf-caption-font: clamp(.92rem,1.44vw,2rem);
+  --rf-caption-size: max(3.75rem,5.5vw);
+  --rf-case-gap: max(1.4vw,.9rem);
+  --rf-category-width: 24vw;
+  --rf-shelf-grain: none;
+  --rf-shelf-pattern: none;
+  --rf-shelf-shadow: none;
+  --rf-beam-shadow: transparent;
+  --rf-detail-gutter: 5vw;
+  --rf-sign-shadow: 0 2px #211809;
+  & .skinHeader:not(.osdHeader) {
+    backdrop-filter: none;
+    padding-inline: max(3vw,env(safe-area-inset-left)) max(3vw,env(safe-area-inset-right));
+    box-sizing: border-box;
+  }
+  & .skinHeader:not(.osdHeader) .headerLeft .pageTitleWithDefaultLogo {
+    background: var(--rf-brand) left center / contain no-repeat;
+    width: 9rem;
+    height: 2.3rem;
+  }
+  & :is(.skinHeader:not(.osdHeader),.mainDetailButtons,.actionSheet,.pageTabContent,.detailPagePrimaryContainer)
+    :is(button:not(.card),a,select,input):focus {
+    outline: max(3px,.21vw) solid #ffda67 !important;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px #101926;
+  }
+  & :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,.libraryPage.noSecondaryNavPage,#searchPage,#itemDetailPage) .card.show-focus:focus {
+    & > .cardBox { transform: none !important; }
+    & > .cardBox > .cardScalable {
+      outline: max(4px,.28vw) solid #ffdf72;
+      outline-offset: 2px;
+      box-shadow: 0 0 0 max(7px,.5vw) #0a1a33;
+    }
+    @media (prefers-reduced-motion:no-preference) {
+      & > .cardBox > .cardScalable { transform: translateY(-.23rem); }
+    }
+  }
+  /* Native TV reserves negative margins for its zoom. Our ring and lift
+     fit inside the rail padding, so the deck can track the case bottom. */
+  & .verticalSection > .emby-scroller.padded-top-focusscale { margin-block: 0; }
+  & .verticalSection > .emby-scroller:has(> .itemsContainer-tv) { scroll-snap-type: none; }
+  & :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,.libraryPage.noSecondaryNavPage) .cardText-secondary { font-size: max(.85rem,1.17vw); }
+  & :is(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,.libraryPage.noSecondaryNavPage) .sectionTitle-cards { font-size: max(1.2rem,1.9vw); }
+  & #itemDetailPage .detailRibbon :is(.itemMiscInfo,.mediaInfoItem),
+  & #itemDetailPage .detailPagePrimaryContent :is(.trackSelections,.overview) { font-size: max(.95rem,1.38vw); }
+  /* A ready logo is display:none in the legacy TV skin. Only promote it
+     when Web has supplied a usable source and swapped out the text heading. */
+  @media (min-width:58rem) {
+    & #itemDetailPage > .detailLogo.lazy-image-fadein-fast:not(.lazy-hidden,.hide,[hidden])[style*="background-image"] {
+      display: block !important;
+      /* TV positions the logo against the page, above the 4.2rem content inset. */
+      position: absolute;
+      inset-block-start: calc(4.2rem + var(--rf-genres-start) + 1.4rem);
+      transform: none;
+      margin: 0;
+    }
+  }
+  /* The native parent link and season subtitle share the logo slot. Keep
+     both usable and suppress just the redundant series wordmark. */
+  & #itemDetailPage:has(.detailImageContainer.hide-mobile .portraitCard):has(.nameContainer > .parentName:not(.hide,[hidden],:empty))
+    > .detailLogo.lazy-image-fadein-fast[style] { display: none !important; }
+  & #itemDetailPage #childrenContent .listItem[data-type="Episode"] .listItemImage {
+    flex: 0 0 36%;
+    width: 36%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    background-size: contain;
+    align-self: center;
+  }
+  & .libraryPage.noSecondaryNavPage > .padded-bottom-page:has(> .itemsContainer-tv > .card:first-child[data-type="BoxSet"]) {
+    padding-inline: 0;
+  }
+  & #itemDetailPage .mainDetailButtons .detailButton { min-inline-size: 2.7rem; min-block-size: 2.7rem; }
+  & #itemDetailPage .detailPagePrimaryContainer > .detailImageContainer.hide-mobile .portraitCard { position: relative; }
+  & #itemDetailPage .detailPagePrimaryContainer:has(.portraitCard) :is(.infoWrapper,.mainDetailButtons) {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    width: 100%;
+  }
+}

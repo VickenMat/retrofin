@@ -3,10 +3,11 @@ import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
 const version='1.0.0-rc.4';
-const restored=process.argv.includes('--restore-visual-preview');
+const television=process.argv.includes('--tv-preview');
+const restored=television||process.argv.includes('--restore-visual-preview');
 const lean=restored||process.argv.includes('--lean-visual-preview');
 const preview=lean||process.argv.includes('--unification-preview');
-const output=new URL(restored?'../test-artifacts/native-restoration/preview/':lean?'../test-artifacts/native-packaging/preview/':preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
+const output=new URL(television?'../test-artifacts/native-tv/build/':restored?'../test-artifacts/native-restoration/preview/':lean?'../test-artifacts/native-packaging/preview/':preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
 const assets=new Map();
@@ -91,16 +92,22 @@ const leanBase=lean?[
   await read('experiments/automatic-inspection.css'),
 ]:[];
 const restoredModules=restored?await readRestoredModules():[];
-async function readRestoredModules(){
-  const room=modules[moduleNames.indexOf('room.css')];
+async function readRestoredModules(tv=false){
+  // TV Collections is an unlabelled library page. Match its own first card
+  // to avoid assigning the shelf layout to other mixed library views.
+  const boxsets='.libraryPage.noSecondaryNavPage:has(> .padded-bottom-page > .itemsContainer-tv > .card:first-child[data-type="BoxSet"])';
+  const includeCollections=source=>tv?source.replaceAll('#boxsetsPage',`:is(#boxsetsPage,${boxsets})`):source;
+  const room=includeCollections(modules[moduleNames.indexOf('room.css')]);
   const counter=modules[moduleNames.indexOf('interface.css')];
   const shelves=modules[moduleNames.indexOf('shelves.css')];
   const details=modules[moduleNames.indexOf('details.css')];
   const browse='#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage';
   const active=':not(.hide,[hidden],[aria-hidden="true"])';
   const shell='> div > main > .skinBody >';
-  const roomRoute=`#reactRoot:has(${shell} :is(${browse})${active},${shell} div > #indexPage${active}) > .backgroundContainer`;
-  const detailRoute=`#reactRoot:has(${shell} #itemDetailPage${active})`;
+  const legacyRoom=tv?`,> .skinBody > :is(#indexPage,${browse})${active},> .skinBody > .libraryPage.noSecondaryNavPage${active} > .padded-bottom-page > .itemsContainer-tv > .card:first-child[data-type="BoxSet"]`:'';
+  const legacyDetails=tv?`,> .skinBody > #itemDetailPage${active}`:'';
+  const roomRoute=`#reactRoot:has(${shell} :is(${browse})${active},${shell} div > #indexPage${active}${legacyRoom}) > .backgroundContainer`;
+  const detailRoute=`#reactRoot:has(${shell} #itemDetailPage${active}${legacyDetails})`;
   const roomScoped=narrowSelector(room,room.slice(room.indexOf('html:has('),room.indexOf(' {',room.indexOf('html:has('))),roomRoute);
   const counterScoped=narrowSelector(counter,counter.slice(counter.indexOf('html:has('),counter.indexOf(' {',counter.indexOf('html:has('))),'html');
   const railStart=shelves.indexOf('.emby-scroller-container:is(');
@@ -143,7 +150,12 @@ async function readRestoredModules(){
     `${detailRoute}:not(:has(> .backgroundContainer.withBackdrop))`);
   detailScoped=narrowSelector(detailScoped,'.itemDetailsGroup > :has(a[href^="#/list?"][href*="genreId="])',
     '.itemDetailsGroup > div:has(> .detailsGroupItem > .focuscontainer-x > span > a.button-link[href^="#/list?"][href*="genreId="])');
-  return [roomScoped,counterScoped,shelvesScoped+geometry,detailScoped];
+  const layout=tv?(shelvesScoped+geometry)
+    .replaceAll('#moviesPage,#tvshowsPage,#boxsetsPage','#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage')
+    .replaceAll('> .padded-bottom-page','> :is(.padded-bottom-page,#moviesTab,#seriesTab)')
+    .replaceAll('.emby-scroller-container:has(',':is(.emby-scroller-container,.verticalSection):has(')
+    :shelvesScoped+geometry;
+  return [roomScoped,counterScoped,includeCollections(layout),detailScoped];
 }
 const restoredBase=restored?[
   modules[0],
@@ -158,7 +170,30 @@ const base=restored?[...restoredBase.slice(0,2),...restoredModules,...restoredBa
   await read('experiments/physical-unification.css'),
   await read('experiments/automatic-inspection.css'),
 ]:modules;
-const inputs=[
+// The TV web client uses the legacy shell and transforms its own scrollSlider.
+// Reuse the full room, deck geometry and inspection without a second renderer.
+function televisionLayout(source){
+  return source
+    .replaceAll('html.layout-desktop #itemDetailPage','html:is(.layout-desktop,.layout-tv) #itemDetailPage')
+    .replaceAll(':has(.mainDetailButtons :focus-visible)',':has(.mainDetailButtons .detailButton:not(.btnPlay):focus)');
+}
+const editions=television?[
+  ['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark'],
+  ['video-store-performance','store','performance'],['video-store-cinematic','store','cinematic'],
+  ['video-store-reduced','store','reduced-motion'],['video-store-hand','store','hand-grab'],
+  ['television','store','television'],['television-lite','store','television','reduced-motion'],
+].map(([name,theme,...options])=>[name,async()=>{
+  const tv=options.includes('television');
+  const core=tv?[...restoredBase.slice(0,2),...await readRestoredModules(true),...restoredBase.slice(2)].map(televisionLayout):base;
+  const parts=[...core,await read('themes/'+theme+'.css'),await read('media-rails.css')];
+  for(const option of options){
+    if(option==='performance')parts.push(':root { --rf-preview-carousel:none; }');
+    if(option==='cinematic')parts.push((await read('cinematic.css')).replace(':root','#itemDetailPage .detailImageContainer.hide-mobile .portraitCard'));
+    else parts.push(await read(option+'.css'));
+  }
+  return parts.join('\n');
+}]):[];
+const inputs=television?[...editions,['hand-grab',()=>read('hand-grab.css')]]:[
   ...(restored?['room','counter','shelves','details'].map((label,index)=>[
     'video-store-through-'+label,async()=>[...restoredBase.slice(0,2),...restoredModules.slice(0,index+1),...restoredBase.slice(2),await read('themes/store.css')].join('\n'),
   ]):[]),

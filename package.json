@@ -18,6 +18,8 @@
     "dev:integration": "node --experimental-strip-types integration/dev.ts",
     "serve:jellyfin": "node --experimental-strip-types integration/serve.ts",
     "css:build": "node scripts/build-native-css.mjs",
+    "css:stage-tv": "node scripts/build-native-css.mjs --tv-preview && node scripts/stage-native-distribution.mjs --tv-preview",
+    "css:verify-tv": "node scripts/verify-native-tv.mjs",
     "css:verify-visual": "node scripts/verify-native-visual.mjs",
     "css:preview": "node --experimental-strip-types scripts/native-preview.mts"
   },

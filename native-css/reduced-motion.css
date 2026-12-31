@@ -1,0 +1,9 @@
+/* Reduced inspection keeps the front and opened poses and removes continuous work. */
+:root { --rf-preview-carousel: none; --rf-disc-animation: none; --rf-inspection-spin: paused; }
+#itemDetailPage .detailImageContainer.hide-mobile,
+#itemDetailPage .detailImageContainer.hide-mobile .portraitCard,
+#itemDetailPage .detailImageContainer.hide-mobile .portraitCard *,
+.page .card > .cardBox > .cardScalable {
+  transition: none !important;
+}
+.page .card[data-type] > .cardBox > .cardScalable { transform: none !important; }

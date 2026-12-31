@@ -1,0 +1,15 @@
+/* Presentation belongs to Jellyfin. A resume rail can contain both posters and
+   episode stills. Size each face by its own native marker, never the first item. */
+#indexPage .scrollSlider > .card:is(.overflowBackdropCard,.overflowSmallBackdropCard,.backdropCard)
+  > .cardBox > .cardScalable {
+  aspect-ratio: 16 / 9;
+  box-shadow: var(--rf-contact);
+}
+#indexPage .scrollSlider > .card:is(.overflowPortraitCard,.portraitCard)
+  > .cardBox > .cardScalable { aspect-ratio: 1 / var(--rf-case-height); }
+#indexPage .scrollSlider > .card:is([data-type="Series"],[data-type="BoxSet"],[data-type="Season"])
+  > .cardBox > .cardScalable::before {
+  width: .52rem;
+  inset-inline-end: -.43rem;
+  background: repeating-linear-gradient(90deg,#697480 0 1px,#252c34 1px 3px,#0d1219 3px 4px);
+}

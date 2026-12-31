@@ -20,12 +20,14 @@ function rail(id, title, items) {
     <div class="emby-scroller"><div class="scrollSlider">${items}</div></div></section>`;
 }
 
-function fixture(view, sheet) {
+function fixture(view, sheet, tv=false) {
   const isDetail = view === 'movie' || view === 'series';
   const isSeries = view === 'series';
   const title = isSeries ? 'Fictional TV series' : 'Fictional feature';
   const row = Array.from({length: 16}, (_, i) => card(view === 'shows' ? 'Series' : 'Movie', 'Fixture '+(i+1))).join('');
-  const home = `<div><section class="page" id="indexPage"><div class="pageTabContent is-active">${rail('home-rail','Recently Added',row)}</div></section></div>`;
+  const resume = tv ? rail('resume','Continue Watching',card('Episode','Episode')
+    .replace('class="cardBox">','class="cardBox"><progress value="1" max="2"></progress>')) : '';
+  const home = `<section class="page" id="indexPage"><div class="pageTabContent is-active">${rail('home-rail','Recently Added',row)}${resume}</div></section>`;
   const grid = `<section class="page" id="${view === 'shows' ? 'tvshowsPage' : 'moviesPage'}">
     <div class="padded-bottom-page"><aside class="alphaPicker-fixed-right"></aside><div class="itemsContainer vertical-wrap">${row}</div></div></section>`;
   const genres = '<div class="itemDetailsGroup"><div><div class="detailsGroupItem"><span class="label">Genres</span><div class="focuscontainer-x"><span><a class="button-link" href="#/list?genreId=fixture">Drama</a></span></div></div></div></div>';
@@ -49,7 +51,12 @@ function fixture(view, sheet) {
         ${rail('similarCollapsible','More Like This',row)}
       </div>
     </div></section>`;
-  return `<!doctype html><html class="layout-desktop"><meta charset="utf-8">
+  const seriesGrid = '<section class="page" id="tvRecommendedPage"><div class="pageTabContent" id="seriesTab"><div class="itemsContainer itemsContainer-tv vertical-wrap">'+card('Series','Show')+'</div></div></section>';
+  const collectionGrid = '<section class="page libraryPage noSecondaryNavPage"><div class="padded-bottom-page"><div class="itemsContainer itemsContainer-tv vertical-wrap">'+card('BoxSet','Set')+'</div></div></section>';
+  const route = isDetail ? details : view==='home' ? home : view==='tv-series' ? seriesGrid : view==='tv-sets' ? collectionGrid : grid;
+  const content = tv ? route.replaceAll('verticalSection emby-scroller-container','verticalSection')
+    : view==='home' ? `<div>${home}</div>` : route;
+  return `<!doctype html><html class="layout-${tv?'tv':'desktop'}"><meta charset="utf-8">
     <style>
       body{margin:0;background:#16191e;font:16px/1.35 system-ui;color:#fff}
       #reactRoot{isolation:isolate}.backgroundContainer,.backdropContainer{position:fixed;inset:0;z-index:-1}
@@ -66,8 +73,8 @@ function fixture(view, sheet) {
       .mainDetailButtons{display:flex}h2{margin:0}
     </style>${sheet}<body><div id="reactRoot"><div class="backgroundContainer${isDetail ? ' withBackdrop' : ''}"></div>
     <div class="backdropContainer">${isDetail ? '<div class="displayingBackdropImage" style="background-image:url(\'/fixture.webp\')"></div>' : ''}</div>
-    <div><header class="MuiAppBar-root"><div class="MuiToolbar-root"><a href="#/home" class="MuiButton-root"><span class="MuiButton-startIcon"><img src="/fixture-logo.svg" alt=""></span>Jellyfin</a><a class="MuiButton-root MuiButton-text" href="#/movies">Movies</a></div></header>
-    <main><div class="skinBody">${isDetail ? details : view === 'home' ? home : grid}</div></main></div></div></body></html>`;
+    ${tv?'':`<div><header class="MuiAppBar-root"><div class="MuiToolbar-root"><a href="#/home" class="MuiButton-root"><span class="MuiButton-startIcon"><img src="/fixture-logo.svg" alt=""></span>Jellyfin</a><a class="MuiButton-root MuiButton-text" href="#/movies">Movies</a></div></header><main>`}
+    <div class="skinBody">${content}</div>${tv?'':'</main></div>'}</div></body></html>`;
 }
 
 async function snapshot(page, view) {
@@ -158,10 +165,66 @@ async function verifyPhysical(page, fixtureImage) {
   assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.animationName==='rf-preview-carousel').length),0);
 }
 
-export async function verifyNativeVisual() {
+// Simulate the legacy TV DOM, including the non-React carousel wrappers.
+// Actual key handling lives in Jellyfin and is tested by verify-native-tv.mjs.
+async function verifyTV(page,mode) {
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  for(const edition of ['television','television-lite']){
+    await page.goto(origin+'/?view=series&tv='+edition);
+    const shell=page.locator(hero);
+    const lite=edition==='television-lite';
+    const state=()=>shell.evaluate(n=>{
+      const style=getComputedStyle(n), disc=getComputedStyle(n.querySelector('.cardBox'),'::before');
+      return [style.animationName,style.animationDuration,disc.visibility,disc.animationName];
+    });
+    await page.locator('.btnPlay').focus();
+    const idle=await state();
+    assert.equal(idle[0],lite?'none':'rf-preview-carousel');
+    if(!lite)assert.equal(idle[1],'11s');
+    assert.equal(idle[2],'hidden');
+    assert.equal(await page.locator('#itemDetailPage').evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+    await page.locator('.btnPlayTrailer').focus();
+    await page.waitForFunction(q=>Number(getComputedStyle(document.querySelector(q)).getPropertyValue('--rf-preview-opening'))>.99,hero,{timeout:3500});
+    const opened=await state();
+    assert.equal(opened[2],'visible');
+    assert.equal(opened[3],lite?'none':'rf-disc-spin');
+    await page.locator('.btnPlay').focus();
+    await page.waitForFunction(q=>getComputedStyle(document.querySelector(q).querySelector('.cardBox'),'::before').visibility==='hidden',hero,{timeout:3500});
+    // TV seasons retain a native parent link and subtitle in the logo slot.
+    await page.locator('.nameContainer').evaluate(node=>{
+      node.innerHTML='<a class="parentName" href="#parent">Show</a><h2 class="itemName subtitle">Season 1</h2>';
+    });
+    assert.equal(await page.locator('.detailLogo').isVisible(),false);
+    assert.ok(await page.locator('.parentName').isVisible());
+    for(const view of ['tv-series','tv-sets']){
+      await page.goto(origin+'/?view='+view+'&tv='+edition);
+      const library=await page.evaluate(()=>{
+        const style=getComputedStyle(document.querySelector('.itemsContainer-tv'));
+        return [style.display,style.gridTemplateColumns.split(' ').length,style.backgroundImage.includes('gradient'),
+          getComputedStyle(document.querySelector('.backgroundContainer')).backgroundImage.includes('url(')];
+      });
+      assert.deepEqual(library,['grid',6,true,true],view);
+    }
+    await page.goto(origin+'/?view=home&tv='+edition);
+    const formats=await page.evaluate(()=>{
+      const ratio=selector=>{
+        const b=document.querySelector(selector+' .cardScalable').getBoundingClientRect();
+        return b.width/b.height;
+      };
+      return {portrait:ratio('#home-rail'),landscape:ratio('#resume'),deck:getComputedStyle(document.querySelector('#resume'),'::after').backgroundImage,
+        progress:document.querySelector('#resume progress').getBoundingClientRect().width,
+        wall:getComputedStyle(document.querySelector('.backgroundContainer')).backgroundImage};
+    });
+    assert.ok(Math.abs(formats.portrait-1/1.4074)<.01&&Math.abs(formats.landscape-16/9)<.01);
+    assert.ok(formats.progress>0&&formats.deck.includes('gradient')&&formats.wall.includes('url('));
+  }
+  console.log('TV motion, focus, room and resume geometry passed for '+mode);
+}
+
+export async function verifyNativeVisual(distribution='visual-preview-3') {
   await mkdir(artifacts,{recursive:true});
   const browser = await chromium.launch({channel:'chrome'});
-  const asset = (name) => readFile(new URL('visual-preview-3/assets/'+name,root));
+  const asset = (name) => readFile(new URL(distribution+'/assets/'+name,root));
   const fixtureBytes = await asset('shows.webp');
   const comparison = {};
   try {
@@ -169,18 +232,23 @@ export async function verifyNativeVisual() {
       const context = await browser.newContext({viewport:{width:1600,height:900}});
       const files = new Set();
       const failures = [];
-      const offline = mode === 'offline' ? await readFile(new URL('visual-preview-3/video-store.offline.css',root),'utf8') : '';
-      const dir = mode === 'rc4' ? 'v1.0.0-rc.4' : 'visual-preview-3';
+      const offline = mode === 'offline' ? await readFile(new URL(distribution+'/video-store.offline.css',root),'utf8') : '';
+      const dir = mode === 'rc4' ? 'v1.0.0-rc.4' : distribution;
       await context.route('**/*',async route=>{
         const url = new URL(route.request().url());
         if (url.origin!==origin) {failures.push('Unexpected external URL');return route.abort();}
         if (url.pathname==='/') {
-          const sheet=mode==='offline'?'<style>'+offline+'</style>':`<link rel="stylesheet" href="/${dir}/video-store.css">`;
-          return route.fulfill({contentType:'text/html',body:fixture(url.searchParams.get('view'),sheet)});
+          const tv=url.searchParams.get('tv');
+          const edition=tv||'video-store';
+          assert.ok(['video-store','television','television-lite'].includes(edition));
+          const text=mode==='offline'&&tv?await readFile(new URL(dir+'/'+edition+'.offline.css',root),'utf8'):offline;
+          const sheet=mode==='offline'?'<style>'+text+'</style>':`<link rel="stylesheet" href="/${dir}/${edition}.css">`;
+          const body=fixture(url.searchParams.get('view'),sheet,Boolean(tv));
+          return route.fulfill({contentType:'text/html',body});
         }
         if(url.pathname==='/fixture.webp')return route.fulfill({contentType:'image/webp',body:fixtureBytes});
         if(url.pathname==='/fixture-logo.svg')return route.fulfill({contentType:'image/svg+xml',body:await asset('logo.svg')});
-        const match = url.pathname.match(/^\/([^/]+)\/((?:video-store|hand-grab)\.css|assets\/[a-z-]+\.(?:webp|svg))$/);
+        const match = url.pathname.match(/^\/([^/]+)\/((?:video-store|hand-grab|television(?:-lite)?)\.css|assets\/[a-z-]+\.(?:webp|svg))$/);
         if(!match||match[1]!==dir){failures.push(url.pathname);return route.abort();}
         files.add(match[2]);
         const contentType = match[2].endsWith('.css') ? 'text/css' : match[2].endsWith('.svg') ? 'image/svg+xml' : 'image/webp';
@@ -239,8 +307,8 @@ export async function verifyNativeVisual() {
         await verifyPhysical(page,'data:image/webp;base64,'+fixtureBytes.toString('base64'));
         await page.goto(origin+'/?view=movies');
         await page.emulateMedia({reducedMotion:'no-preference'});
-        if(mode==='hosted')await page.addStyleTag({url:origin+'/visual-preview-3/hand-grab.css'});
-        else await page.addStyleTag({content:await readFile(new URL('visual-preview-3/hand-grab.offline.css',root),'utf8')});
+        if(mode==='hosted')await page.addStyleTag({url:origin+'/'+distribution+'/hand-grab.css'});
+        else await page.addStyleTag({content:await readFile(new URL(distribution+'/hand-grab.offline.css',root),'utf8')});
         const first=page.locator('#moviesPage .card[data-type="Movie"] .cardScalable').first();
         await first.hover();
         const grip=await first.evaluate(node=>[
@@ -250,6 +318,7 @@ export async function verifyNativeVisual() {
         assert.deepEqual(grip,['rf-hand-grab','rf-hand-grab']);
 
       }
+      if(distribution==='tv-preview'&&mode!=='rc4')await verifyTV(page,mode);
       assert.deepEqual(failures,[]);
       if(mode==='offline')assert.equal(files.size,0);
       else for(const name of ['video-store.css','assets/brick.webp','assets/store-ceiling.webp','assets/logo.svg']){

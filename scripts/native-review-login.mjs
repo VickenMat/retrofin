@@ -1,6 +1,6 @@
 /** Sign in to the disposable fictional Jellyfin viewer through the native form. */
 export async function loginNativeFixture(page, origin) {
-  if (!['http://127.0.0.1:5186','http://127.0.0.1:5188','http://127.0.0.1:5193','http://127.0.0.1:5194'].includes(origin)) throw new Error('Use the isolated fictional Jellyfin fixture.');
+  if (!['http://127.0.0.1:5186','http://127.0.0.1:5188','http://127.0.0.1:5193','http://127.0.0.1:5194','http://127.0.0.1:5196'].includes(origin)) throw new Error('Use the isolated fictional Jellyfin fixture.');
 
   const home = page.locator('.homeSectionsContainer:visible');
   const username = page.locator('#txtManualName:visible');
