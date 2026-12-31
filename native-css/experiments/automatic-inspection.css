@@ -1,0 +1,67 @@
+@property --rf-preview-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --rf-preview-facing {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --rf-preview-opening {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+@property --rf-preview-play {
+  syntax: "<custom-ident>";
+  inherits: true;
+  initial-value: running;
+}
+
+@keyframes rf-preview-carousel {
+  to { --rf-preview-angle: -1turn; }
+}
+
+/* The hero uses the native playable portrait guard. Neither the artwork
+   node nor any ordinary shelf card participates in the idle rotation. */
+html.layout-desktop #itemDetailPage:not(.hide,[hidden],[aria-hidden="true"]):has(.mainDetailButtons .btnPlay:not(.hide,[hidden],[aria-hidden="true"])):has(.detailImageContainer.hide-mobile .portraitCard) {
+  & .detailImageContainer.hide-mobile .portraitCard {
+    --rf-case-progress: var(--rf-preview-opening);
+    --rf-preview-opening: var(--rf-case-open);
+    --rf-preview-facing: var(--rf-case-open);
+    /* Normalize the held spin phase before aligning so the lid approaches
+       the front by the shorter arc. Pause through the full return bridge. */
+    --rf-case-yaw: calc(atan2(sin(var(--rf-preview-angle)),cos(var(--rf-preview-angle))) * (1 - var(--rf-preview-facing)));
+    transform: rotateY(var(--rf-case-yaw));
+    --rf-interior-delay: var(--rf-inspection-delay,850ms);
+  }
+  & .detailImageContainer.hide-mobile .portraitCard::before {
+    visibility: visible;
+    transition: none;
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    & .detailImageContainer.hide-mobile {
+      /* Inherit the timed pause from the stage. Chromium resolves animation
+         controls before transitions on the animated case itself. */
+      container-name: rf-preview-stage;
+      --rf-preview-play: var(--rf-preview-pause,running);
+      transition: --rf-preview-play 1ms step-end var(--rf-preview-resume-delay,1230ms) allow-discrete;
+    }
+    & .detailImageContainer.hide-mobile .portraitCard {
+      animation: var(--rf-preview-carousel,rf-preview-carousel) var(--rf-preview-period,11s) linear infinite;
+      animation-play-state: var(--rf-preview-play);
+      transition:
+        --rf-preview-facing 380ms ease-in-out var(--rf-preview-facing-delay,850ms),
+        --rf-preview-opening 850ms ease-in-out var(--rf-preview-opening-delay,0ms);
+    }
+  }
+}
+
+/* Chromium observes the stage's transitioned value through a style query.
+   Engines without style queries use the inherited play state above. */
+@container rf-preview-stage style(--rf-preview-play: paused) {
+  #itemDetailPage .detailImageContainer.hide-mobile .portraitCard {
+    animation-play-state: paused !important;
+  }
+}

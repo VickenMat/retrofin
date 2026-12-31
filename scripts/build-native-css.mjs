@@ -28,7 +28,7 @@ const crop=(left,top,width,height)=>({left,top,width,height});
 await Promise.all([
   ...['optical-silver','optical-cinema','cinema-booklet'].map(name=>readFile(new URL('../native-css/assets/'+name+'.webp',import.meta.url)).then(bytes=>store(name,'image/webp',bytes))),
   ...['booklet','rear-sleeve','tray','search-mark','sync-mark','cast-mark','grip-front','grip-rear',
-    ...(preview?['unification-disc','unification-booklet']:[])].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
+    ...(preview?['unification-disc','unification-booklet','preview-rear-sleeve']:[])].map(name=>read(`assets/${name}.svg`).then(source=>store(name,'image/svg+xml',Buffer.from(source)))),
   raster('store-ceiling','studio/store.webp',{crop:crop(0,0,1672,113),width:1280,saturation:.8,quality:78}),
   raster('brick','studio/blue-brick.webp',{width:640,quality:74}),
   raster('carpet','materials/contract-carpet.webp',{width:420}),
@@ -56,14 +56,33 @@ const optimized=preview?modules.map((source,index)=>{
     '.cardPadder > :is(.cardImageIcon,.cardDefaultText) > :is(svg,span,i)');
   return source;
 }):modules;
-const base=preview?[...optimized.map((source,index)=>moduleNames[index]==='disc.css'?narrowSelector(source,
-  ':not(:has(.mainDetailButtons .btnShuffle:not(.hide,[hidden],[aria-hidden="true"])))',''):source),
-  await read('experiments/physical-unification.css')]:modules;
+function previewInspection(source){
+  const guard=':not(:has(.mainDetailButtons .btnShuffle:not(.hide,[hidden],[aria-hidden="true"])))';
+  return narrowSelector(source,guard,'')
+    .replace('url("rf-asset:rear-sleeve")','var(--rf-rear-image,url("rf-asset:preview-rear-sleeve"))')
+    .replaceAll('--rf-case-open: var(--rf-inspection-open,1);',[
+      '--rf-case-open: var(--rf-inspection-open,1);',
+      '--rf-preview-pause: paused;',
+      '--rf-preview-facing-delay: 0ms;',
+      '--rf-preview-opening-delay: 380ms;',
+      '--rf-preview-resume-delay: 0ms;',
+    ].join(' '));
+}
+const base=preview?[
+  ...optimized.map((source,index)=>moduleNames[index]==='disc.css'?previewInspection(source):source),
+  await read('experiments/physical-unification.css'),
+  await read('experiments/automatic-inspection.css'),
+]:modules;
 const inputs=[
   ...(preview?[['video-store-invalidation-probe',async()=>[...optimized,await read('themes/store.css')].join('\n')]]:[]),
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),
-  ...['eco','balanced','ultra','performance','cinematic','inspection-turn','inspection-menu-focus','category-art','inspection-classic','inspection-full','inspection-reduced','inspection-static','hand-grab'].map(name=>[name,()=>read(name+'.css')]),
+  ...['eco','balanced','ultra','performance','cinematic','inspection-turn','inspection-menu-focus','category-art','inspection-classic','inspection-full','inspection-reduced','inspection-static','hand-grab']
+    .map(name=>[name,async()=>{
+      const source=await read(name+'.css');
+      return preview&&name==='performance'?source+'\n:root { --rf-preview-carousel: none; }':source;
+    }]),
+  ...(preview?[['auto-rotation',()=>':root { --rf-preview-carousel: rf-preview-carousel; --rf-preview-period: 11s; }']]:[]),
   ...['dvd','blu-ray','uhd','steelbook','clear','collector','vhs'].map(name=>[`case-${name}`,()=>read('materials/'+name+'.css')])
 ];
 function embed(source,hosted){

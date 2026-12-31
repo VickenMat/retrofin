@@ -1,22 +1,25 @@
 import assert from 'node:assert/strict';
-import {copyFile, mkdir, readFile} from 'node:fs/promises';
+import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 
 const version = process.argv[2];
-assert.match(version ?? '', /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/, 'Pass the built CSS version.');
-const source = new URL(`../dist/retrofin-css/v${version}/`, import.meta.url);
-const destination = new URL(`../distribution/v${version}/`, import.meta.url);
-const themes = ['video-store','home-cinema-light','home-cinema-dark'];
-const presets = [
+const preview = version === '--visual-preview';
+if (!preview) assert.match(version ?? '', /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/, 'Pass the built CSS version.');
+const source = new URL(preview ? '../test-artifacts/native-unification/preview/' : `../dist/retrofin-css/v${version}/`, import.meta.url);
+const destination = new URL(preview ? '../distribution/visual-preview-1/' : `../distribution/v${version}/`, import.meta.url);
+const themes = preview ? ['video-store'] : ['video-store','home-cinema-light','home-cinema-dark'];
+const presets = preview ? ['auto-rotation','performance','hand-grab','category-art'] : [
   'case-dvd','case-blu-ray','case-uhd','case-steelbook','case-clear','case-collector','case-vhs',
   'inspection-full','inspection-classic','inspection-reduced','inspection-static','inspection-turn',
   'inspection-menu-focus','category-art','hand-grab','eco','balanced','ultra','performance','cinematic',
 ];
 const assets = new Set();
+const published = [];
 await mkdir(new URL('assets/',destination),{recursive:true});
 for(const name of [...themes,...presets]){
   const file = `${name}.hosted.min.css`;
   const css = await readFile(new URL(file,source),'utf8');
-  assert.ok(css.includes(`RetroFin CSS v${version}`));
+  assert.ok(css.includes(preview ? 'RetroFin development preview' : `RetroFin CSS v${version}`));
   assert.doesNotMatch(css,/@import\b|\/_retrofin\/|\/Items\/|https?:/);
   if(themes.includes(name))assert.doesNotMatch(css,/(?:hand-grab|cartoon-hand|grip-front|grip-rear)\.(?:webp|svg)/);
   for(const [,url] of css.matchAll(/url\(([^)]+)\)/g)){
@@ -25,7 +28,26 @@ for(const name of [...themes,...presets]){
     assert.match(asset,/^\.\/assets\/[a-z-]+\.(svg|webp)$/);
     assets.add(asset.slice(2));
   }
-  await copyFile(new URL(file,source),new URL(`${name}.css`,destination));
+  const hosted = `${name}.css`;
+  await copyFile(new URL(file,source),new URL(hosted,destination));
+  published.push(hosted);
+  if (preview && (themes.includes(name) || name === 'hand-grab' || name === 'category-art')) {
+    const offline = `${name}.offline.css`;
+    const body = await readFile(new URL(`${name}.min.css`,source),'utf8');
+    assert.doesNotMatch(body,/@import\b|\/_retrofin\/|\/Items\/|https?:/);
+    for (const [,url] of body.matchAll(/url\(([^)]+)\)/g)) {
+      assert.match(url.replace(/['"]/g,''),/^data:image\/(?:svg\+xml|webp);base64,[a-z0-9+/=]+$/i);
+    }
+    await writeFile(new URL(offline,destination),body);
+    published.push(offline);
+  }
 }
 for(const asset of assets)await copyFile(new URL(asset,source),new URL(asset,destination));
+if (preview) {
+  const manifest = await Promise.all([...published,...assets].sort().map(async file=>{
+    const bytes = await readFile(new URL(file,destination));
+    return `${createHash('sha256').update(bytes).digest('hex')}  ${file}`;
+  }));
+  await writeFile(new URL('SHA256SUMS',destination),manifest.join('\n')+'\n');
+}
 console.log(`Prepared ${themes.length} one-import themes and ${presets.length} presets with ${assets.size} optimized public assets.`);
