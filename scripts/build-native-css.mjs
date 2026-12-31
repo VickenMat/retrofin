@@ -3,9 +3,10 @@ import {transformWithEsbuild} from 'vite';
 import sharp from 'sharp';
 
 const version='1.0.0-rc.4';
-const lean=process.argv.includes('--lean-visual-preview');
+const restored=process.argv.includes('--restore-visual-preview');
+const lean=restored||process.argv.includes('--lean-visual-preview');
 const preview=lean||process.argv.includes('--unification-preview');
-const output=new URL(lean?'../test-artifacts/native-packaging/preview/':preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
+const output=new URL(restored?'../test-artifacts/native-restoration/preview/':lean?'../test-artifacts/native-packaging/preview/':preview?'../test-artifacts/native-unification/preview/':'../dist/retrofin-css/v'+version+'/',import.meta.url);
 const art=new URL('../public/art/',import.meta.url);
 const read=name=>readFile(new URL('../native-css/'+name,import.meta.url),'utf8');
 const assets=new Map();
@@ -89,12 +90,75 @@ const leanBase=lean?[
   previewInspection(disc),
   await read('experiments/automatic-inspection.css'),
 ]:[];
-const base=lean?[...leanBase,await read('experiments/lean-video-store.css')]:preview?[
+const restoredModules=restored?await readRestoredModules():[];
+async function readRestoredModules(){
+  const room=modules[moduleNames.indexOf('room.css')];
+  const counter=modules[moduleNames.indexOf('interface.css')];
+  const shelves=modules[moduleNames.indexOf('shelves.css')];
+  const details=modules[moduleNames.indexOf('details.css')];
+  const browse='#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#liveTvPage,#liveTvSuggestedPage,#searchPage';
+  const active=':not(.hide,[hidden],[aria-hidden="true"])';
+  const shell='> div > main > .skinBody >';
+  const roomRoute=`#reactRoot:has(${shell} :is(${browse})${active},${shell} div > #indexPage${active}) > .backgroundContainer`;
+  const detailRoute=`#reactRoot:has(${shell} #itemDetailPage${active})`;
+  const roomScoped=narrowSelector(room,room.slice(room.indexOf('html:has('),room.indexOf(' {',room.indexOf('html:has('))),roomRoute);
+  const counterScoped=narrowSelector(counter,counter.slice(counter.indexOf('html:has('),counter.indexOf(' {',counter.indexOf('html:has('))),'html');
+  const railStart=shelves.indexOf('.emby-scroller-container:is(');
+  const railEnd=shelves.indexOf(') {',railStart);
+  if(railStart<0||railEnd<0)throw new Error('The native shelf module changed its rail boundary.');
+  const rail=shelves.slice(railStart,railEnd+1);
+  const eligible='.overflowPortraitCard,.portraitCard,.overflowBackdropCard,.overflowSmallBackdropCard,.squareCard,.overflowSquareCard,[data-type="CollectionFolder"]';
+  const wall='.itemsContainer.vertical-wrap:not(.scrollSlider)';
+  let shelvesScoped=narrowSelector(shelves,rail,`.emby-scroller-container:has(> .emby-scroller > .scrollSlider > .card:first-child:is(${eligible}))`);
+  shelvesScoped=narrowSelector(shelvesScoped,':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right)',
+    ':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) > .padded-bottom-page');
+  shelvesScoped=shelvesScoped.replaceAll('> .scrollSlider > .card[data-type=', '> .scrollSlider > .card:first-child[data-type=')
+    .replaceAll('> .scrollSlider > .card:is(', '> .scrollSlider > .card:first-child:is(');
+  shelvesScoped=narrowSelector(shelvesScoped,`:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) ${wall}:has(> .card.portraitCard):not(:has(> .card:not(.portraitCard:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]))))`,
+    `:where(#moviesPage,#tvshowsPage,#boxsetsPage) > .padded-bottom-page > ${wall}`);
+  const geometry=`
+:where(#moviesPage,#tvshowsPage,#boxsetsPage) > .padded-bottom-page > ${wall} > .portraitCard > .cardBox > .cardScalable {
+  box-sizing: border-box;
+  aspect-ratio: 1 / var(--rf-case-height);
+  & > .cardPadder { height: 100%; padding-block-end: 0 !important; }
+}
+:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#itemDetailPage) .scrollSlider
+  > .card:is(.portraitCard,.overflowPortraitCard,.overflowBackdropCard,.overflowSmallBackdropCard,[data-type="CollectionFolder"])
+  > .cardBox > .cardScalable {
+  box-sizing: border-box;
+  aspect-ratio: 1 / var(--rf-rail-ratio,var(--rf-case-height));
+  & > .cardPadder { height: 100%; padding-block-end: 0 !important; }
+}
+`;
+  const detailGuard='html:has(#itemDetailPage:not(.hide,[hidden])):not(:has(#videoOsdPage:not(.hide,[hidden]),.videoPlayerContainer))';
+  let detailScoped=narrowSelector(details,detailGuard,detailRoute);
+  detailScoped=narrowSelector(detailScoped,'&:has(.backdropContainer .displayingBackdropImage) #itemDetailPage',
+    '&:has(> .backgroundContainer.withBackdrop) #itemDetailPage');
+  detailScoped=narrowSelector(detailScoped,'html:has(.backdropContainer .displayingBackdropImage)',
+    `${detailRoute}:has(> .backgroundContainer.withBackdrop)`);
+  detailScoped=narrowSelector(detailScoped,'html:not(:has(.backdropContainer .displayingBackdropImage))',
+    `${detailRoute}:not(:has(> .backgroundContainer.withBackdrop))`);
+  detailScoped=narrowSelector(detailScoped,'.itemDetailsGroup > :has(a[href^="#/list?"][href*="genreId="])',
+    '.itemDetailsGroup > div:has(> .detailsGroupItem > .focuscontainer-x > span > a.button-link[href^="#/list?"][href*="genreId="])');
+  return [roomScoped,counterScoped,shelvesScoped+geometry,detailScoped];
+}
+const restoredBase=restored?[
+  modules[0],
+  await read('experiments/lean-browsing.css'),
+  heroCase(modules[moduleNames.indexOf('cases.css')]),
+  previewInspection(disc),
+  await read('experiments/automatic-inspection.css'),
+  '#itemDetailPage .detailImageContainer.hide-mobile .portraitCard { --rf-disc-image: url("rf-asset:unification-disc"); --rf-booklet-image: url("rf-asset:unification-booklet"); }',
+]:[];
+const base=restored?[...restoredBase.slice(0,2),...restoredModules,...restoredBase.slice(2)]:lean?[...leanBase,await read('experiments/lean-video-store.css')]:preview?[
   ...optimized.map((source,index)=>moduleNames[index]==='disc.css'?previewInspection(source):source),
   await read('experiments/physical-unification.css'),
   await read('experiments/automatic-inspection.css'),
 ]:modules;
 const inputs=[
+  ...(restored?['room','counter','shelves','details'].map((label,index)=>[
+    'video-store-through-'+label,async()=>[...restoredBase.slice(0,2),...restoredModules.slice(0,index+1),...restoredBase.slice(2),await read('themes/store.css')].join('\n'),
+  ]):[]),
    ...(lean?[['video-store-lean-bare',async()=>[...leanBase,await read('themes/store.css')].join('\n')]]:preview?[['video-store-invalidation-probe',async()=>[...optimized,await read('themes/store.css')].join('\n')]]:[]),
   ...[['retrofin','store'],['video-store','store'],['home-cinema-light','light'],['home-cinema-dark','dark']]
     .map(([name,theme])=>[name,async()=>[...base,await read(`themes/${theme}.css`)].join('\n')]),

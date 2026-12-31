@@ -3,11 +3,12 @@ import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 
 const version = process.argv[2];
-const lean = version === '--visual-preview-2';
+const restored = version === '--visual-preview-3';
+const lean = restored || version === '--visual-preview-2';
 const preview = lean || version === '--visual-preview';
 if (!preview) assert.match(version ?? '', /^\d+\.\d+\.\d+(?:-rc\.\d+)?$/, 'Pass the built CSS version.');
-const source = new URL(lean ? '../test-artifacts/native-packaging/preview/' : preview ? '../test-artifacts/native-unification/preview/' : `../dist/retrofin-css/v${version}/`, import.meta.url);
-const destination = new URL(lean ? '../distribution/visual-preview-2/' : preview ? '../distribution/visual-preview-1/' : `../distribution/v${version}/`, import.meta.url);
+const source = new URL(restored ? '../test-artifacts/native-restoration/preview/' : lean ? '../test-artifacts/native-packaging/preview/' : preview ? '../test-artifacts/native-unification/preview/' : `../dist/retrofin-css/v${version}/`, import.meta.url);
+const destination = new URL(restored ? '../distribution/visual-preview-3/' : lean ? '../distribution/visual-preview-2/' : preview ? '../distribution/visual-preview-1/' : `../distribution/v${version}/`, import.meta.url);
 const themes = preview ? ['video-store'] : ['video-store','home-cinema-light','home-cinema-dark'];
 const presets = preview ? ['auto-rotation','performance','hand-grab','category-art'] : [
   'case-dvd','case-blu-ray','case-uhd','case-steelbook','case-clear','case-collector','case-vhs',
@@ -50,5 +51,9 @@ if (preview) {
     return `${createHash('sha256').update(bytes).digest('hex')}  ${file}`;
   }));
   await writeFile(new URL('SHA256SUMS',destination),manifest.join('\n')+'\n');
+}
+if (restored) {
+  const {verifyNativeVisual} = await import('./verify-native-visual.mjs');
+  await verifyNativeVisual();
 }
 console.log(`Prepared ${themes.length} one-import themes and ${presets.length} presets with ${assets.size} optimized public assets.`);

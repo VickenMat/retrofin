@@ -1,0 +1,2 @@
+/*! RetroFin development preview. */
+#indexPage .card[data-type=CollectionFolder]:is([data-collectiontype=movies],[data-collectiontype=tvshows],[data-collectiontype=boxsets],[data-collectiontype=livetv]){--rf-category-art-layer: ""}

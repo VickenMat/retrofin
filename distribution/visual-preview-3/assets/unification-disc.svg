@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="label" x2=".88" y2="1">
+      <stop stop-color="#244664"/><stop offset=".43" stop-color="#111e31"/><stop offset="1" stop-color="#365367"/>
+    </linearGradient>
+    <radialGradient id="finish">
+      <stop offset=".64" stop-color="#eee2b9" stop-opacity="0"/>
+      <stop offset=".94" stop-color="#ecddb5" stop-opacity=".17"/>
+      <stop offset="1" stop-color="#e9e1c8" stop-opacity=".4"/>
+    </radialGradient>
+    <clipPath id="plate"><circle cx="128" cy="128" r="125"/></clipPath>
+    <mask id="bore" x="0" y="0" width="256" height="256" maskUnits="userSpaceOnUse">
+      <rect width="256" height="256" fill="white"/>
+      <circle cx="128" cy="128" r="16" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#bore)">
+    <circle cx="128" cy="128" r="126" fill="url(#label)" stroke="#b9c2c2" stroke-width="2"/>
+    <g clip-path="url(#plate)">
+      <path d="M-2 175 260 81v47L0 223z" fill="#322d2b"/>
+      <path d="M0 185 259 92v10L0 196zm0 16 259-93v4L0 205z" fill="#ecbc66"/>
+      <path d="M0 226 260 131" stroke="#819a9d" opacity=".68"/>
+      <circle cx="128" cy="128" r="117" fill="url(#finish)" stroke="#d5d2bb" stroke-opacity=".66"/>
+    </g>
+    <g fill="#f4e6c4" font-family="system-ui,sans-serif" text-anchor="middle">
+      <text x="128" y="62" font-weight="800" font-size="19" letter-spacing="3">RETROFIN</text>
+      <text x="128" y="77" font-size="8" letter-spacing="2">VIDEO STORE</text>
+      <text x="128" y="203" font-size="10" font-weight="650" letter-spacing="2">DVD VIDEO</text>
+    </g>
+    <circle cx="128" cy="128" r="22" fill="#546376" stroke="#dcd5bd" stroke-width="2"/>
+    <circle cx="128" cy="128" r="16" fill="#1c2836" stroke="#91a5aa" stroke-opacity=".7"/>
+  </g>
+</svg>
