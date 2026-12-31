@@ -27,7 +27,7 @@ function fixture(view, sheet) {
   const row = Array.from({length: 16}, (_, i) => card(view === 'shows' ? 'Series' : 'Movie', 'Fixture '+(i+1))).join('');
   const home = `<div><section class="page" id="indexPage"><div class="pageTabContent is-active">${rail('home-rail','Recently Added',row)}</div></section></div>`;
   const grid = `<section class="page" id="${view === 'shows' ? 'tvshowsPage' : 'moviesPage'}">
-    <div class="padded-bottom-page"><div class="itemsContainer vertical-wrap">${row}</div></div></section>`;
+    <div class="padded-bottom-page"><aside class="alphaPicker-fixed-right"></aside><div class="itemsContainer vertical-wrap">${row}</div></div></section>`;
   const genres = '<div class="itemDetailsGroup"><div><div class="detailsGroupItem"><span class="label">Genres</span><div class="focuscontainer-x"><span><a class="button-link" href="#/list?genreId=fixture">Drama</a></span></div></div></div></div>';
   const details = `<section class="page itemDetailPage" id="itemDetailPage">
     <div class="itemBackdrop"></div><div class="detailLogo lazy-image-fadein-fast" style="background-image:url('/fixture-logo.svg')"></div>
@@ -227,7 +227,14 @@ export async function verifyNativeVisual() {
         }
         await page.screenshot({path:fileURLToPath(new URL(mode+'-'+view+'.png',artifacts))});
       }
+      await page.setViewportSize({width:800,height:900});
+      await page.goto(origin+'/?view=movies');
+      const inset=await page.locator('.itemsContainer').evaluate(node=>parseFloat(getComputedStyle(node).paddingInlineStart));
+      if(mode==='rc4')comparison.directoryInset=inset;
+      else assert.ok(Math.abs(inset-comparison.directoryInset)<1,mode+' lost the alphabet-directory clearance');
+      await page.setViewportSize({width:1600,height:900});
       if(mode!=='rc4'){
+        await page.goto(origin+'/?view=series');
         await page.emulateMedia({reducedMotion:'no-preference'});
         await verifyPhysical(page,'data:image/webp;base64,'+fixtureBytes.toString('base64'));
         await page.goto(origin+'/?view=movies');

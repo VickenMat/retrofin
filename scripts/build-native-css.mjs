@@ -110,8 +110,11 @@ async function readRestoredModules(){
   const eligible='.overflowPortraitCard,.portraitCard,.overflowBackdropCard,.overflowSmallBackdropCard,.squareCard,.overflowSquareCard,[data-type="CollectionFolder"]';
   const wall='.itemsContainer.vertical-wrap:not(.scrollSlider)';
   let shelvesScoped=narrowSelector(shelves,rail,`.emby-scroller-container:has(> .emby-scroller > .scrollSlider > .card:first-child:is(${eligible}))`);
-  shelvesScoped=narrowSelector(shelvesScoped,':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right)',
-    ':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) > .padded-bottom-page');
+  const libraryBody=':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage) > .padded-bottom-page';
+  shelvesScoped=narrowSelector(shelvesScoped,':where(#moviesPage,#tvshowsPage,#boxsetsPage,#musicPage):has(.alphaPicker-fixed-right)',libraryBody);
+  const shelfInsets=':where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#musicPage,#musicRecommendedPage,#searchPage,#itemDetailPage)';
+  // Resolve the inherited deck inset where the directory allowance is set.
+  shelvesScoped=narrowSelector(shelvesScoped,shelfInsets+' {',shelfInsets+',\n'+libraryBody+' {');
   shelvesScoped=shelvesScoped.replaceAll('> .scrollSlider > .card[data-type=', '> .scrollSlider > .card:first-child[data-type=')
     .replaceAll('> .scrollSlider > .card:is(', '> .scrollSlider > .card:first-child:is(');
   shelvesScoped=narrowSelector(shelvesScoped,`:where(#indexPage,#moviesPage,#tvshowsPage,#tvRecommendedPage,#boxsetsPage,#searchPage) ${wall}:has(> .card.portraitCard):not(:has(> .card:not(.portraitCard:is([data-type="Movie"],[data-type="Series"],[data-type="Season"],[data-type="BoxSet"]))))`,
